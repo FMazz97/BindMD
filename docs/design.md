@@ -1,0 +1,316 @@
+# BindMD: documento di progetto
+
+Editor Markdown con anteprima live ed esportazione in PDF di progetti di documentazione. Questo documento raccoglie le decisioni prese e definisce architettura, configurazione, interfaccia, distribuzione e fasi di lavoro.
+
+## 1. Obiettivo e principi
+
+- App desktop per colleghi non sviluppatori: apre file `.md` o cartelle di progetto, li modifica con anteprima live, produce un PDF impaginato (copertina, indice con numeri di pagina, intestazione, piè di pagina, carta intestata, rimandi interni).
+- La logica di generazione viene da [md2pdf](https://github.com/FMazz97/md2pdf) (pacchetto PowerShell + Node) e resta la stessa: Pandoc con `export.lua`, `github-pdf.css`, `code-colors.js`, stampa in due passaggi per i numeri dell'indice.
+- Una sola dipendenza esterna, `pandoc.exe`, inclusa nel pacchetto. Node e Chromium vengono da Electron.
+- Prima Windows, ma tutto il codice è portabile su Linux (percorsi con `path`, binari per piattaforma, font incorporati).
+- **Il programma non crea file o cartelle nel progetto** se l'utente non lo chiede: file temporanei nella cartella temporanea di sistema, preferenze in `%APPDATA%\BindMD`, configurazione scritta solo al salvataggio esplicito delle impostazioni di stampa.
+
+## 2. Decisioni prese
+
+| Tema | Decisione |
+| --- | --- |
+| Piattaforma | Electron, ultima versione stabile all'avvio dei lavori; TypeScript |
+| Repository | Unico (npm workspaces): `packages/core`, `packages/app`, `packages/vscode` |
+| Interfaccia | React + CodeMirror 6, compilazione con electron-vite |
+| Lingue | Italiano e inglese; predefinita quella di sistema, ripiego sull'inglese |
+| Temi | GitHub chiaro e scuro, automatico da sistema o fisso; vale per tutta l'interfaccia. La stampa è sempre chiara |
+| Font | Noto Sans (testo), JetBrains Mono (codice), Noto Color Emoji (emoji, COLRv1), tutti OFL e incorporati |
+| Colori del codice | Palette GitHub attuale; nessuna palette mdBook. Disattivabile: tutto il codice in `#1f2328` (anteprima scura: `#e6edf3`) |
+| Configurazione | `bindmd.yaml` nella radice **oppure** blocco `<!--bindmd ... -->` in testa al `.md`; stesso schema YAML |
+| Elenco predefinito | Tutti i `.md` di tutte le sottocartelle, ordine naturale (sezione 5.3) |
+| Carta intestata | Logo al centro dell'intestazione, immagine in una posizione del piè di pagina; cartella fissa `bindmd/` o percorso in configurazione |
+| Versione da Git | isomorphic-git (Git non serve sui computer dei colleghi) |
+| Avvisi | Controllo dei link + markdownlint, disattivabili |
+| Salvataggio PDF | Finestra "Salva con nome" sempre nella radice del file/progetto, nome `<Titolo>_<Versione>.pdf` |
+| Distribuzione | Installer NSIS per utente, aggiornamenti automatici da GitHub Releases (repository pubblico) |
+| Integrazione Windows | Associazione `.md`, comando `bindmd` nel PATH, "Apri con BindMD" nel menu del tasto destro |
+| Firma del codice | Alla fine, se non troppo complicata (SignPath Foundation, gratuita per progetti open source) |
+| Icona | Segnaposto semplice con la scritta ".MD", da sostituire alla fine |
+
+## 3. Architettura
+
+### 3.1 Struttura del repository
+
+```text
+BindMD/
+├─ packages/
+│  ├─ core/            # progetto → PDF, senza interfaccia (usato da app ed estensione VS Code)
+│  │  ├─ src/config/   # lettura, unione, validazione e scrittura di bindmd.yaml e del blocco <!--bindmd
+│  │  ├─ src/project/  # scansione dei file, ordinamento, espansione di "files" ed "exclude"
+│  │  ├─ src/pandoc/   # ricerca del binario, esecuzione per file, sinonimi dei linguaggi
+│  │  ├─ src/build/    # assemblaggio HTML (copertina, indice, documenti), geometria della pagina, CSS @page
+│  │  ├─ src/print/    # interfaccia Printer, stampa in due passaggi, livello intestazione/piè di pagina
+│  │  ├─ src/lint/     # controllo dei link, markdownlint, marcatori START/STOP
+│  │  └─ assets/       # export.lua, github-pdf.css, github-dark.css, code-colors.js
+│  ├─ app/             # Electron: processo principale, preload, interfaccia React
+│  └─ vscode/          # estensione VS Code (fase 7)
+├─ resources/
+│  ├─ pandoc/win-x64/  # scaricato da script, versione fissata, non in Git
+│  ├─ fonts/           # Noto Sans, JetBrains Mono, Noto Color Emoji + licenze OFL
+│  └─ icons/           # icona segnaposto .MD (svg, ico, png)
+├─ scripts/            # download di Pandoc con verifica SHA-256, generazione icone, ecc.
+├─ docs/
+└─ .github/workflows/  # build e release su tag vX.Y.Z
+```
+
+### 3.2 Il modulo `core`
+
+API principale:
+
+```ts
+loadProject(target, { asProject?, blockFile?, externalConfig? }): Promise<Project>   // fatto (fase 1)
+exportPdf(project, printer, resources, { keepBuild?, onProgress? }): Promise<ExportResult>  // fatto (fase 1)
+defaultPdfName(project): string                                                        // fatto (fase 1)
+renderPreview(file, project, theme): Promise<string>   // HTML del singolo file (fase 3)
+lint(project): Promise<Warning[]>                      // fase 5
+```
+
+`Printer` astrae il browser: apre un HTML con il media `print` emulato, valuta espressioni JavaScript nella pagina e stampa in PDF. L'app lo implementa con una `BrowserWindow` nascosta: `Emulation.setEmulatedMedia` e `Emulation.setDeviceMetricsOverride` via `webContents.debugger` (inviati **dopo** il caricamento: prima della prima navigazione restano bloccati) e `webContents.printToPDF`. Il codice eseguito nella pagina sta in `assets/page.js`, JavaScript puro mai passato dal bundler, perché le funzioni TypeScript serializzate potrebbero essere alterate. L'estensione VS Code non stampa da sola: chiama `bindmd --export`.
+
+Nell'app i file del progetto arrivano all'interfaccia tramite il protocollo `bmd://workspace/<percorso>`, che serve solo file dentro la radice aperta (immagini nell'albero, poi anteprima live). `exportPdf` riporta l'avanzamento con un messaggio in inglese (per il registro della riga di comando) e una fase (`pandoc`, `layout`, `pages`, `final`, `overlay`) che l'interfaccia traduce.
+
+`Resources` (cartella degli asset, dei font e percorso di Pandoc) viene passato dal programma ospite: nel repository in sviluppo, `process.resourcesPath` nell'app installata.
+
+## 4. Pipeline di generazione
+
+1. **Progetto:** cartella radice, configurazione (sezione 5), elenco ordinato dei file.
+2. **Dati del documento:** titolo (configurazione, altrimenti primo `# ...` del README o del file singolo, altrimenti nome della cartella), versione (configurazione, altrimenti ultimo tag Git raggiungibile da HEAD).
+3. **Pandoc**, un file alla volta, come oggi: `-f gfm-alerts` (se l'estensione esiste), `--wrap=none --columns=10000 --id-prefix=<id>-- --lua-filter=export.lua -M filepath=<file>`, variabili `EXPORT_ROOT`, `EXPORT_FILES`, `EXPORT_EXCLUDE_START`, `EXPORT_EXCLUDE_STOP`. `EXPORT_ROOT` calcolato in JS con `url.pathToFileURL`, corretto su Windows e Linux.
+4. **Sinonimi dei linguaggi** (nuovo, nel filtro Lua): `arduino`, `ino` → `cpp`; `jsonc`, `json5` → `json`; `shell`, `console` → `bash`; `tsx`, `mts` → `typescript`; `ps1`, `pwsh` → `powershell`; `bat`, `cmd` → `dosbat`, e altri (tabella `lang_alias` in `export.lua`). La classe originale resta, così `code-colors.js` la riconosce. Pandoc colora 194 linguaggi; quelli senza rifinitura in `code-colors.js` usano comunque la palette GitHub generica. Nel filtro anche: titoli degli alert secondo `lang` (variabile `EXPORT_LANG`) e caratteri `%`, `#`, `?` e spazio codificati negli URL delle immagini.
+5. **Geometria della pagina** (unica fonte, sezione 5.4): dalla configurazione si calcolano il CSS `@page`, la larghezza della finestra di misura, la soglia del 40% per i blocchi spezzabili e le fasce di intestazione e piè di pagina.
+6. **HTML unico:** CSS (con `@font-face` dei font incorporati, poi `github-pdf.css`, poi `@page` e altezza della copertina generati dalla geometria), copertina (se `cover: true`), indice (se `toc: true`), documenti, `code-colors.js` e `page.js`. Con `code.colors: false` il `body` riceve la classe `mono-code`: tutto il codice in `#1f2328`. L'HTML va in una cartella temporanea di sistema (`--keep` la conserva).
+7. **Stampa in due passaggi**, come `print-pdf.mjs` di md2pdf: marcatori `@@Hn@@`, pagine e altezza dei titoli lette con pdfjs-dist, numeri nell'indice, puntini ricalcolati, PDF finale. Senza intestazione e piè di pagina di Chromium.
+8. **Livello intestazione e piè di pagina** (nuovo, fatto): un secondo HTML con un SVG per ogni pagina del PDF (testi con linea di base esatta, logo, immagine, numero di pagina, troncamento con "…" misurato nel browser), stampato con sfondo trasparente e sovrapposto con pdf-lib (`embedPdf` + `drawPage`). Stessi font del testo, emoji a colori, logo anche SVG. Dimensioni come in md2pdf: intestazione 9 pt, piè di pagina 6,75 pt, colore `#59636e`.
+9. **Segnalibri del PDF** (nuovo, fatto): costruiti con pdf-lib dai titoli inclusi nell'indice (solo `#` se `toc: false`), ognuno apre la pagina all'altezza del titolo; primo livello aperto. Scartato `generateDocumentOutline` di Chromium: richiede il PDF con tag e rende l'unione con pdf-lib quattro volte più lenta.
+10. **Salvataggio:** finestra di sistema nella radice del progetto o del file, con il nome proposto; poi apertura del PDF (disattivabile nelle impostazioni).
+
+Regole dell'intestazione: pagina 1 solo logo (né titolo né sezione); dalla pagina 2 titolo a sinistra, logo al centro, sezione a destra. La sezione è il `#` di primo livello in corso; prima della prima sezione si mostra il titolo dell'indice.
+
+## 5. Configurazione
+
+### 5.1 Dove si trova
+
+| Dove | Quando usarla |
+| --- | --- |
+| `bindmd.yaml` nella radice del progetto | Progetti con più file e molte impostazioni. Formato standard, evidenziato e validato dagli editor; non tocca i documenti. È un file in più da tenere con il progetto |
+| Blocco `<!--bindmd ... -->` in testa al README (vale per tutto il progetto) o al file singolo | Documenti semplici e chi non vuole file in più. Viaggia con il documento. Non visibile in anteprima e in stampa; non può contenere `-->` |
+
+Precedenza: valori predefiniti dell'app < configurazione. Se esistono sia `bindmd.yaml` sia il blocco nel README, vale il file e il pannello avvisi lo segnala. Percorsi relativi al file che contiene la configurazione.
+
+Quando l'utente salva le impostazioni di stampa e la configurazione non esiste ancora, l'app chiede dove metterla, spiegando la differenza con il testo della tabella qui sopra.
+
+Formato del blocco nel `.md` (la prima riga è un commento YAML, quindi il contenuto si copia così com'è in `bindmd.yaml`). La riga di spiegazione non deve contenere la sequenza `-->`, che chiuderebbe il commento in anticipo (anche su GitHub): se i dati la contengono, il caricatore segnala un errore. Il blocco viene riconosciuto solo se `<!--bindmd` è la prima riga non vuota del file e la chiusura `-->` sta da sola su una riga.
+
+```markdown
+<!--bindmd
+# Impostazioni di stampa BindMD (formato YAML): non compaiono in anteprima né in stampa. Il blocco termina alla riga di chiusura del commento.
+title: Nota tecnica XYZ     # titolo in copertina, nell'intestazione e nel nome del PDF
+cover: false                # copertina
+toc: false                  # indice
+-->
+```
+
+### 5.2 Schema
+
+Quando l'interfaccia scrive la configurazione, ogni chiave ha un commento sulla stessa riga che spiega a cosa serve, nella lingua dell'app; i commenti scritti a mano vengono conservati. Tutte le chiavi sono facoltative.
+
+```yaml
+# --- Documento ---
+title: ""                # titolo; vuoto = primo "# ..." del README (o del file), altrimenti nome della cartella
+subtitle: ""             # sottotitolo in copertina; vuoto = non mostrato
+author: ""               # autore in copertina; vuoto = non mostrato
+version: ""              # versione; vuoto = ultimo tag Git (se versionFromGit)
+versionFromGit: true     # usa l'ultimo tag Git quando version è vuota
+showDate: true           # data di generazione in copertina
+lang: en                 # lingua del documento: attributo lang, titoli predefiniti di indice e alert
+output: ""               # nome proposto per il PDF; vuoto = "<Titolo>_<Versione>.pdf"
+
+# --- Struttura ---
+cover: true              # copertina
+toc: true                # indice
+tocTitle: ""             # titolo dell'indice; vuoto = "Indice" / "Table of Contents" secondo lang
+tocDepth: 3              # livelli di titolo nell'indice (1-6)
+files: []                # file inclusi, in ordine; accetta * e **; vuoto = regola predefinita (5.3)
+exclude: []              # file o cartelle esclusi, pattern stile .gitignore
+excludeZone:             # zone escluse dal PDF dentro i file
+  start: START_no_print_zone
+  stop: STOP_no_print_zone
+
+# --- Pagina ---
+page:
+  size: A4               # A3, A4, A5, Letter, Legal
+  orientation: portrait  # portrait (verticale) o landscape (orizzontale)
+  margins: { top: 18mm, bottom: 18mm, left: 16mm, right: 16mm }   # margini del testo (mm, cm, in, pt)
+
+# --- Intestazione ---
+header:
+  left: "{title}"        # testo a sinistra (dalla pagina 2); vuoto = niente
+  right: "{section}"     # testo a destra (dalla pagina 2); vuoto = niente
+  logo: ""               # immagine al centro, su tutte le pagine; vuoto = bindmd/header.svg|png|jpg se esiste
+
+# --- Piè di pagina ---
+footer:
+  pageNumber: center     # posizione del numero di pagina: left, center, right, off
+  pageFormat: "{page} / {pages}"   # formato del numero di pagina
+  left: ""               # testo a sinistra
+  center: ""             # testo al centro
+  right: ""              # testo a destra
+  image: ""              # immagine; vuoto = bindmd/footer.svg|png|jpg se esiste
+  imagePosition: left    # posizione dell'immagine: left, center, right
+
+# --- Codice ---
+code:
+  colors: true           # false = codice senza colori, tutto in #1f2328
+
+# --- Avvisi ---
+links:
+  check: true            # avvisi su link e immagini (file escluso o inesistente, ancora inesistente)
+lint:
+  rules: {}              # regole markdownlint attive o spente, stesso formato di .markdownlint.json (es. MD013: false)
+  start: START_no_lint   # marcatore che spegne regole da qui in poi
+  stop: STOP_no_lint     # marcatore che le riaccende
+```
+
+Segnaposto nei testi di intestazione e piè di pagina: `{title}`, `{subtitle}`, `{author}`, `{version}`, `{date}`, `{section}`, `{page}`, `{pages}`.
+
+Regole di validazione (diventano avvisi):
+
+- numero di pagina e immagine del piè di pagina nella stessa posizione, o testo in una posizione occupata da uno dei due;
+- logo o immagine non trovati;
+- `excludeZone.start` uguale a `stop` o contenuto in esso (stessa regola di oggi);
+- chiavi sconosciute o valori non validi.
+
+### 5.3 Elenco predefinito dei file
+
+Senza `files`:
+
+1. `README.md` della radice per primo, poi gli altri `.md` della radice;
+2. poi le sottocartelle, ricorsivamente, con la stessa regola: in ogni cartella `README.md` o `index.md` per primo, poi i file, poi le sottocartelle;
+3. ordinamento naturale (`2` prima di `10`), senza distinzione di maiuscole;
+4. escluse le cartelle nascoste (`.git`, ...), `node_modules` e i pattern di `exclude`.
+
+Per un ordine diverso (per esempio `chapters/` prima di `appendices/` nel progetto di prova) si trascinano i file nel pannello Stampa, che scrive `files`.
+
+### 5.4 Carta intestata e geometria
+
+- Cartella fissa riconosciuta in automatico: `bindmd/` nella radice, con `header.svg|png|jpg` (logo) e `footer.svg|png|jpg` (immagine del piè di pagina). In alternativa `header.logo` e `footer.image`, anche con percorsi assoluti o di rete.
+- **Intestazione:** la fascia va dal bordo superiore alla linea di separazione. Senza logo la linea è a 12,5 mm dal bordo, come oggi. Con il logo la linea scende quanto serve, **al massimo al 10% dell'altezza del foglio** (29,7 mm in A4 verticale); il logo viene ridotto in proporzione se non ci sta.
+- **Piè di pagina:** stessa regola dal basso; l'immagine occupa una delle tre posizioni, alta al massimo il 10% del foglio.
+- Il margine effettivo del testo è il maggiore tra quello in configurazione e la fascia più uno spazio fisso, così il testo non finisce mai sotto intestazione o piè di pagina.
+
+### 5.5 Marcatori markdownlint
+
+`<!--START_no_lint MD033 MD013-->` ... `<!--STOP_no_lint MD033 MD013-->` spengono e riaccendono le regole indicate (tutte, se non se ne indica nessuna). Prima di passare il testo a markdownlint vengono tradotti in `markdownlint-disable` / `markdownlint-enable` senza cambiare i numeri di riga. Restano validi i commenti nativi (`<!-- markdownlint-disable ... -->`) e il file `.markdownlint.json` / `.markdownlint.yaml` del progetto; `lint.rules` della configurazione BindMD prevale su quel file. I marcatori sono commenti HTML e quindi non compaiono nel PDF.
+
+## 6. Interfaccia
+
+### 6.1 Finestra principale
+
+```text
+┌─────────────────────────────────────────────────────────────────────────┐
+│ [Apri file] [Apri cartella] [Salva]   [Stampa…] [Anteprima di stampa]  ⚙ │
+├──────────────┬───────────────────────────────┬──────────────────────────┤
+│ [Apri cartella│ README.md × │ 01-intro.md × │                          │
+│  come progetto]├───────────────────────────────┤   Anteprima live del     │
+│ ▾ chapters    │                               │   file attivo            │
+│   01-intro.md │   Editor CodeMirror           │   (Pandoc + stesso CSS)  │
+│   02-...md    │                               │                          │
+│ ▾ assets      │                               │                          │
+│   logo.png    │                               │                          │
+├──────────────┴───────────────────────────────┴──────────────────────────┤
+│ ⚠ Avvisi (3)  02-repo.md:14 MD033 HTML in linea …            [spegni]   │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Barra degli strumenti (fatto, fase 2):** Apri file (Ctrl+O), Apri cartella (Ctrl+Maiusc+O), Ricarica (Ctrl+R), Chiudi; a destra Genera PDF… (Ctrl+Maiusc+E) e Impostazioni (Ctrl+,). Niente barra dei menu. Senza nulla di aperto: schermata iniziale con i recenti. File e cartelle si possono trascinare sulla finestra.
+- **Genera PDF… (fatto):** rilegge il progetto, finestra "Salva con nome" nella radice, finestra di avanzamento con le cinque fasi (conversione, impaginazione, numeri dell'indice, stampa finale, intestazione e piè di pagina), poi messaggio con "Apri" e "Mostra nella cartella". Se il PDF è aperto in un altro programma l'errore lo dice.
+- **Albero:** `.md` e immagini di tutte le sottocartelle; cartelle prima dei file, ordine naturale; i `.md` non inclusi nel PDF sono in corsivo grigio. Fatto nella fase 2, senza menu del tasto destro (fase 3). Menu del tasto destro: nuovo file, nuova cartella, rinomina, elimina (nel cestino). Le immagini si aprono in una scheda di sola visualizzazione. Con un file singolo l'albero contiene solo quel file e in alto il pulsante "Apri la cartella come progetto".
+- **Schede** come in VS Code: indicatore di modifica non salvata, conferma alla chiusura.
+- **File modificati da fuori** (osservati sul disco): ricaricati se non ci sono modifiche nell'editor, altrimenti l'app chiede.
+- **Ricerca:** Ctrl+F e Ctrl+H, con maiuscole/minuscole, parola intera, sostituisci, sostituisci tutto.
+- **Anteprima live:** Pandoc sul solo file attivo, circa 300 ms dopo l'ultimo tasto; scorrimento sincronizzato con l'editor; i link verso altri file del progetto aprono il file in una scheda.
+- **Pannello avvisi:** link, configurazione, markdownlint. Clic = salto alla riga; "spegni" su una regola markdownlint la scrive in `lint.rules`.
+
+### 6.2 Colori dell'editor
+
+| Elemento | Aspetto |
+| --- | --- |
+| Commenti HTML (compreso il blocco `<!--bindmd`) | Grigio a basso contrasto |
+| Codice in linea e blocchi di codice | Colore proprio, carattere monospazio |
+| Link `[nome](indirizzo)` | Nome in un colore distinto; indirizzo blu, sottolineato, apribile con Ctrl+clic |
+| Grassetto, corsivo | Mostrati in grassetto e corsivo, ciascuno con un colore proprio |
+| Titoli | Grassetto, colore dell'accento |
+
+Stessi elementi con valori diversi per il tema chiaro e il tema scuro.
+
+### 6.3 Pannello Stampa
+
+Pagine: **Documento** (titolo, sottotitolo, autore, versione, data, lingua), **File** (elenco in ordine, trascinamento, inclusi ed esclusi), **Pagina** (formato, orientamento, margini, copertina, indice), **Intestazione e piè di pagina** (testi, logo, immagine, numero di pagina), **Codice e avvisi**. Pulsanti: "Salva impostazioni", "Anteprima di stampa", "Genera PDF…".
+
+### 6.4 Anteprima di stampa
+
+PDF completo generato in una cartella temporanea e mostrato con pdfjs-dist; pulsante "Salva PDF…".
+
+### 6.5 Impostazioni dell'app
+
+Lingua; tema (automatico, chiaro, scuro); salvataggio automatico (spento di default); scorrimento sincronizzato; colori del codice in anteprima; markdownlint acceso o spento; aprire il PDF dopo la generazione; aggiornamenti automatici. Salvate in `%APPDATA%\BindMD\settings.json`, insieme agli ultimi 10 file o cartelle aperti (mostrati nella schermata iniziale). Nessuna cartella di salvataggio ricordata: il PDF viene sempre proposto nella radice del progetto o del file.
+
+## 7. Distribuzione
+
+- **Installer NSIS** per singolo utente, senza permessi di amministratore. Opzioni:
+  - associazione ai `.md`: BindMD compare in "Apri con"; Windows non permette a un programma di impostarsi da solo come predefinito, quindi l'utente lo sceglie una volta ("Usa sempre questa app"). L'app offre un pulsante che apre la pagina di sistema;
+  - comando `bindmd` nel PATH dell'utente: `bindmd <cartella|file>` apre l'app, `bindmd --export <cartella|file> [-o file.pdf]` genera il PDF senza finestra;
+  - "Apri con BindMD" nel menu del tasto destro su cartelle, sfondo delle cartelle e file `.md`;
+  - estensione VS Code, se VS Code è installato.
+  
+  La disinstallazione rimuove tutte le voci.
+- **Istanza unica:** un file o una cartella aperti da fuori arrivano alla finestra già aperta.
+- **Apertura automatica come progetto:** aprendo un `.md`, si apre direttamente la cartella come progetto se la cartella contiene `bindmd.yaml`, oppure se il file è `README.md` o `index.md` e contiene un blocco `<!--bindmd`. Il blocco in qualunque altro file contiene le impostazioni di quel file da solo (correzione della fase 2: altrimenti una nota con il suo blocco, in una cartella con altri `.md`, avrebbe esportato anche quelli). Il pulsante "Apri la cartella come progetto" resta sempre disponibile.
+- **Aggiornamenti:** `electron-updater` su GitHub Releases. GitHub Actions, al push di un tag `vX.Y.Z`, compila l'installer e il `.vsix` e li pubblica con `latest.yml`. L'app controlla all'avvio, scarica in background e propone il riavvio.
+- **Pandoc:** versione fissata in `scripts/`, scaricata dalle release ufficiali con verifica SHA-256, inclusa con la sua licenza (GPL).
+- **Firma:** ultima fase; candidato SignPath Foundation. Senza firma Windows mostra l'avviso SmartScreen al primo avvio dell'installer.
+
+## 8. Fasi di lavoro
+
+| Fase | Contenuto | Verifica |
+| --- | --- | --- |
+| 0 ✅ | Repository, TypeScript, electron-vite, script di download di Pandoc, font, icona segnaposto | `npm run dev` apre una finestra vuota; Pandoc incluso risponde |
+| 1 ✅ | `core` completo per la generazione: configurazione (file e blocco), scansione, Pandoc, sinonimi, HTML, geometria, stampa in due passaggi, livello intestazione/piè di pagina, carta intestata, codice monocromatico, segnalibri; `bindmd --export` | PDF del progetto di prova confrontato con quello di `md2pdf`: stesse voci d'indice, numeri di pagina corretti, stesse intestazioni; differenze solo dovute ai font. Rapporto in [confronto-md2pdf.md](confronto-md2pdf.md) |
+| 2 ✅ | Guscio: apertura di file e cartelle, istanza unica, albero, "Genera PDF…", impostazioni, lingue, temi | Apertura da argomento e da seconda istanza; PDF generato dall'interfaccia |
+| 3 | Editor: schede, colori, ricerca, salvataggio automatico, operazioni sui file, osservazione del disco, anteprima live, scorrimento sincronizzato | Modifica e salvataggio dei file del progetto di prova; anteprima uguale alla pagina corrispondente del PDF |
+| 4 | Pannello Stampa, scrittura della configurazione con commenti, scelta tra file e blocco, anteprima di stampa | Configurazione scritta e riletta senza perdite; anteprima uguale al PDF salvato |
+| 5 | Avvisi: link, configurazione, markdownlint, marcatori START/STOP | Avvisi corretti sul progetto di prova; regole spente rispettate |
+| 6 | Installer, associazioni, PATH, menu del tasto destro, aggiornamenti, GitHub Actions | Installazione e disinstallazione pulite su un PC senza Node, Pandoc o Git; aggiornamento da una release di prova |
+| 7 | Estensione VS Code: anteprima in webview, comando di esportazione tramite `bindmd --export` | Anteprima e PDF dal progetto di prova in VS Code |
+| 8 | Firma del codice (se fattibile); poi Linux; poi valutazione dell'eliminazione di Pandoc | Secondo il caso |
+
+## 9. Da verificare durante i lavori
+
+- ✅ Stampa con sfondo trasparente del livello intestazione/piè di pagina: funziona, nessun ripiego necessario.
+- ✅ Emoji COLRv1 nel PDF di Chromium: a colori, corrette.
+- ✅ Differenze di impaginazione da Segoe UI a Noto Sans: Noto Sans è più largo, 80 pagine invece di 77 (titoli spostati da 0 a 4 pagine), voci d'indice identiche.
+- Tempi di Pandoc per l'anteprima live su file lunghi; se troppo lento, ritardo adattivo (fase 3).
+- Il font delle emoji scaricato da Google Fonts contiene sia COLRv1 sia SVG (25 MB): togliere la tabella SVG prima di impacchettare (fase 6).
+- Pandoc 3.14 per Windows pesa 240 MB: valutare la compressione nel pacchetto (fase 6).
+- I messaggi degli avvisi prodotti da `core` sono in inglese: da tradurre insieme al pannello avvisi (fase 5), con un codice per ogni avviso.
+- Con l'editor (fase 3): chiedere conferma delle modifiche non salvate prima di aprire un altro progetto, chiudere o uscire.
+- **Resa del testo in Acrobat con zoom molto alto** (segnalata il 4/12/2026, rimandata): in stampa è perfetta, in Acrobat ingrandito il testo appare più grosso e meno nitido. Causa trovata: Chromium (Skia) scrive i font *variabili* (`NotoSans[wdth,wght]`, `JetBrainsMono[wght]`) come font Type 3, cioè contorni senza hinting (53 font Type 3 nel PDF del progetto di prova). Soluzione probabile: usare le versioni *statiche* (Regular, Bold, Italic, BoldItalic, ecc., dal repository notofonts e dalle release di JetBrains Mono), che finiscono nel PDF come TrueType/CID veri, anche selezionabili e ricercabili meglio. Nel PDF compare anche Arial (da individuare: probabilmente un elemento senza `font-family` esplicita).
+
+## 10. Sviluppo
+
+```text
+npm install                      # dipendenze di tutto il repository
+npm run fetch-resources          # Pandoc e font in resources/ (verificati con SHA-256)
+npm run fetch-test-projects      # progetto di prova e PDF di riferimento in test/external/ (tag 1.1.0, SHA-256)
+npm test                         # test del modulo core (vitest); su Windows avviarlo da "p:\..." con la lettera minuscola come la vede Node: con "P:" vitest carica se stesso due volte e i test falliscono
+npm run build                    # compila l'app in packages/app/out
+npx electron packages/app        # avvia l'interfaccia
+npx electron packages/app --export <cartella|file.md> [-o file.pdf] [--config file.yaml] [--as-project] [--keep] [--open]
+```
+
+Strumenti di verifica in `scripts/`: `ui-shot.mjs` (avvia l'interfaccia con un profilo separato, esegue passi in JavaScript, apre seconde istanze e salva schermate: `node scripts/ui-shot.mjs <cartella> <passi.json> -- <argomenti>`), `compare-pdf.mjs` (controllo dell'indice e confronto con un PDF di riferimento) e `render-pages` (pagine del PDF in PNG con pdf.js dentro Electron: `npx electron scripts/render-pages <pdf> <cartella> 1,2,5-7`). Progetti di prova in `test/fixtures/` (nel repository) e in `test/external/` (scaricati, non in Git): [dual-framework-library-guide](https://github.com/FMazz97/dual-framework-library-guide), tag 1.1.0, con il PDF prodotto da [md2pdf](https://github.com/FMazz97/md2pdf) preso dalla release. Né i progetti di prova né gli script di verifica finiscono nell'installer.

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Placeholder icon: to be replaced with the final design -->
+  <rect x="8" y="8" width="240" height="240" rx="40" fill="#0969da"/>
+  <text x="128" y="158" font-family="Segoe UI, Noto Sans, Arial, sans-serif" font-size="92" font-weight="700"
+        fill="#ffffff" text-anchor="middle">.MD</text>
+</svg>

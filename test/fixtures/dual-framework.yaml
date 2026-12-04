@@ -1,0 +1,6 @@
+# Configuration used to compare BindMD with the md2pdf reference PDF (same values as the original run)
+version: 1.1.0
+files:
+  - README.md
+  - chapters/*.md
+  - appendices/*.md

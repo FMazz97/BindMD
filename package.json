@@ -1,0 +1,22 @@
+{
+  "name": "bindmd-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/core",
+    "packages/app"
+  ],
+  "scripts": {
+    "fetch-resources": "node scripts/fetch-resources.mjs",
+    "fetch-test-projects": "node scripts/fetch-test-projects.mjs",
+    "dev": "npm run dev -w @bindmd/app",
+    "build": "npm run build -w @bindmd/app",
+    "typecheck": "tsc -p packages/core && npm run typecheck -w @bindmd/app",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vitest": "*",
+    "@types/node": "*"
+  }
+}
