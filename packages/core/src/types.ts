@@ -17,7 +17,16 @@ export interface Warning {
   /** Path relative to the project root, when known */
   file?: string;
   line?: number;
+  /** Column (1-based) and length of the text concerned, when known */
+  column?: number;
+  length?: number;
+  /** markdownlint rule (MD038, ...) */
   rule?: string;
+  /** Code of the message, for the translated text of the interface; `args` fill its {0}, {1}, ... */
+  code?: string;
+  args?: (string | number)[];
+  /** markdownlint fix: line `line` becomes `text` (null: the line is removed); `expect` is the line it was computed on */
+  fix?: { line: number; text: string | null; expect: string };
 }
 
 export type ConfigSource =

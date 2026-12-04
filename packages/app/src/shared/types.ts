@@ -21,6 +21,9 @@ export interface AppSettings {
   /** Code colors in the live preview (the PDF follows the project's code.colors) */
   previewCodeColors: boolean;
   lint: boolean;
+  /** markdownlint rules turned on or off by the user, only those that differ from the defaults (the project's
+   *  .markdownlint file and lint.rules come first) */
+  lintRules: Record<string, boolean>;
   openPdfAfterExport: boolean;
   autoUpdate: boolean;
   /** Font size of the editor, in pixels */
@@ -37,6 +40,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   scrollSync: true,
   previewCodeColors: true,
   lint: true,
+  lintRules: {},
   openPdfAfterExport: true,
   autoUpdate: true,
   editorFontSize: 13,
@@ -49,17 +53,25 @@ export const MAX_RECENT = 10;
 export interface WarningInfo {
   source: string;
   severity: 'error' | 'warning' | 'info';
+  /** English text (command line); the interface shows the translation of `code` */
   message: string;
   file?: string;
   line?: number;
+  column?: number;
+  length?: number;
+  /** markdownlint rule */
   rule?: string;
+  code?: string;
+  args?: (string | number)[];
+  /** markdownlint fix: line `line` becomes `text` (null: removed), computed on the line `expect` */
+  fix?: { line: number; text: string | null; expect: string };
 }
 
 export interface TreeNode {
   name: string;
   /** Path relative to the workspace root, "/" separators */
   path: string;
-  kind: 'dir' | 'md' | 'image';
+  kind: 'dir' | 'md' | 'yaml' | 'image';
   children?: TreeNode[];
   /** Markdown file included in the PDF */
   included?: boolean;
@@ -87,6 +99,8 @@ export interface WorkspaceInfo {
   pageWidthPx: number;
   /** Excluded-zone markers of the configuration (the editor needs them for the synchronized scrolling) */
   excludeZone: { start: string; stop: string };
+  /** No-lint markers of the configuration ("Turn off" writes them around the block of a warning) */
+  lintMarkers: { start: string; stop: string };
 }
 
 /** A text file as the editor sees it: "
@@ -165,14 +179,16 @@ export interface BindmdApi {
   renameEntry(rel: string, newName: string): Promise<string>;
   trashEntry(rel: string): Promise<void>;
   /** Context menu of the tree (native); resolves with the chosen action */
-  treeMenu(rel: string, kind: 'dir' | 'md' | 'image' | 'root'): Promise<TreeAction | null>;
+  treeMenu(rel: string, kind: 'dir' | 'md' | 'yaml' | 'image' | 'root'): Promise<TreeAction | null>;
+  /** Warnings of a file of the workspace from its current text (markdownlint, links) */
+  lintText(rel: string, text: string): Promise<WarningInfo[]>;
+  /** Default on / off of every markdownlint rule */
+  lintDefaults(): Promise<Record<string, boolean>>;
   /** Automatic formatting of a Markdown text with the lint rules of the project */
   formatText(rel: string, text: string): Promise<string>;
   /** HTML of the live preview for the current text of a file */
   preview(rel: string, text: string): Promise<PreviewResult>;
   openExternal(url: string): Promise<void>;
-  /** Asks what to do with unsaved changes (system dialog) */
-  confirmUnsaved(names: string[]): Promise<UnsavedChoice>;
   /** Tells the main process whether there are unsaved changes (checked when the window closes) */
   setDirty(dirty: boolean): void;
   /** Closes the window after the interface handled the unsaved changes */

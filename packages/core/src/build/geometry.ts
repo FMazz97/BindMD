@@ -62,7 +62,7 @@ export function findLetterheadImage(root: string, configured: string, name: 'hea
   if (configured.trim()) {
     const p = isAbsolute(configured) ? configured : resolve(configDir, configured);
     if (existsSync(p)) return p;
-    warnings.push({ source: 'config', severity: 'warning', message: `${name} image not found: ${configured}` });
+    warnings.push({ source: 'config', severity: 'warning', code: 'imageNotFound', args: [name, configured], message: `${name} image not found: ${configured}` });
     return null;
   }
   for (const ext of IMAGE_EXT) {
@@ -76,7 +76,7 @@ export function findLetterheadImage(root: string, configured: string, name: 'hea
 async function place(path: string, maxW: number, maxH: number, warnings: Warning[]): Promise<PlacedImage | null> {
   const size = await imageSize(path);
   if (!size) {
-    warnings.push({ source: 'config', severity: 'warning', message: `unreadable image (PNG, JPEG, GIF, WebP or SVG expected): ${path}` });
+    warnings.push({ source: 'config', severity: 'warning', code: 'imageUnreadable', args: [path], message: `unreadable image (PNG, JPEG, GIF, WebP or SVG expected): ${path}` });
     return null;
   }
   let w = size.width * MM_PER_PX;
@@ -118,10 +118,10 @@ export async function computeGeometry(config: Config, root: string, warnings: Wa
   if (imgPath) {
     const slot = config.footer.imagePosition;
     if (config.footer.pageNumber === slot) {
-      warnings.push({ source: 'config', severity: 'warning', message: `footer: the image and the page number are both in position "${slot}"` });
+      warnings.push({ source: 'config', severity: 'warning', code: 'footerImageAndNumber', args: [slot], message: `footer: the image and the page number are both in position "${slot}"` });
     }
     if (config.footer[slot].trim()) {
-      warnings.push({ source: 'config', severity: 'warning', message: `footer: the image takes position "${slot}", its text is not shown` });
+      warnings.push({ source: 'config', severity: 'warning', code: 'footerImageHidesText', args: [slot], message: `footer: the image takes position "${slot}", its text is not shown` });
     }
     const placed = await place(imgPath, availW / 3, maxBand - BANDS.footerImageBottom, warnings);
     if (placed) {
@@ -130,7 +130,7 @@ export async function computeGeometry(config: Config, root: string, warnings: Wa
     }
   }
   if (config.footer.pageNumber !== 'off' && config.footer[config.footer.pageNumber].trim()) {
-    warnings.push({ source: 'config', severity: 'warning', message: `footer: the page number takes position "${config.footer.pageNumber}", its text is not shown` });
+    warnings.push({ source: 'config', severity: 'warning', code: 'footerNumberHidesText', args: [config.footer.pageNumber], message: `footer: the page number takes position "${config.footer.pageNumber}", its text is not shown` });
   }
 
   return {

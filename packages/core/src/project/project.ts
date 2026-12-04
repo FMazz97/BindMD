@@ -74,14 +74,14 @@ export async function loadProject(target: string, opts: LoadProjectOptions = {})
     warnings.push(...listWarnings);
   }
   warnings.push(...configWarnings);
-  if (!files.length) warnings.push({ source: 'project', severity: 'error', message: 'no Markdown files to export' });
+  if (!files.length) warnings.push({ source: 'project', severity: 'error', code: 'noFiles', message: 'no Markdown files to export' });
   warnings.push(...await misplacedBlocks(root, files));
 
   const configMisaligned = layersMisaligned(layers, merged);
   if (configMisaligned) {
     const names = layers.map((l) => relative(root, l.path).split(sep).join('/')).join(', ');
     warnings.push({
-      source: 'config', severity: 'warning',
+      source: 'config', severity: 'warning', code: 'configMisaligned', args: [names],
       message: `the settings differ between ${names}: each one is taken from the highest source that has it (bindmd.yaml, then README/index, then the files in print order)`,
     });
   }
@@ -92,7 +92,7 @@ export async function loadProject(target: string, opts: LoadProjectOptions = {})
     const titleFile = singleFile ? abs : mainFiles(root)[0] ?? (isFile ? abs : undefined);
     if (titleFile && existsSync(titleFile)) title = firstHeading(await readFile(titleFile, 'utf8'));
   }
-  if (!title) title = singleFile ? basename(abs).replace(/\.md$/i, '') : basename(root.replace(/[\\/]+$/, '')) || root;
+  if (!title) title = singleFile ? basename(abs).replace(/\.(md|txt)$/i, '') : basename(root.replace(/[\\/]+$/, '')) || root;
 
   let version = config.version.trim();
   if (!version && config.versionFromGit) version = await latestGitTag(root);

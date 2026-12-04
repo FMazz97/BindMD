@@ -2,10 +2,14 @@
 import { existsSync, statSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
-import { computeGeometry, isMarkdown, loadProject, naturalCompare, opensAsProject, type Project } from '@bindmd/core';
+import { checkProject, computeGeometry, isDocument, loadProject, naturalCompare, opensAsProject, type Project } from '@bindmd/core';
+import { getSettings } from './settings.js';
 import type { TreeNode, WorkspaceInfo } from '../shared/types.js';
 
-const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.bmp']);
+// what the tree shows: Markdown, the images a document can use, YAML (bindmd.yaml, .markdownlint.yaml); folders
+// without any of them are left out
+const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp']);
+const YAML_EXT = new Set(['.yaml', '.yml']);
 /** Beyond this many entries the tree stops growing (someone opened a whole disk) */
 const MAX_TREE_ENTRIES = 5000;
 
@@ -47,8 +51,9 @@ async function scanTree(root: string, included: Set<string>): Promise<{ tree: Tr
         const children = await walk(join(dir, e.name), path);
         if (children.length) dirs.push({ name: e.name, path, kind: 'dir', children });
       } else if (e.isFile()) {
-        if (isMarkdown(e.name)) files.push({ name: e.name, path, kind: 'md', included: included.has(path) });
+        if (isDocument(e.name)) files.push({ name: e.name, path, kind: 'md', included: included.has(path) });
         else if (IMAGE_EXT.has(extname(e.name).toLowerCase())) files.push({ name: e.name, path, kind: 'image' });
+        else if (YAML_EXT.has(extname(e.name).toLowerCase())) files.push({ name: e.name, path, kind: 'yaml' });
         else continue;
         count++;
       }
@@ -67,6 +72,8 @@ async function describe(c: Current): Promise<WorkspaceInfo> {
     : await scanTree(p.root, included);
   const cfg = p.configSource;
   const geometry = await computeGeometry(p.config, p.root, []);
+  // warnings of the files (markdownlint, links), read from the disk: the editor checks the open file as it changes
+  const fileWarnings = await checkProject(p, { markdownlint: getSettings().lint, appRules: getSettings().lintRules });
   return {
     target: c.target,
     root: p.root,
@@ -77,11 +84,12 @@ async function describe(c: Current): Promise<WorkspaceInfo> {
     config: cfg.kind === 'none' ? { kind: 'none' } : { kind: cfg.kind, path: cfg.path },
     configSources: p.configLayers.map((l) => relative(p.root, l.path).split(sep).join('/')),
     configMisaligned: p.configMisaligned,
-    warnings: p.warnings.map((w) => ({ ...w })),
+    warnings: [...p.warnings, ...fileWarnings].map((w) => ({ ...w })),
     tree,
     treeTruncated: truncated,
     pageWidthPx: Math.round((geometry.contentWidthMm * 96) / 25.4),
     excludeZone: { ...p.config.excludeZone },
+    lintMarkers: { start: p.config.lint.start, stop: p.config.lint.stop },
   };
 }
 
@@ -93,7 +101,7 @@ export async function openWorkspace(path: string, asProject?: boolean): Promise<
   const target = resolve(path);
   if (!existsSync(target)) throw new WorkspaceError('notFound', target);
   const isFile = statSync(target).isFile();
-  if (isFile && !isMarkdown(target)) throw new WorkspaceError('notMarkdown', target);
+  if (isFile && !isDocument(target)) throw new WorkspaceError('notMarkdown', target);
   const project = isFile && asProject === undefined
     ? await loadProject(target, { asProject: await opensAsProject(target, dirname(target)) })
     : await loadProject(target, { asProject: isFile && !!asProject });

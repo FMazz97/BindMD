@@ -1,7 +1,7 @@
 // File tree of the workspace: folders, Markdown files (dimmed when not in the PDF) and images.
 import { useMemo } from 'react';
 import type { TreeNode } from '../../shared/types';
-import { IconChevron, IconImage, IconMarkdown } from './icons';
+import { IconChevron, IconFile, IconImage, IconMarkdown } from './icons';
 import { useT } from './i18n';
 
 interface Props {
@@ -72,8 +72,9 @@ export function Tree({ nodes, selected, expanded, onSelect, onActivate, onToggle
             onContextMenu={(e) => { if (onContextMenu) { e.preventDefault(); e.stopPropagation(); onContextMenu(node); } }}
           >
             <span className="chev">{node.kind === 'dir' && <IconChevron open={expanded.has(node.path)} />}</span>
-            {node.kind === 'md' && <IconMarkdown />}
+            {node.kind === 'md' && (/\.txt$/i.test(node.name) ? <IconFile /> : <IconMarkdown />)}
             {node.kind === 'image' && <IconImage />}
+            {node.kind === 'yaml' && <IconFile />}
             <span className="name">{node.name}</span>
           </div>
         );

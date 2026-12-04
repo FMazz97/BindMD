@@ -13,6 +13,10 @@ const SKIP_DIRS = new Set(['node_modules']);
 const FIRST = ['readme.md', 'leggimi.md', 'index.md', 'indice.md'];
 
 export const isMarkdown = (name: string) => /\.md$/i.test(name);
+/** Plain text files: read as Markdown, but without markdownlint checks and never in the default file list */
+export const isPlainText = (name: string) => /\.txt$/i.test(name);
+/** Files BindMD opens and converts: Markdown and plain text */
+export const isDocument = (name: string) => isMarkdown(name) || isPlainText(name);
 
 /** gitignore-like matcher: patterns without "/" match a name at any depth; a trailing "/" matches folders only. */
 export function makeExcluder(patterns: string[]): (rel: string, isDir: boolean) => boolean {
@@ -84,14 +88,14 @@ export async function expandFiles(root: string, patterns: string[], exclude: str
       all ??= await scanMarkdown(root, []);
       const m = picomatch(p, { dot: false, nocase: true });
       const hits = all.filter((f) => m(f)).sort(naturalCompare);
-      if (!hits.length) warnings.push({ source: 'project', severity: 'warning', message: `"files": no Markdown file matches "${raw}"` });
+      if (!hits.length) warnings.push({ source: 'project', severity: 'warning', code: 'filesNoMatch', args: [raw], message: `"files": no Markdown file matches "${raw}"` });
       hits.forEach(add);
     } else {
       const abs = join(root, p);
-      if (!isMarkdown(p)) {
-        warnings.push({ source: 'project', severity: 'warning', message: `"files": "${raw}" is not a Markdown (.md) file; ignored` });
+      if (!isDocument(p)) {
+        warnings.push({ source: 'project', severity: 'warning', code: 'filesNotMarkdown', args: [raw], message: `"files": "${raw}" is not a Markdown (.md) or text (.txt) file; ignored` });
       } else if (!existsSync(abs) || !statSync(abs).isFile()) {
-        warnings.push({ source: 'project', severity: 'warning', message: `"files": "${raw}" not found` });
+        warnings.push({ source: 'project', severity: 'warning', code: 'filesNotFound', args: [raw], message: `"files": "${raw}" not found` });
       } else {
         add(p);
       }

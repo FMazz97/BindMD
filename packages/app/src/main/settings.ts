@@ -21,6 +21,7 @@ export function getSettings(): AppSettings {
     if (k in stored && typeof stored[k] === typeof DEFAULT_SETTINGS[k]) (current as unknown as Record<string, unknown>)[k] = stored[k];
   }
   if (!Array.isArray(current.recent)) current.recent = [];
+  if (!current.lintRules || Array.isArray(current.lintRules)) current.lintRules = {};
   return current;
 }
 

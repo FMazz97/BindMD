@@ -27,7 +27,7 @@ export function runProcess(exe: string, args: string[], opts: { cwd?: string; en
 
 /** Must match id_of() in export.lua */
 export function fileId(rel: string): string {
-  return rel.replace(/\.md$/i, '').replace(/[/ ]/g, '-').toLowerCase();
+  return rel.replace(/\.(md|txt)$/i, '').replace(/[/ ]/g, '-').toLowerCase();
 }
 
 const readerCache = new Map<string, string>();
@@ -75,7 +75,13 @@ function collectStderr(stderr: string, rel: string, warnings: Warning[]) {
   for (const line of stderr.split(/\r?\n/)) {
     const t = line.trim();
     if (!t) continue;
-    warnings.push({ source: 'pandoc', severity: 'warning', file: rel, message: t.replace(/^\[export\.lua\]\s*(WARNING:\s*)?/, '') });
+    const message = t.replace(/^\[export\.lua\]\s*(WARNING:\s*)?/, '');
+    // the filter's own warnings have a code; Pandoc's are shown as they are
+    const zone = /^(\S+) without (\S+) in /.exec(message);
+    warnings.push({
+      source: 'pandoc', severity: 'warning', file: rel, message,
+      ...(zone ? { code: 'zoneNotClosed', args: [zone[1], zone[2]] } : { code: 'pandoc', args: [message] }),
+    });
   }
 }
 

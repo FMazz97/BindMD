@@ -182,7 +182,7 @@ async function twoPassPrint(page: PrintPage, project: Project, g: Geometry, warn
   const marks = await pagesOfMarkers(draft, ids.length);
   const pages = marks.map((m) => m.page);
   const missing = pages.filter((x) => x === 0).length;
-  if (missing) warnings.push({ source: 'print', severity: 'warning', message: `page not found for ${missing} headings` });
+  if (missing) warnings.push({ source: 'print', severity: 'warning', code: 'headingPagesMissing', args: [missing], message: `page not found for ${missing} headings` });
 
   // Pass 2: page numbers in the table of contents, markers removed, final PDF
   await page.evaluate(call('setPageNumbers', ids, pages.map((p) => (p ? String(p) : ''))));

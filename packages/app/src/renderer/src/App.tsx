@@ -4,7 +4,9 @@ import type {
 } from '../../shared/types';
 import { EditorArea, type EditorAreaHandle, type Toast as ToastInput } from './EditorArea';
 import { PromptDialog, type PromptRequest } from './PromptDialog';
+import { ConfirmDialog, type ConfirmRequest } from './ConfirmDialog';
 import { t as translate } from '../../shared/i18n';
+import { warningText } from '../../shared/warnings';
 import {
   IconAlert, IconCheck, IconClose, IconFolder, IconGear, IconMarkdown, IconPdf, IconReload, IconSave,
 } from './icons';
@@ -32,11 +34,16 @@ export function App() {
   const [cursor, setCursor] = useState<string | null>(null);
   const [activePath, setActivePath] = useState<string | null>(null);
   const [prompt, setPrompt] = useState<PromptRequest | null>(null);
+  const [question, setQuestion] = useState<(ConfirmRequest & { resolve: (v: string) => void }) | null>(null);
+  /** Asks a question in a dialog of the app (it follows the theme, the Windows message box does not) */
+  const ask = useCallback((req: ConfirmRequest) => new Promise<string>((resolve) => setQuestion({ ...req, resolve })), []);
   const [dirty, setDirty] = useState(false);
   const editor = useRef<EditorAreaHandle>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [exportStage, setExportStage] = useState<ExportStage | 'start' | null>(null);
   const [exportWarnings, setExportWarnings] = useState<WarningInfo[] | null>(null);
+  /** Warnings of the files open in the editor, from their current text (they replace those read from the disk) */
+  const [liveWarnings, setLiveWarnings] = useState<Map<string, WarningInfo[]>>(new Map());
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [showSettings, setShowSettings] = useState(false);
   const [warningsOpen, setWarningsOpen] = useState(false);
@@ -57,27 +64,44 @@ export function App() {
 
   const toast = useCallback((x: ToastInput) => {
     const id = Date.now() + Math.random();
-    setToasts((all) => [...all, { ...x, id }]);
+    setToasts((all) => [...all.filter((y) => !x.key || y.key !== x.key), { ...x, id }]);
     if (!x.sticky && x.kind !== 'error') setTimeout(() => setToasts((all) => all.filter((y) => y.id !== id)), 10000);
   }, []);
   const dismiss = (id: number) => setToasts((all) => all.filter((y) => y.id !== id));
+
+  /** File to open in the editor once it is there (it mounts with the workspace) */
+  const pendingOpen = useRef<string | null>(null);
 
   /** Shows a workspace, keeping the expanded folders and the selection when it is the same one. */
   const showWorkspace = useCallback((next: WorkspaceInfo) => {
     const prev = wsRef.current;
     const same = prev?.root === next.root && prev.singleFile === next.singleFile;
+    // a Markdown file that was opened (start screen, recent list, command line) goes to the editor, even when it
+    // opened its folder as a project
+    const sep = next.root.includes('\\') ? '\\' : '/';
+    const opened = next.target !== prev?.target && /\.(md|txt)$/i.test(next.target) && next.target.startsWith(next.root + sep)
+      ? next.target.slice(next.root.length + 1).split(sep).join('/') : null;
     wsRef.current = next;
     setWs(next);
+    setLiveWarnings(new Map());   // the editor checks the open file again
     if (!same) {
       setExportWarnings(null);
       setExpanded(new Set(countNodes(next.tree) <= EXPAND_ALL_LIMIT ? allDirs(next.tree) : []));
       setActivePath(null);
-      // the first file of the PDF opens by itself (README.md, or the single file)
-      const first = next.files[0];
-      if (first) setTimeout(() => void editor.current?.open(first).catch(() => {}), 0);
+      // otherwise the first file of the PDF opens by itself (README.md, or the single file)
+      pendingOpen.current = opened ?? next.files[0] ?? null;
+    } else if (opened) {
+      pendingOpen.current = opened;
     }
     void api.getSettings().then(setSettings); // the recent list changed in the main process
   }, []);
+
+  useEffect(() => {
+    const rel = pendingOpen.current;
+    if (!ws || !rel || !editor.current) return;
+    pendingOpen.current = null;
+    void editor.current.open(rel).catch(() => {});
+  }, [ws]);
 
   const openError = useCallback((path: string, message: string) => {
     toast({ kind: 'error', title: translate(lang, 'openError', path, message) });
@@ -193,6 +217,17 @@ export function App() {
         },
       });
     } else if (action === 'delete' && node) {
+      const answer = await ask({
+        title: translate(lang, 'deleteTitle'),
+        message: translate(lang, 'deleteQuestion', node.name),
+        detail: node.kind === 'dir' ? translate(lang, 'deleteFolderDetail') : undefined,
+        buttons: [
+          { label: translate(lang, 'deleteButton'), value: 'delete', danger: true },
+          { label: translate(lang, 'cancel'), value: 'cancel' },
+        ],
+        cancel: 'cancel',
+      });
+      if (answer !== 'delete') return;
       try {
         await api.trashEntry(node.path);
         editor.current?.removed(node.path);
@@ -201,7 +236,7 @@ export function App() {
         toast({ kind: 'error', title: errorText(e) });
       }
     }
-  }, [lang, showWorkspace, openInEditor, toast]);
+  }, [lang, showWorkspace, openInEditor, toast, ask]);
 
   const changeSettings = useCallback((patch: Partial<AppSettings>) => {
     void api.setSettings(patch).then(setSettings);
@@ -325,7 +360,13 @@ export function App() {
     return n;
   }), []);
 
-  const warnings = exportWarnings ?? ws?.warnings ?? [];
+  // file checks (markdownlint, links) come from the workspace or from the editor; the others from the last PDF, if any
+  const warnings = useMemo(() => {
+    const isCheck = (w: WarningInfo) => w.source === 'lint' || w.source === 'links';
+    const general = (exportWarnings ?? ws?.warnings ?? []).filter((w) => !isCheck(w));
+    const checks = (ws?.warnings ?? []).filter((w) => isCheck(w) && !(w.file && liveWarnings.has(w.file)));
+    return [...general, ...checks, ...[...liveWarnings.values()].flat()];
+  }, [exportWarnings, ws, liveWarnings]);
   const errors = warnings.filter((w) => w.severity === 'error').length;
 
   const configLabel = useMemo(() => {
@@ -422,7 +463,9 @@ export function App() {
                 dark={theme === 'dark'} toast={toast}
                 onActiveChange={(p) => { setActivePath(p); setCursor(null); }}
                 onDirtyChange={(d) => { setDirty(d); api.setDirty(d); }}
-                onZoomChange={(z) => changeSettings({ previewZoom: z })} />
+                onZoomChange={(z) => changeSettings({ previewZoom: z })}
+                ask={ask}
+                onLiveWarnings={(rel, found) => setLiveWarnings((m) => new Map(m).set(rel, found))} />
             )}
           </main>
         </div>
@@ -440,8 +483,25 @@ export function App() {
                 {warnings.map((w, i) => (
                   <div key={i} className={`warning ${w.severity}`}>
                     <span className="sev">●</span>
-                    {w.file && <span className="where">{w.file}{w.line ? `:${w.line}` : ''}{w.rule ? ` ${w.rule}` : ''}</span>}
-                    <span>{w.message}</span>
+                    {w.file && /\.(md|txt)$/i.test(w.file)
+                      ? <button className="where link" title={t('lintGoTo')}
+                        onClick={() => void editor.current?.reveal(w.file!, w.line, w.column)}>
+                        {w.file}{w.line ? `:${w.line}` : ''}{w.rule ? ` ${w.rule}` : ''}
+                      </button>
+                      : <span className="where">{w.file ?? ''}{w.file && w.line ? `:${w.line}` : ''}</span>}
+                    <span className="text">{warningText(lang, w)}</span>
+                    {/* one column per button: "Turn off" stays in its column when there is no "Fix" */}
+                    <span className="action">
+                      {w.fix && (
+                        <button className="btn small" title={t('lintFixTip')} onClick={() => void editor.current?.fixWarning(w)}>{t('lintFix')}</button>
+                      )}
+                    </span>
+                    <span className="action">
+                      {w.source === 'lint' && w.rule && w.line && (
+                        <button className="btn small" title={t('lintDisableTip', ws.lintMarkers.start, ws.lintMarkers.stop)}
+                          onClick={() => void editor.current?.disableWarning(w)}>{t('lintDisable')}</button>
+                      )}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -478,15 +538,16 @@ export function App() {
               {x.text && <div className="t-text">{x.text}</div>}
               <div className="t-actions">
                 {x.actions?.map((a) => (
-                  <button key={a.label} className="btn small" onClick={() => { a.run(); dismiss(x.id); }}>{a.label}</button>
+                  <button key={a.label} className="btn small" title={a.title} onClick={() => { a.run(); dismiss(x.id); }}>{a.label}</button>
                 ))}
-                <button className="btn small" onClick={() => dismiss(x.id)}>{t('dismiss')}</button>
+                <button className="btn small" title={x.dismissTitle} onClick={() => dismiss(x.id)}>{t('dismiss')}</button>
               </div>
             </div>
           ))}
         </div>
 
         {prompt && <PromptDialog req={prompt} onClose={() => setPrompt(null)} />}
+        {question && <ConfirmDialog req={question} onAnswer={(v) => { question.resolve(v); setQuestion(null); }} />}
 
         {dragging && <div className="drop-hint" />}
       </div>

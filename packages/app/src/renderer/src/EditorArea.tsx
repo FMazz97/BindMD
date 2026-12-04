@@ -2,26 +2,39 @@
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import type { AppSettings, Language, WorkspaceInfo } from '../../shared/types';
-import { editorExtensions, phrasesCompartment, phrasesFor } from './editor/extensions';
+import type { AppSettings, Language, UnsavedChoice, WarningInfo, WorkspaceInfo } from '../../shared/types';
+import type { ConfirmRequest } from './ConfirmDialog';
+import { t as translate } from '../../shared/i18n';
+import { warningText } from '../../shared/warnings';
+import { editorExtensions, phrasesCompartment, phrasesFor, yamlExtensions } from './editor/extensions';
 import { anchors, editorHeadings, mapPosition, normalize, type Anchor, type PreviewHeading } from './editor/sync';
-import { IconClose, IconImage, IconMarkdown } from './icons';
+import { IconClose, IconFile, IconImage, IconMarkdown } from './icons';
 import { useT } from './i18n';
 import { Preview, type PreviewHandle } from './Preview';
 import { FormatBar } from './FormatBar';
 import { replaceText, toggleTask } from './editor/formatting';
+import { applyLineFix, disableRuleAt, lintExtension, relint } from './editor/lint';
 
 const api = window.bindmd;
 const PREVIEW_DELAY = 300;
 const AUTOSAVE_DELAY = 1000;
-const IMAGE_EXT = /\.(png|jpe?g|gif|svg|webp|bmp)$/i;
+const IMAGE_EXT = /\.(png|jpe?g|gif|svg|webp)$/i;
+const YAML_EXT = /\.ya?ml$/i;
+
+type DocKind = 'md' | 'yaml' | 'image';
+const kindOf = (path: string): DocKind => (IMAGE_EXT.test(path) ? 'image' : YAML_EXT.test(path) ? 'yaml' : 'md');
 
 export interface Toast {
   kind: 'success' | 'error' | 'info';
   title: string;
   text?: string;
-  actions?: { label: string; run: () => void }[];
+  /** Buttons; `title` explains what they do (mouse over) */
+  actions?: { label: string; run: () => void; title?: string }[];
   sticky?: boolean;
+  /** A new message with the same key replaces the old one (e.g. a file changed several times by another program) */
+  key?: string;
+  /** Explanation of the "Close" button */
+  dismissTitle?: string;
 }
 
 export interface EditorAreaHandle {
@@ -33,6 +46,12 @@ export interface EditorAreaHandle {
   filesChanged(paths: string[]): Promise<void>;
   renamed(from: string, to: string): void;
   removed(rel: string): void;
+  /** Opens a file at a line (warnings panel) */
+  reveal(rel: string, line?: number, column?: number): Promise<void>;
+  /** "Fix" of a markdownlint warning: false if the text changed since the check */
+  fixWarning(w: WarningInfo): Promise<boolean>;
+  /** "Turn off" of a markdownlint warning: START/STOP markers around its block */
+  disableWarning(w: WarningInfo): Promise<boolean>;
 }
 
 interface Props {
@@ -44,11 +63,15 @@ interface Props {
   onActiveChange: (rel: string | null) => void;
   onDirtyChange: (dirty: boolean) => void;
   onZoomChange: (zoom: number) => void;
+  /** Warnings of the open file checked from its current text (they replace those read from the disk) */
+  onLiveWarnings?: (rel: string, warnings: WarningInfo[]) => void;
+  /** Asks a question in a dialog of the app; resolves with the value of the chosen button */
+  ask: (req: ConfirmRequest) => Promise<string>;
 }
 
 interface Doc {
   path: string;
-  kind: 'md' | 'image';
+  kind: DocKind;
   state?: EditorState;
   saved: string;
   eol: 'lf' | 'crlf';
@@ -60,7 +83,7 @@ interface Doc {
   stamp: number;
 }
 
-interface TabInfo { path: string; kind: 'md' | 'image'; dirty: boolean }
+interface TabInfo { path: string; kind: DocKind; dirty: boolean }
 
 const baseName = (p: string) => p.split('/').pop() ?? p;
 const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
@@ -79,7 +102,7 @@ function resolveLink(file: string, url: string): { path: string; frag: string } 
   return { path: out.join('/'), frag };
 }
 
-const isDirty = (d: Doc) => d.kind === 'md' && !!d.state && (d.missing || d.state.doc.toString() !== d.saved);
+const isDirty = (d: Doc) => d.kind !== 'image' && !!d.state && (d.missing || d.state.doc.toString() !== d.saved);
 
 export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorArea(props, ref) {
   const t = useT();
@@ -196,23 +219,51 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   }, [t]);
   formatRef.current = () => void formatDocument();
 
-  const extensions = useMemo(() => editorExtensions({
-    onDocChanged: (v) => {
-      const path = activeRef.current;
-      const d = path ? docs.current.get(path) : undefined;
-      if (!d) return;
-      d.state = v.state;
-      anchorCache.current = null;
-      refreshTabs();
-      schedulePreview(d.path);
-      if (propsRef.current.settings.autosave) {
-        if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
-        autosaveTimer.current = setTimeout(() => { if (isDirty(d)) void save(d.path); }, AUTOSAVE_DELAY);
-      }
-    },
+  const onDocChanged = (v: EditorView) => {
+    const path = activeRef.current;
+    const d = path ? docs.current.get(path) : undefined;
+    if (!d) return;
+    d.state = v.state;
+    anchorCache.current = null;
+    refreshTabs();
+    if (d.kind === 'md') schedulePreview(d.path);
+    if (propsRef.current.settings.autosave) {
+      if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+      autosaveTimer.current = setTimeout(() => { if (isDirty(d)) void save(d.path); }, AUTOSAVE_DELAY);
+    }
+  };
+  const onDocChangedRef = useRef(onDocChanged);
+  onDocChangedRef.current = onDocChanged;
+  // YAML files: same editor, without preview, Markdown commands and warnings
+  const yamlExt = useMemo(() => yamlExtensions({ onDocChanged: (v) => onDocChangedRef.current(v) }, propsRef.current.lang), []);
+  const extFor = (kind: DocKind) => (kind === 'yaml' ? yamlExt : extensions);
+
+  const extensions = useMemo(() => [...editorExtensions({
+    onDocChanged: (v) => onDocChangedRef.current(v),
     onOpenLink: (url) => openLinkRef.current(url),
     onFormat: () => formatRef.current(),
   }, propsRef.current.lang),
+  // warnings of the open file (markdownlint, links), checked by the main process a moment after each change
+  ...lintExtension({
+    check: async (v) => {
+      const path = activeRef.current;
+      if (!path || docs.current.get(path)?.kind !== 'md') return null;
+      const doc = v.state.doc;
+      let found: WarningInfo[];
+      try { found = await api.lintText(path, doc.toString()); } catch { return null; }
+      if (activeRef.current === path && v.state.doc === doc) propsRef.current.onLiveWarnings?.(path, found);
+      return found;
+    },
+    text: (w) => warningText(propsRef.current.lang, w),
+    labels: () => {
+      const { lang: l, ws: w } = propsRef.current;
+      return {
+        fix: translate(l, 'lintFix'), disable: translate(l, 'lintDisable'),
+        fixTip: translate(l, 'lintFixTip'), disableTip: translate(l, 'lintDisableTip', w.lintMarkers.start, w.lintMarkers.stop),
+      };
+    },
+    markers: () => propsRef.current.ws.lintMarkers,
+  })],
   // eslint-disable-next-line react-hooks/exhaustive-deps
   []);
 
@@ -241,16 +292,21 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     view.current?.dispatch({ effects: phrasesCompartment.reconfigure(phrasesFor(lang)) });
   }, [lang]);
 
+  // the warnings of the open file are checked again when the configuration, the lint setting or the language change
+  useEffect(() => {
+    if (view.current) relint(view.current);
+  }, [ws, settings.lint, settings.lintRules, lang]);
+
   /** Shows a document in the editor (or the image view) and remembers the state of the previous one. */
   const activate = useCallback((path: string | null) => {
     const v = view.current;
     const prev = activeRef.current ? docs.current.get(activeRef.current) : undefined;
-    if (v && prev?.kind === 'md') { prev.state = v.state; prev.scrollTop = v.scrollDOM.scrollTop; }
+    if (v && prev && prev.kind !== 'image') { prev.state = v.state; prev.scrollTop = v.scrollDOM.scrollTop; }
     activeRef.current = path;
     setActive(path);
     propsRef.current.onActiveChange(path);
     const d = path ? docs.current.get(path) : undefined;
-    if (v && d?.kind === 'md' && d.state) {
+    if (v && d && d.kind !== 'image' && d.state) {
       v.setState(d.state);
       v.dispatch({ effects: phrasesCompartment.reconfigure(phrasesFor(propsRef.current.lang)) });
       d.state = v.state;
@@ -259,7 +315,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
       const top = d.scrollTop;
       requestAnimationFrame(() => { ignoreEditorScroll.current = Date.now() + 100; v.scrollDOM.scrollTop = top; });
       setPreviewError(null);
-      void renderPreview(d.path, true);
+      if (d.kind === 'md') void renderPreview(d.path, true);
       setTimeout(() => v.focus(), 0);
     }
   }, [renderPreview]);
@@ -274,13 +330,13 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   };
 
   const open = useCallback(async (path: string, frag = '') => {
-    const kind: 'md' | 'image' = IMAGE_EXT.test(path) ? 'image' : 'md';
+    const kind = kindOf(path);
     if (!docs.current.has(path)) {
-      if (kind === 'md') {
+      if (kind !== 'image') {
         const f = await api.readFile(path);
         docs.current.set(path, {
           path, kind, saved: f.text, eol: f.eol, bom: f.bom, scrollTop: 0, stamp: 0,
-          state: EditorState.create({ doc: f.text, extensions }),
+          state: EditorState.create({ doc: f.text, extensions: extFor(kind) }),
         });
       } else {
         docs.current.set(path, { path, kind, saved: '', eol: 'lf', bom: false, scrollTop: 0, stamp: Date.now() });
@@ -291,7 +347,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     if (activeRef.current !== path) activate(path);
     else if (frag) { preview.current?.reveal(frag); pendingReveal.current = ''; }
     if (frag && kind === 'md') setTimeout(() => scrollEditorToFrag(frag), 50);
-  }, [activate, extensions]);
+  }, [activate, extensions, yamlExt]);
 
   openLinkRef.current = (url: string) => {
     if (/^(https?:|mailto:)/i.test(url)) { void api.openExternal(url); return; }
@@ -299,17 +355,34 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     if (!from) return;
     if (url.startsWith('#')) { scrollEditorToFrag(url.slice(1)); preview.current?.reveal(url.slice(1)); return; }
     const target = resolveLink(from, url);
-    if (target && (/\.md$/i.test(target.path) || IMAGE_EXT.test(target.path))) {
+    if (target && (/\.(md|txt)$/i.test(target.path) || IMAGE_EXT.test(target.path))) {
       open(target.path, target.frag).catch((e) => propsRef.current.toast({ kind: 'error', title: String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }));
     }
   };
+
+  /** Save / Don't save / Cancel for files with unsaved changes. */
+  const confirmUnsaved = useCallback((names: string[]): Promise<UnsavedChoice> => {
+    const many = names.length > 1;
+    return propsRef.current.ask({
+      title: t('unsavedTitle'),
+      message: many ? t('unsavedMany', names.length) : t('unsavedOne', baseName(names[0])),
+      items: many ? names : undefined,
+      detail: t('unsavedDetail'),
+      buttons: [
+        { label: t(many ? 'saveAll' : 'save'), value: 'save', primary: true },
+        { label: t('dontSave'), value: 'discard' },
+        { label: t('cancel'), value: 'cancel' },
+      ],
+      cancel: 'cancel',
+    }) as Promise<UnsavedChoice>;
+  }, [t]);
 
   /** Closes a tab, asking about unsaved changes. */
   const closeTab = useCallback(async (path: string, ask = true) => {
     const d = docs.current.get(path);
     if (!d) return;
     if (ask && isDirty(d)) {
-      const choice = await api.confirmUnsaved([baseName(path)]);
+      const choice = await confirmUnsaved([path]);
       if (choice === 'cancel') return;
       if (choice === 'save' && !(await save(path))) return;
     }
@@ -323,7 +396,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
       }
       return next;
     });
-  }, [activate, save]);
+  }, [activate, save, confirmUnsaved]);
 
   const saveAll = useCallback(async () => {
     let ok = true;
@@ -331,13 +404,43 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     return ok;
   }, [save]);
 
+  /** Opens a Markdown file and gives its editor, ready to change */
+  const editorOf = useCallback(async (rel: string | undefined): Promise<EditorView | null> => {
+    if (!rel) return null;
+    await open(rel);
+    return activeRef.current === rel ? view.current : null;
+  }, [open]);
+
   useImperativeHandle(ref, () => ({
     open,
     saveAll,
+    reveal: async (rel, line, column) => {
+      const v = await editorOf(rel);
+      if (!v || !line) return;
+      const l = v.state.doc.line(Math.min(Math.max(line, 1), v.state.doc.lines));
+      const pos = Math.min(l.from + Math.max((column ?? 1) - 1, 0), l.to);
+      v.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'center' }) });
+      setTimeout(() => v.focus(), 0);
+    },
+    fixWarning: async (w) => {
+      const v = await editorOf(w.file);
+      if (!v || !w.fix) return false;
+      const ok = applyLineFix(v, w.fix);
+      if (!ok) propsRef.current.toast({ kind: 'info', title: t('lintStale') });
+      setTimeout(() => v.focus(), 0);
+      return ok;
+    },
+    disableWarning: async (w) => {
+      const v = await editorOf(w.file);
+      if (!v || !w.rule || !w.line) return false;
+      const ok = disableRuleAt(v, w.line, w.rule, propsRef.current.ws.lintMarkers);
+      setTimeout(() => v.focus(), 0);
+      return ok;
+    },
     confirmCloseAll: async () => {
       const dirty = [...docs.current.values()].filter(isDirty);
       if (!dirty.length) return true;
-      const choice = await api.confirmUnsaved(dirty.map((d) => d.path));
+      const choice = await confirmUnsaved(dirty.map((d) => d.path));
       if (choice === 'cancel') return false;
       if (choice === 'save') return saveAll();
       return true;
@@ -368,20 +471,21 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
             view.current.dispatch({ changes: { from: 0, to: view.current.state.doc.length, insert: disk } });
             current.state = view.current.state;
           } else {
-            current.state = EditorState.create({ doc: disk, extensions });
+            current.state = EditorState.create({ doc: disk, extensions: extFor(current.kind) });
           }
           refreshTabs();
-          if (activeRef.current === d.path) schedulePreview(d.path);
+          if (activeRef.current === d.path && d.kind === 'md') schedulePreview(d.path);
         };
         if (!isDirty(d)) replace();
         else {
           const name = baseName(d.path);
           propsRef.current.toast({
-            kind: 'info', sticky: true, title: t('changedOutside', name),
+            kind: 'info', sticky: true, title: t('changedOutside', name), key: `changed:${d.path}`,
             actions: [
-              { label: t('reloadFromDisk'), run: replace },
-              { label: t('keepMine'), run: () => { d.saved = disk; refreshTabs(); } },
+              { label: t('reloadFromDisk'), title: t('reloadFromDiskTip'), run: replace },
+              { label: t('keepMine'), title: t('keepMineTip'), run: () => { d.saved = disk; refreshTabs(); } },
             ],
+            dismissTitle: t('changedDismissTip'),
           });
         }
       }
@@ -404,7 +508,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     removed: (rel) => {
       for (const p of [...docs.current.keys()]) if (p === rel || p.startsWith(rel + '/')) void closeTab(p, false);
     },
-  }), [open, saveAll, closeTab, refreshTabs, schedulePreview, extensions, t]);
+  }), [open, saveAll, editorOf, confirmUnsaved, closeTab, refreshTabs, schedulePreview, extensions, yamlExt, t]);
 
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
@@ -448,6 +552,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
 
   const activeDoc = active ? docs.current.get(active) : undefined;
   const isMd = activeDoc?.kind === 'md';
+  const isText = isMd || activeDoc?.kind === 'yaml';
 
   return (
     <div className="editor-area">
@@ -459,7 +564,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
               title={tab.path}
               onMouseDown={(e) => { if (e.button === 1) { e.preventDefault(); void closeTab(tab.path); } }}
               onClick={() => activate(tab.path)}>
-              {tab.kind === 'md' ? <IconMarkdown /> : <IconImage />}
+              {tab.kind === 'md' ? (/\.txt$/i.test(tab.path) ? <IconFile /> : <IconMarkdown />) : tab.kind === 'yaml' ? <IconFile /> : <IconImage />}
               <span className="tab-name">{baseName(tab.path)}</span>
               <button className="tab-close" title={tab.dirty ? t('modified') : t('dismiss')}
                 onClick={(e) => { e.stopPropagation(); void closeTab(tab.path); }}>
@@ -469,13 +574,13 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
           ))}
         </div>
       )}
-      <div ref={panes} className="panes" style={{ gridTemplateColumns: `${split}fr 4px ${1 - split}fr`, display: isMd ? 'grid' : 'none' }}>
+      <div ref={panes} className="panes" style={{ gridTemplateColumns: isMd ? `${split}fr 4px ${1 - split}fr` : '1fr 0 0', display: isText ? 'grid' : 'none' }}>
         <div className="editor-col">
-          <FormatBar view={() => view.current} onFormat={formatDocument} />
+          {isMd && <FormatBar view={() => view.current} onFormat={formatDocument} />}
           <div ref={host} className="editor-host" style={{ ['--editor-font-size' as string]: `${settings.editorFontSize}px` }} />
         </div>
-        <div className="splitter" onMouseDown={startResize} />
-        <div className="preview-host">
+        <div className="splitter" onMouseDown={startResize} style={isMd ? undefined : { display: 'none' }} />
+        <div className="preview-host" style={isMd ? undefined : { display: 'none' }}>
           <Preview ref={preview} dark={dark} mono={!settings.previewCodeColors} pageWidth={ws.pageWidthPx}
             zoom={settings.previewZoom} onZoom={props.onZoomChange}
             onLayout={(headings, height) => {

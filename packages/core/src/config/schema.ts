@@ -84,17 +84,17 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
  */
 export function normalizeConfig(user: unknown, where: string): { config: Config; warnings: Warning[] } {
   const warnings: Warning[] = [];
-  const warn = (message: string) => warnings.push({ source: 'config', severity: 'warning', file: where, message });
+  const warn = (message: string, code: string, ...args: string[]) => warnings.push({ source: 'config', severity: 'warning', file: where, message, code, args });
 
   const merge = (def: unknown, val: unknown, path: string): unknown => {
     if (val === undefined || val === null) return structuredClone(def);
     if (isObj(def)) {
-      if (!isObj(val)) { warn(`"${path}" must be a map; default used`); return structuredClone(def); }
+      if (!isObj(val)) { warn(`"${path}" must be a map; default used`, 'mustBeMap', path); return structuredClone(def); }
       // free maps (lint.rules) are taken as they are
       if (Object.keys(def).length === 0) return { ...val };
       const out: Obj = {};
       for (const k of Object.keys(def)) out[k] = merge(def[k], val[k], path ? `${path}.${k}` : k);
-      for (const k of Object.keys(val)) if (!(k in def)) warn(`unknown key "${path ? path + '.' : ''}${k}" ignored`);
+      for (const k of Object.keys(val)) if (!(k in def)) warn(`unknown key "${path ? path + '.' : ''}${k}" ignored`, 'unknownKey', `${path ? path + '.' : ''}${k}`);
       return out;
     }
     if (Array.isArray(def)) {
@@ -103,40 +103,40 @@ export function normalizeConfig(user: unknown, where: string): { config: Config;
     }
     if (typeof def === 'boolean') {
       if (typeof val === 'boolean') return val;
-      warn(`"${path}" must be true or false; default used`);
+      warn(`"${path}" must be true or false; default used`, 'mustBeBoolean', path);
       return def;
     }
     if (typeof def === 'number') {
       const n = Number(val);
       if (Number.isFinite(n)) return n;
-      warn(`"${path}" must be a number; default used`);
+      warn(`"${path}" must be a number; default used`, 'mustBeNumber', path);
       return def;
     }
     return typeof val === 'string' ? val : String(val);
   };
 
-  if (user !== undefined && user !== null && !isObj(user)) warn('the configuration must be a YAML map; ignored');
+  if (user !== undefined && user !== null && !isObj(user)) warn('the configuration must be a YAML map; ignored', 'notAMap');
   const config = merge(DEFAULTS, isObj(user) ? user : {}, '') as Config;
 
   // Value checks
   const c = config;
   c.tocDepth = Math.min(6, Math.max(1, Math.round(c.tocDepth)));
-  if (!PAGE_SIZES[c.page.size.toUpperCase()]) { warn(`unknown page size "${c.page.size}"; A4 used`); c.page.size = 'A4'; }
+  if (!PAGE_SIZES[c.page.size.toUpperCase()]) { warn(`unknown page size "${c.page.size}"; A4 used`, 'unknownPageSize', c.page.size); c.page.size = 'A4'; }
   if (c.page.orientation !== 'portrait' && c.page.orientation !== 'landscape') {
-    warn(`"page.orientation" must be portrait or landscape; portrait used`);
+    warn(`"page.orientation" must be portrait or landscape; portrait used`, 'badOrientation');
     c.page.orientation = 'portrait';
   }
   if (![...SLOTS, 'off'].includes(c.footer.pageNumber)) {
-    warn(`"footer.pageNumber" must be left, center, right or off; center used`);
+    warn(`"footer.pageNumber" must be left, center, right or off; center used`, 'badPageNumber');
     c.footer.pageNumber = 'center';
   }
   if (!SLOTS.includes(c.footer.imagePosition)) {
-    warn(`"footer.imagePosition" must be left, center or right; left used`);
+    warn(`"footer.imagePosition" must be left, center or right; left used`, 'badImagePosition');
     c.footer.imagePosition = 'left';
   }
   const { start, stop } = c.excludeZone;
   if (start && stop && (start === stop || start.includes(stop) || stop.includes(start))) {
-    warn('"excludeZone.start" and "excludeZone.stop" must differ and neither may contain the other; zones disabled');
+    warn('"excludeZone.start" and "excludeZone.stop" must differ and neither may contain the other; zones disabled', 'badExcludeZone');
     c.excludeZone = { start: '', stop: '' };
   }
   return { config, warnings };

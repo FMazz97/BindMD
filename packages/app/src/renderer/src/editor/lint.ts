@@ -1,0 +1,151 @@
+// Warnings in the editor (phase 5): wavy underlines and gutter marks for the warnings of the open file (markdownlint,
+// links), checked by the main process from the current text. Each markdownlint warning offers "Fix" (when markdownlint
+// knows how) and "Turn off" (START/STOP_no_lint markers around the block that holds the line).
+import { linter, lintGutter, type Action, type Diagnostic } from '@codemirror/lint';
+import { ViewPlugin } from '@codemirror/view';
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import { StateEffect, type Extension } from '@codemirror/state';
+import type { EditorView } from '@codemirror/view';
+import type { WarningInfo } from '../../../shared/types';
+
+/** Asks for a new check of the open file (settings or configuration changed): forceLinting only hurries a check
+ *  that is already waiting for the end of the typing. */
+const relintEffect = StateEffect.define<null>();
+export function relint(view: EditorView): void {
+  view.dispatch({ effects: relintEffect.of(null) });
+}
+
+export interface LintMarkers { start: string; stop: string }
+
+/** Applies a markdownlint fix: false if the line changed since the check (the warning is out of date). */
+export function applyLineFix(view: EditorView, fix: NonNullable<WarningInfo['fix']>): boolean {
+  const doc = view.state.doc;
+  if (fix.line < 1 || fix.line > doc.lines) return false;
+  const line = doc.line(fix.line);
+  if (line.text !== fix.expect) return false;
+  if (fix.text === null) {
+    // the line goes, with its line break
+    const from = fix.line < doc.lines ? line.from : Math.max(0, line.from - 1);
+    const to = fix.line < doc.lines ? line.to + 1 : line.to;
+    view.dispatch({ changes: { from, to }, userEvent: 'input.fix' });
+  } else {
+    view.dispatch({ changes: { from: line.from, to: line.to, insert: fix.text }, userEvent: 'input.fix' });
+  }
+  return true;
+}
+
+/**
+ * Turns a markdownlint rule off around one line: "<!--START_no_lint MD038-->" before the block that holds it (paragraph,
+ * list, table, heading, ...) and "<!--STOP_no_lint MD038-->" after it, each on its own line with a blank line, so the
+ * Markdown around them does not change.
+ */
+export function disableRuleAt(view: EditorView, lineNo: number, rule: string, markers: LintMarkers): boolean {
+  const { state } = view;
+  const doc = state.doc;
+  if (lineNo < 1 || lineNo > doc.lines) return false;
+  const line = doc.line(lineNo);
+  // top-level block of the document that holds the line
+  let node = (ensureSyntaxTree(state, line.to, 200) ?? syntaxTree(state)).resolveInner(line.from + Math.min(line.length, /^\s*/.exec(line.text)![0].length), 1);
+  while (node.parent && node.parent.name !== 'Document') node = node.parent;
+  const isBlock = node.parent?.name === 'Document';
+  const first = isBlock ? doc.lineAt(node.from) : line;
+  const last = isBlock ? doc.lineAt(Math.max(node.from, node.to - 1)) : line;
+  // markers already around the block (an earlier "Turn off"): the rule joins them, never a second pair
+  const near = (from: number, step: 1 | -1) => {
+    for (let n = from; n >= 1 && n <= doc.lines; n += step) {
+      const l = doc.line(n);
+      if (l.text.trim()) return l;
+    }
+    return null;
+  };
+  const markerRe = (name: string) => new RegExp(`^\\s*<!--\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}((?:[\\s,]+[A-Za-z0-9-]+)*)\\s*-->\\s*$`);
+  const above = near(first.number - 1, -1);
+  const below = near(last.number + 1, 1);
+  const startM = above && markerRe(markers.start).exec(above.text);
+  const stopM = below && markerRe(markers.stop).exec(below.text);
+  if (above && below && startM && stopM) {
+    const listed = startM[1].split(/[\s,]+/).filter(Boolean);
+    if (!listed.length || listed.some((r) => r.toUpperCase() === rule.toUpperCase())) return false;   // already off here
+    const stopListed = stopM[1].split(/[\s,]+/).filter(Boolean);
+    view.dispatch({
+      changes: [
+        { from: above.from, to: above.to, insert: `<!--${markers.start} ${[...listed, rule].join(' ')}-->` },
+        { from: below.from, to: below.to, insert: `<!--${markers.stop} ${[...stopListed, rule].join(' ')}-->` },
+      ],
+      userEvent: 'input.fix',
+    });
+    return true;
+  }
+  const before = first.number > 1 && doc.line(first.number - 1).text.trim() ? '\n' : '';
+  const after = last.number < doc.lines && doc.line(last.number + 1).text.trim() ? '\n' : '';
+  view.dispatch({
+    changes: [
+      { from: first.from, insert: `${before}<!--${markers.start} ${rule}-->\n\n` },
+      { from: last.to, insert: `\n\n<!--${markers.stop} ${rule}-->${after}` },
+    ],
+    userEvent: 'input.fix',
+  });
+  return true;
+}
+
+export interface LintHooks {
+  /** Warnings of the current text of the open file; null when there is no file */
+  check: (view: EditorView) => Promise<WarningInfo[] | null>;
+  /** Translated text of a warning */
+  text: (w: WarningInfo) => string;
+  /** Names of the buttons and their tooltips */
+  labels: () => { fix: string; disable: string; fixTip: string; disableTip: string };
+  markers: () => LintMarkers;
+}
+
+/** Position of a warning in the text: its columns when known, otherwise the whole line. */
+function rangeOf(view: EditorView, w: WarningInfo): { from: number; to: number } {
+  const doc = view.state.doc;
+  const n = Math.min(Math.max(w.line ?? 1, 1), doc.lines);
+  const line = doc.line(n);
+  const from = w.column ? Math.min(line.from + w.column - 1, line.to) : line.from;
+  const to = w.length ? Math.min(from + w.length, line.to) : line.to;
+  return { from, to: Math.max(from, to) };
+}
+
+export function lintExtension(h: LintHooks): Extension[] {
+  return [
+    linter(async (view) => {
+      const ws = await h.check(view);
+      if (!ws) return [];
+      const labels = h.labels();
+      return ws.map((w): Diagnostic => {
+        const actions: Action[] = [];
+        if (w.fix) {
+          const fix = w.fix;
+          // the warning follows the edits made since the check: its line is where it is now
+          const moved = (v: EditorView, from: number) => v.state.doc.lineAt(from).number - (w.line ?? fix.line);
+          actions.push({ name: labels.fix, apply: (v, from) => { applyLineFix(v, { ...fix, line: fix.line + moved(v, from) }); } });
+        }
+        if (w.source === 'lint' && w.rule && w.line) {
+          const { rule } = w;
+          actions.push({ name: labels.disable, apply: (v, from) => { disableRuleAt(v, v.state.doc.lineAt(from).number, rule, h.markers()); } });
+        }
+        return {
+          ...rangeOf(view, w),
+          severity: w.severity === 'error' ? 'error' : w.severity === 'info' ? 'info' : 'warning',
+          message: h.text(w),
+          source: w.rule,
+          actions,
+        };
+      });
+    }, { delay: 600, needsRefresh: (u) => u.transactions.some((tr) => tr.effects.some((e) => e.is(relintEffect))) }),
+    lintGutter(),
+    // the buttons of the warning tooltips say what they do, as those of the warnings panel
+    ViewPlugin.define((view) => {
+      const over = (e: MouseEvent) => {
+        const b = (e.target as HTMLElement).closest?.('.cm-diagnosticAction') as HTMLElement | null;
+        if (!b) return;
+        const l = h.labels();
+        b.title = b.textContent === l.fix ? l.fixTip : b.textContent === l.disable ? l.disableTip : '';
+      };
+      view.dom.addEventListener('mouseover', over);
+      return { destroy: () => view.dom.removeEventListener('mouseover', over) };
+    }),
+  ];
+}

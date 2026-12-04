@@ -67,9 +67,10 @@ describe('expandFiles', () => {
   });
   it('supports ** and reports missing files and non-Markdown files', async () => {
     const w: Warning[] = [];
-    const files = await expandFiles(root, ['chapters/**/*.md', 'missing.md', 'notes.txt', 'none/*.md'], [], w);
+    const files = await expandFiles(root, ['chapters/**/*.md', 'missing.md', 'notes.txt', 'none/*.md', 'chapters/x.docx'], [], w);
     expect(files).toContain('chapters/deep/x.md');
-    expect(w).toHaveLength(3);
+    expect(files).toContain('notes.txt');   // text files are accepted when listed by name
+    expect(w.map((x) => x.code)).toEqual(['filesNotFound', 'filesNoMatch', 'filesNotMarkdown']);
   });
 });
 

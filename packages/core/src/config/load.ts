@@ -64,7 +64,7 @@ export function rebasePaths(data: Obj, fromDir: string, toDir: string): Obj {
 function parse(text: string, where: string, warnings: Warning[], block: boolean): Obj {
   if (block && text.includes('-->')) {
     warnings.push({
-      source: 'config', severity: 'error', file: where,
+      source: 'config', severity: 'error', file: where, code: 'blockContainsClose',
       message: 'the <!--bindmd block contains "-->", which closes the HTML comment early: remove it from the values',
     });
   }
@@ -72,11 +72,11 @@ function parse(text: string, where: string, warnings: Warning[], block: boolean)
   try {
     data = parseYaml(text) ?? {};
   } catch (e) {
-    warnings.push({ source: 'config', severity: 'error', file: where, message: `invalid YAML: ${(e as Error).message}` });
+    warnings.push({ source: 'config', severity: 'error', file: where, code: 'invalidYaml', args: [(e as Error).message], message: `invalid YAML: ${(e as Error).message}` });
     return {};
   }
   if (!isObj(data)) {
-    warnings.push({ source: 'config', severity: 'warning', file: where, message: 'the configuration must be a YAML map; ignored' });
+    warnings.push({ source: 'config', severity: 'warning', file: where, code: 'notAMap', message: 'the configuration must be a YAML map; ignored' });
     return {};
   }
   return data;
@@ -177,7 +177,7 @@ export async function misplacedBlocks(root: string, files: string[]): Promise<Wa
     let text: string;
     try { text = await readFile(join(root, f), 'utf8'); } catch { continue; }
     if (mentionsCommentBlock(text) && !findCommentBlock(text)) {
-      out.push({ source: 'config', severity: 'warning', file: f, message: 'the <!--bindmd block is ignored: it must be at the very top of the file' });
+      out.push({ source: 'config', severity: 'warning', file: f, code: 'blockNotAtTop', message: 'the <!--bindmd block is ignored: it must be at the very top of the file' });
     }
   }
   return out;

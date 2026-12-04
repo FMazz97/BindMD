@@ -1,9 +1,10 @@
 // Automatic formatting of a Markdown text (Alt+Shift+F in the editor): the markdownlint violations that have a
 // mechanical fix (blank lines around headings, lists, code blocks and tables, spaces, final newline, table pipes,
 // list markers, emphasis markers, ...) are fixed. Rules whose fix would change the words of the text are left out.
-// Lines between the lint markers (START_no_lint / STOP_no_lint) are not touched.
+// Between the lint markers (START_no_lint / STOP_no_lint) the rules they name (all, if none) are not fixed.
 import { applyFixes, type Configuration, type LintError } from 'markdownlint';
 import { lint } from 'markdownlint/sync';
+import { translateMarkers, withAppRules, type LintMarkers } from './markers.js';
 
 /** Rule settings for formatting, before the project's own `lint.rules` */
 export const FORMAT_RULES: Configuration = {
@@ -18,40 +19,32 @@ export const FORMAT_RULES: Configuration = {
   MD060: { style: 'compact' },              // | a | b | and | --- | --- |
 };
 
-/** Rules never fixed automatically: their fix changes words, links or removes text */
-const CONTENT_RULES = new Set(['MD026', 'MD044', 'MD051', 'MD053']);
+/** Rules never fixed automatically: their fix changes words, links or removes text; spaces inside code spans (MD038) are often meant */
+const CONTENT_RULES = new Set(['MD026', 'MD038', 'MD044', 'MD051', 'MD053']);
 
 export interface FormatOptions {
   /** markdownlint rules of the project configuration (lint.rules), over FORMAT_RULES */
   rules?: Record<string, unknown>;
-  /** Markers of the zones not to lint */
-  zone?: { start: string; stop: string };
-}
-
-/** Line numbers (1-based) inside the no-lint zones, marker lines included. */
-function zoneLines(lines: string[], zone?: { start: string; stop: string }): Set<number> {
-  const out = new Set<number>();
-  if (!zone?.start || !zone.stop) return out;
-  let inside = false;
-  lines.forEach((l, i) => {
-    if (l.includes(zone.start)) inside = true;
-    if (inside) out.add(i + 1);
-    if (l.includes(zone.stop)) inside = false;
-  });
-  return out;
+  /** Rules of the project's .markdownlint file (below lint.rules) */
+  fileRules?: Record<string, unknown>;
+  /** Rules turned on or off in the app settings (below the project's files) */
+  appRules?: Record<string, boolean>;
+  /** START/STOP_no_lint markers: the rules they turn off are not fixed between them */
+  markers?: LintMarkers;
 }
 
 /** Formats a Markdown text; the result uses the same line endings. */
 export function formatMarkdown(text: string, opts: FormatOptions = {}): string {
   const crlf = text.includes('\r\n');
   let md = crlf ? text.replace(/\r\n/g, '\n') : text;
-  const config = { ...FORMAT_RULES, ...(opts.rules as Configuration | undefined) } as Configuration;
+  const config = { ...withAppRules(FORMAT_RULES, opts.appRules), ...(opts.fileRules as Configuration | undefined), ...(opts.rules as Configuration | undefined) } as Configuration;
   // a fix can make another one necessary (e.g. blank lines, then too many blank lines): a few passes
   for (let pass = 0; pass < 5; pass++) {
-    const skip = zoneLines(md.split('\n'), opts.zone);
-    const errors = (lint({ strings: { doc: md }, config, handleRuleFailures: true }).doc ?? [])
-      .filter((e: LintError) => e.fixInfo && !CONTENT_RULES.has(e.ruleNames[0]) && !skip.has(e.fixInfo.lineNumber ?? e.lineNumber));
+    const { text: translated, markerLines } = translateMarkers(md, opts.markers, config);
+    const errors = (lint({ strings: { doc: translated }, config, handleRuleFailures: true }).doc ?? [])
+      .filter((e: LintError) => e.fixInfo && !CONTENT_RULES.has(e.ruleNames[0]) && !markerLines.has(e.fixInfo.lineNumber ?? e.lineNumber));
     if (!errors.length) break;
+    // same line numbers: the fixes apply to the text as it is written
     const next = applyFixes(md, errors);
     if (next === md) break;
     md = next;

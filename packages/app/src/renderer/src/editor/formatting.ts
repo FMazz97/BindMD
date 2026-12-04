@@ -35,9 +35,11 @@ export function toggleInline(view: EditorView, mark: string): boolean {
 }
 
 /** Characters that wrap a non-empty selection instead of replacing it */
-const WRAP: Record<string, [string, string]> = { '*': ['*', '*'], _: ['_', '_'], '`': ['`', '`'], '[': ['[', ']'], '(': ['(', ')'] };
+const WRAP: Record<string, [string, string]> = {
+  '*': ['*', '*'], _: ['_', '_'], '`': ['`', '`'], '[': ['[', ']'], '(': ['(', ')'], '{': ['{', '}'], '"': ['"', '"'], '<': ['<', '>'],
+};
 
-/** Typing * _ ` [ ( with text selected puts the characters around it, keeping it selected. */
+/** Typing * _ ` [ ( { " < with text selected puts the characters around it, keeping it selected. */
 export const wrapOnType: Extension = EditorView.inputHandler.of((view, _from, _to, text) => {
   const pair = WRAP[text];
   const { state } = view;

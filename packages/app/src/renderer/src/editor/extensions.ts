@@ -1,6 +1,8 @@
 // CodeMirror configuration of the Markdown editor: colors (design 6.2), search, Ctrl+click on links, code blocks.
+import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { yaml } from '@codemirror/lang-yaml';
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
 import { Compartment, EditorState, RangeSetBuilder, type Extension } from '@codemirror/state';
@@ -30,6 +32,15 @@ const markdownStyle = HighlightStyle.define([
   { tag: [tags.escape, tags.character], color: 'var(--md-mark)' },
 ]);
 
+/** Colors of the YAML files (bindmd.yaml, .markdownlint.yaml): keys, values, comments */
+const yamlStyle = HighlightStyle.define([
+  { tag: [tags.definition(tags.propertyName), tags.propertyName], color: 'var(--md-heading)', fontWeight: '600' },
+  { tag: tags.comment, color: 'var(--md-comment)', fontStyle: 'italic' },
+  { tag: [tags.string, tags.special(tags.string)], color: 'var(--md-code)' },
+  { tag: [tags.number, tags.bool, tags.null, tags.keyword], color: 'var(--md-link)' },
+  { tag: [tags.punctuation, tags.separator, tags.meta], color: 'var(--md-mark)' },
+]);
+
 const editorTheme = EditorView.theme({
   '&': { height: '100%', color: 'var(--fg)', backgroundColor: 'var(--bg)' },
   '.cm-scroller': { fontFamily: '"JetBrains Mono", Consolas, monospace', fontSize: 'var(--editor-font-size, 13px)', lineHeight: '1.6' },
@@ -46,6 +57,20 @@ const editorTheme = EditorView.theme({
   '.cm-md-codeblock': { backgroundColor: 'var(--md-codeblock)' },
   '.cm-panels': { backgroundColor: 'var(--bg-subtle)', color: 'var(--fg)', borderColor: 'var(--border)' },
   '.cm-panels-top': { borderBottom: '1px solid var(--border)' },
+  // warnings (phase 5): tooltip with the text of the warning and the "Fix" / "Turn off" buttons
+  '.cm-tooltip': { backgroundColor: 'var(--bg-subtle)', color: 'var(--fg)', border: '1px solid var(--border)', borderRadius: '6px', boxShadow: 'var(--shadow)' },
+  '.cm-tooltip-lint': { padding: '2px 0', fontFamily: 'system-ui, "Segoe UI", sans-serif', fontSize: '12px', maxWidth: '480px' },
+  '.cm-diagnostic': { padding: '4px 10px 6px', marginLeft: '0' },
+  '.cm-diagnostic-warning': { borderLeft: '4px solid var(--attention)' },
+  '.cm-diagnostic-error': { borderLeft: '4px solid var(--danger)' },
+  '.cm-diagnostic-info': { borderLeft: '4px solid var(--accent)' },
+  '.cm-diagnosticSource': { color: 'var(--fg-muted)', opacity: '1', fontSize: '11px' },
+  '.cm-diagnosticAction': {
+    backgroundColor: 'var(--btn-bg)', color: 'var(--fg)', border: '1px solid var(--btn-border)', borderRadius: '6px',
+    padding: '1px 8px', marginLeft: '0', marginRight: '6px', marginTop: '6px', font: 'inherit', cursor: 'pointer',
+  },
+  '.cm-diagnosticAction:hover': { backgroundColor: 'var(--btn-hover)' },
+  '.cm-diagnosticText': { display: 'block' },
   '.cm-search': { fontFamily: 'inherit', fontSize: '12px', padding: '6px 8px' },
   '.cm-search input, .cm-search button': { fontSize: '12px' },
   '.cm-textfield': {
@@ -161,12 +186,39 @@ export function editorExtensions(cb: EditorCallbacks, lang: Language): Extension
     search({ top: true }),
     phrasesCompartment.of(phrasesFor(lang)),
     wrapOnType,
+    // an opening bracket or a double quote writes its closing one after the cursor (not the single quote: apostrophes
+    // are frequent in Italian)
+    closeBrackets(),
+    EditorState.languageData.of(() => [{ closeBrackets: { brackets: ['(', '[', '{', '"', '<'] } }]),
     keymap.of([
+      ...closeBracketsKeymap,
       { key: 'Mod-h', run: openReplace },
       { key: 'Mod-b', run: (v) => toggleInline(v, '**') },
       { key: 'Mod-i', run: (v) => toggleInline(v, '_') },
       { key: 'Shift-Alt-f', run: (v) => { cb.onFormat(v); return true; }, preventDefault: true }, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab]),
     ctrlClickLinks(cb.onOpenLink),
+    EditorView.updateListener.of((u) => { if (u.docChanged) cb.onDocChanged(u.view); }),
+    editorTheme,
+  ];
+}
+
+/** Extensions of the YAML files: plain editing with colors, no preview, no Markdown commands or warnings. */
+export function yamlExtensions(cb: Pick<EditorCallbacks, 'onDocChanged'>, lang: Language): Extension[] {
+  return [
+    lineNumbers(),
+    highlightActiveLineGutter(),
+    history(),
+    drawSelection(),
+    highlightActiveLine(),
+    highlightSelectionMatches(),
+    EditorState.tabSize.of(2),
+    yaml(),
+    syntaxHighlighting(yamlStyle),
+    search({ top: true }),
+    phrasesCompartment.of(phrasesFor(lang)),
+    closeBrackets(),
+    EditorState.languageData.of(() => [{ closeBrackets: { brackets: ['(', '[', '{', '"'] } }]),
+    keymap.of([...closeBracketsKeymap, { key: 'Mod-h', run: openReplace }, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab]),
     EditorView.updateListener.of((u) => { if (u.docChanged) cb.onDocChanged(u.view); }),
     editorTheme,
   ];

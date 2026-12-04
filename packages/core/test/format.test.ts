@@ -16,7 +16,7 @@ describe('formatMarkdown', () => {
   });
   it('leaves the no-lint zones and the code alone, and keeps CRLF', () => {
     const src = '# T\r\n<!-- START_no_lint -->\r\n* keep\r\n<!-- STOP_no_lint -->\r\n\r\n```\r\n\tcode\r\n```\r\n';
-    const out = formatMarkdown(src, { zone: { start: 'START_no_lint', stop: 'STOP_no_lint' } });
+    const out = formatMarkdown(src, { markers: { start: 'START_no_lint', stop: 'STOP_no_lint' } });
     expect(out).toContain('* keep\r\n');
     expect(out).toContain('\tcode');
     expect(out).not.toMatch(/[^\r]\n/);

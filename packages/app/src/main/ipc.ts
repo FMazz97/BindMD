@@ -2,9 +2,9 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, type MenuItemConstructorOptions } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { alignConfig, defaultPdfName, exportPdf, formatMarkdown, renderPreview } from '@bindmd/core';
+import { alignConfig, checkFile, defaultLintRules, defaultPdfName, exportPdf, formatMarkdown, readMarkdownlintFile, renderPreview } from '@bindmd/core';
 import type {
-  AppSettings, ExportOutcome, FileText, Language, SystemInfo, TreeAction, UnsavedChoice, WorkspaceInfo,
+  AppSettings, ExportOutcome, FileText, Language, SystemInfo, TreeAction, WorkspaceInfo,
 } from '../shared/types.js';
 import { create, FileError, readText, renameEntry, trash, Watcher, writeText } from './files.js';
 import { ElectronPrinter } from './printer.js';
@@ -114,7 +114,7 @@ async function exportFromInterface(win: BrowserWindow): Promise<ExportOutcome> {
   }
 }
 
-async function treeMenu(win: BrowserWindow, rel: string, kind: 'dir' | 'md' | 'image' | 'root'): Promise<TreeAction | null> {
+async function treeMenu(win: BrowserWindow, rel: string, kind: 'dir' | 'md' | 'yaml' | 'image' | 'root'): Promise<TreeAction | null> {
   const lang = uiLanguage();
   const action = await new Promise<TreeAction | null>((done) => {
     let chosen: TreeAction | null = null;
@@ -129,29 +129,8 @@ async function treeMenu(win: BrowserWindow, rel: string, kind: 'dir' | 'md' | 'i
     shell.showItemInFolder(join(root(), rel));
     return null;
   }
-  if (action === 'delete') {
-    const r = await dialog.showMessageBox(win, {
-      type: 'warning', title: t(lang, 'deleteTitle'), message: t(lang, 'deleteQuestion', basename(rel)),
-      detail: kind === 'dir' ? t(lang, 'deleteFolderDetail') : undefined,
-      buttons: [t(lang, 'deleteButton'), t(lang, 'cancel')], defaultId: 0, cancelId: 1, noLink: true,
-    });
-    if (r.response !== 0) return null;
-  }
+  // the interface asks for the confirmation of a delete (its dialog follows the theme)
   return action;
-}
-
-async function confirmUnsaved(win: BrowserWindow, names: string[]): Promise<UnsavedChoice> {
-  const lang = uiLanguage();
-  const nl = String.fromCharCode(10);
-  const r = await dialog.showMessageBox(win, {
-    type: 'warning',
-    title: t(lang, 'unsavedTitle'),
-    message: names.length === 1 ? t(lang, 'unsavedOne', names[0]) : t(lang, 'unsavedMany', names.length),
-    detail: (names.length > 1 ? names.join(nl) + nl + nl : '') + t(lang, 'unsavedDetail'),
-    buttons: [t(lang, names.length > 1 ? 'saveAll' : 'save'), t(lang, 'dontSave'), t(lang, 'cancel')],
-    defaultId: 0, cancelId: 2, noLink: true,
-  });
-  return (['save', 'discard', 'cancel'] as const)[r.response];
 }
 
 let dirty = false;
@@ -184,6 +163,10 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
   ipcMain.handle('settings:set', (_e, patch: Partial<AppSettings>) => {
     const s = setSettings(patch);
     if ('theme' in patch) applyTheme();
+    // the markdownlint warnings of the files are part of the workspace: read again with the new setting
+    if (('lint' in patch || 'lintRules' in patch) && currentProject()) {
+      void reloadWorkspace().then((ws) => { if (ws) win().webContents.send('workspace', ws); }).catch(() => {});
+    }
     return s;
   });
   ipcMain.handle('recent:remove', (_e, path: string) => removeRecent(path));
@@ -192,7 +175,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     const lang = uiLanguage();
     const current = currentProject();
     const r = await dialog.showOpenDialog(win(), kind === 'file'
-      ? { title: t(lang, 'openFileTitle'), defaultPath: current?.root, filters: [{ name: 'Markdown', extensions: ['md'] }], properties: ['openFile'] }
+      ? { title: t(lang, 'openFileTitle'), defaultPath: current?.root, filters: [{ name: t(lang, 'documentFilter'), extensions: ['md', 'txt'] }], properties: ['openFile'] }
       : { title: t(lang, 'openFolderTitle'), defaultPath: current?.root, properties: ['openDirectory'] });
     if (r.canceled || !r.filePaths[0]) return null;
     return open(r.filePaths[0]);
@@ -213,12 +196,23 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
   ipcMain.handle('file:create', (_e, dirRel: string, name: string, kind: 'file' | 'folder') => localized(create(root(), dirRel, name, kind)));
   ipcMain.handle('file:rename', (_e, rel: string, name: string) => localized(renameEntry(root(), rel, name)));
   ipcMain.handle('file:trash', (_e, rel: string) => localized(trash(root(), rel)));
-  ipcMain.handle('tree:menu', (_e, rel: string, kind: 'dir' | 'md' | 'image' | 'root') => treeMenu(win(), rel, kind));
+  ipcMain.handle('tree:menu', (_e, rel: string, kind: 'dir' | 'md' | 'yaml' | 'image' | 'root') => treeMenu(win(), rel, kind));
   ipcMain.handle('format', (_e, _rel: string, text: string) => {
     const project = currentProject();
-    const lint = project?.config.lint;
-    return formatMarkdown(text, lint ? { rules: lint.rules, zone: { start: lint.start, stop: lint.stop } } : {});
+    if (!project) return formatMarkdown(text, { appRules: getSettings().lintRules });
+    const lint = project.config.lint;
+    return formatMarkdown(text, {
+      rules: lint.rules, fileRules: readMarkdownlintFile(project.root), appRules: getSettings().lintRules, markers: { start: lint.start, stop: lint.stop },
+    });
   });
+  // warnings of the open file, from its current text (markdownlint if enabled, links)
+  ipcMain.handle('lint', (_e, rel: string, text: string) => {
+    const project = currentProject();
+    if (!project) return [];
+    const s = getSettings();
+    return checkFile(project, rel, text, { markdownlint: s.lint, appRules: s.lintRules }).map((w) => ({ ...w }));
+  });
+  ipcMain.handle('lint:defaults', () => defaultLintRules());
   ipcMain.handle('preview', async (_e, rel: string, text: string) => {
     const project = currentProject();
     if (!project) throw new Error(t(uiLanguage(), 'noWorkspace'));
@@ -228,7 +222,6 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
   ipcMain.handle('shell:external', async (_e, url: string) => {
     if (/^(https?:|mailto:)/i.test(url)) await shell.openExternal(url);
   });
-  ipcMain.handle('unsaved:confirm', (_e, names: string[]) => confirmUnsaved(win(), names));
   ipcMain.on('dirty', (_e, value: boolean) => { dirty = value; });
   ipcMain.on('window:close', () => {
     closing = true;
