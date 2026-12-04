@@ -7,7 +7,7 @@ import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/lang
 import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
 import { Compartment, EditorState, RangeSetBuilder, type Extension } from '@codemirror/state';
 import {
-  Decoration, drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers,
+  Decoration, drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, hoverTooltip, keymap, lineNumbers,
   ViewPlugin, type DecorationSet, type ViewUpdate,
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
@@ -71,6 +71,9 @@ const editorTheme = EditorView.theme({
   },
   '.cm-diagnosticAction:hover': { backgroundColor: 'var(--btn-hover)' },
   '.cm-diagnosticText': { display: 'block' },
+  '.cm-link-tooltip': { padding: '3px 8px', fontFamily: 'system-ui, "Segoe UI", sans-serif', fontSize: '12px', color: 'var(--fg-muted)' },
+  '.cm-link-tooltip button': { background: 'none', border: 'none', padding: '0', font: 'inherit', color: 'var(--accent)', cursor: 'pointer' },
+  '.cm-link-tooltip button:hover': { textDecoration: 'underline' },
   '.cm-search': { fontFamily: 'inherit', fontSize: '12px', padding: '6px 8px' },
   '.cm-search input, .cm-search button': { fontSize: '12px' },
   '.cm-textfield': {
@@ -113,18 +116,46 @@ const codeBlockLines = ViewPlugin.fromClass(class {
 
 /** Address of the link under `pos`: the URL of [text](url), <url>, or a bare autolink. */
 export function linkAt(state: EditorState, pos: number): string | null {
-  let node = syntaxTree(state).resolveInner(pos, 1);
+  return linkRangeAt(state, pos)?.url ?? null;
+}
+
+/** Link under `pos` with the part of the text it covers (the whole [text](url), or the address alone). */
+function linkRangeAt(state: EditorState, pos: number, side: -1 | 1 = 1): { url: string; from: number; to: number } | null {
+  const node = syntaxTree(state).resolveInner(pos, side);
   for (let n: typeof node | null = node; n; n = n.parent) {
-    if (n.name === 'URL' || n.name === 'Autolink') {
-      return state.sliceDoc(n.from, n.to).replace(/^<|>$/g, '');
-    }
     if (n.name === 'Link' || n.name === 'Image') {
       const url = n.getChild('URL');
-      return url ? state.sliceDoc(url.from, url.to).replace(/^<|>$/g, '') : null;
+      return url ? { url: state.sliceDoc(url.from, url.to).replace(/^<|>$/g, ''), from: n.from, to: n.to } : null;
     }
-    node = n;
+    if ((n.name === 'URL' && n.parent?.name !== 'Link' && n.parent?.name !== 'Image') || n.name === 'Autolink') {
+      return { url: state.sliceDoc(n.from, n.to).replace(/^<|>$/g, ''), from: n.from, to: n.to };
+    }
   }
   return null;
+}
+
+/** Mouse over a link: "Follow link (Ctrl + click)", clickable, as in VS Code. */
+function linkTooltip(open: (url: string) => void): Extension {
+  return hoverTooltip((view, pos, side) => {
+    const link = linkRangeAt(view.state, pos, side);
+    if (!link) return null;
+    return {
+      pos: link.from, end: link.to, above: true,
+      create: () => {
+        const dom = document.createElement('div');
+        dom.className = 'cm-link-tooltip';
+        const a = document.createElement('button');
+        a.textContent = view.state.phrase('Follow link');
+        a.title = link.url;
+        a.addEventListener('mousedown', (e) => { e.preventDefault(); open(link.url); });
+        const hint = document.createElement('span');
+        hint.textContent = ` (${view.state.phrase('Ctrl + click')})`;
+        dom.append(a, hint);
+        // above the point of the link where the mouse is, not at its start; it stays open over the whole link
+        return { dom, getCoords: () => view.coordsAtPos(pos, side) ?? view.coordsAtPos(link.from)! };
+      },
+    };
+  }, { hoverTime: 350 });
 }
 
 /** Ctrl+click on a link calls `open` with its address. */
@@ -150,6 +181,7 @@ const ITALIAN: Record<string, string> = {
   replace: 'sostituisci', 'replace all': 'sostituisci tutto', close: 'chiudi', 'current match': 'risultato corrente',
   'replaced $ matches': 'sostituiti $ risultati', 'replaced match on line $': 'sostituito il risultato alla riga $',
   'on line': 'alla riga', 'Go to line': 'Vai alla riga', go: 'vai',
+  'Follow link': 'Apri il link', 'Ctrl + click': 'Ctrl + clic',
 };
 
 export const phrasesCompartment = new Compartment();
@@ -197,6 +229,7 @@ export function editorExtensions(cb: EditorCallbacks, lang: Language): Extension
       { key: 'Mod-i', run: (v) => toggleInline(v, '_') },
       { key: 'Shift-Alt-f', run: (v) => { cb.onFormat(v); return true; }, preventDefault: true }, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab]),
     ctrlClickLinks(cb.onOpenLink),
+    linkTooltip(cb.onOpenLink),
     EditorView.updateListener.of((u) => { if (u.docChanged) cb.onDocChanged(u.view); }),
     editorTheme,
   ];
