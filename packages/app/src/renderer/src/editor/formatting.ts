@@ -72,9 +72,26 @@ function selectedLines(state: EditorState): { from: number; to: number; text: st
 
 const LIST_MARK = /^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[[ xX-]\]\s+)?/;
 
+/**
+ * Replaces whole lines. Every cursor and selection end keeps its distance from the end of its line, so a cursor at the
+ * start of a line ends up after the characters added in front of it.
+ */
 function replaceLines(view: EditorView, lines: { from: number; to: number; text: string }[], next: string[]): boolean {
   const changes: ChangeSpec[] = lines.map((l, i) => ({ from: l.from, to: l.to, insert: next[i] }));
-  view.dispatch({ changes, scrollIntoView: true, userEvent: 'input.format' });
+  const starts: number[] = [];
+  let delta = 0;
+  lines.forEach((l, i) => { starts.push(l.from + delta); delta += next[i].length - l.text.length; });
+  const changeSet = view.state.changes(changes);
+  const move = (pos: number) => {
+    const i = lines.findIndex((l) => pos >= l.from && pos <= l.to);
+    if (i < 0) return changeSet.mapPos(pos);
+    return starts[i] + Math.max(0, next[i].length - (lines[i].to - pos));
+  };
+  const selection = EditorSelection.create(
+    view.state.selection.ranges.map((r) => EditorSelection.range(move(r.anchor), move(r.head))),
+    view.state.selection.mainIndex,
+  );
+  view.dispatch({ changes: changeSet, selection, scrollIntoView: true, userEvent: 'input.format' });
   view.focus();
   return true;
 }
@@ -121,9 +138,13 @@ export function insertAlert(view: EditorView, kind: AlertKind): boolean {
   const { state } = view;
   const lines = selectedLines(state);
   const first = lines[0];
-  const marker = /^(\s*>\s*)\[!(\w+)\]/.exec(first.text);
-  if (marker) {
-    const from = first.from + marker[1].length + 2;
+  // inside an alert (its first line, or any line of the quote below it): change its kind
+  for (let n = state.doc.lineAt(first.from).number; n >= 1; n--) {
+    const l = state.doc.line(n);
+    if (!/^\s*>/.test(l.text)) break;
+    const marker = /^(\s*>\s*)\[!(\w+)\]/.exec(l.text);
+    if (!marker) continue;
+    const from = l.from + marker[1].length + 2;
     view.dispatch({ changes: { from, to: from + marker[2].length, insert: kind }, userEvent: 'input.format' });
     view.focus();
     return true;
@@ -131,18 +152,42 @@ export function insertAlert(view: EditorView, kind: AlertKind): boolean {
   const body = lines.map((l) => (l.text.replace(/^\s*>\s?/, '') ? `> ${l.text.replace(/^\s*>\s?/, '')}` : '>'));
   const empty = lines.length === 1 && !first.text.trim();
   const insert = `> [!${kind}]\n` + (empty ? '> ' : body.join('\n'));
+  const to = lines[lines.length - 1].to;
+  // the selection ends keep their distance from the end of the block
+  const keep = (pos: number) => first.from + Math.max(0, insert.length - (to - pos));
+  const r = state.selection.main;
   view.dispatch({
-    changes: { from: first.from, to: lines[lines.length - 1].to, insert },
-    selection: empty ? { anchor: first.from + insert.length } : undefined,
+    changes: { from: first.from, to, insert },
+    selection: empty ? { anchor: first.from + insert.length } : { anchor: keep(r.anchor), head: keep(r.head) },
     scrollIntoView: true, userEvent: 'input.format',
   });
   view.focus();
   return true;
 }
 
-/** Puts the selected lines in a fenced code block of the given language (empty line: an empty block, cursor inside). */
+/** The fenced code block around `pos`, if any. */
+function fencedCodeAt(state: EditorState, pos: number) {
+  for (let n: ReturnType<typeof syntaxTree>['topNode'] | null = syntaxTree(state).resolveInner(pos, -1); n; n = n.parent) {
+    if (n.name === 'FencedCode') return n;
+  }
+  return null;
+}
+
+/**
+ * Puts the selected lines in a fenced code block of the given language (empty line: an empty block, cursor inside).
+ * Inside an existing block it changes the language of that block instead.
+ */
 export function insertCodeBlock(view: EditorView, lang: string): boolean {
   const { state } = view;
+  const block = fencedCodeAt(state, state.selection.main.head);
+  if (block) {
+    const info = block.getChild('CodeInfo');
+    const mark = block.getChild('CodeMark');
+    const from = info ? info.from : mark ? mark.to : block.from;
+    view.dispatch({ changes: { from, to: info ? info.to : from, insert: lang }, userEvent: 'input.format' });
+    view.focus();
+    return true;
+  }
   const lines = selectedLines(state);
   const from = lines[0].from;
   const to = lines[lines.length - 1].to;
@@ -152,7 +197,10 @@ export function insertCodeBlock(view: EditorView, lang: string): boolean {
   const insert = `${open}${text}\n${fence}`;
   view.dispatch({
     changes: { from, to, insert },
-    selection: text.trim() ? undefined : { anchor: from + open.length + text.length },
+    // the text stays selected inside the block; an empty block gets the cursor inside
+    selection: text.trim()
+      ? { anchor: from + open.length, head: from + open.length + text.length }
+      : { anchor: from + open.length + text.length },
     scrollIntoView: true, userEvent: 'input.format',
   });
   view.focus();

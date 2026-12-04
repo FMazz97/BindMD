@@ -8,9 +8,9 @@ import {
 import { useT } from './i18n';
 import type { TextKey } from '../../shared/i18n';
 
-/** Languages of the code block menu: names understood by Pandoc's highlighter ('' = plain text) */
+/** Languages of the code block menu: names understood by Pandoc's highlighter ('text' = plain text) */
 export const CODE_LANGUAGES = [
-  '', 'bash', 'powershell', 'bat', 'python', 'javascript', 'typescript', 'json', 'yaml', 'xml', 'html', 'css',
+  'text', 'bash', 'powershell', 'bat', 'python', 'javascript', 'typescript', 'json', 'yaml', 'xml', 'html', 'css',
   'sql', 'c', 'cpp', 'cs', 'java', 'ini', 'diff', 'markdown',
 ];
 
@@ -77,19 +77,23 @@ export function FormatBar({ view, onFormat }: Props) {
       <Menu icon={I.block} title={t('fmtCodeBlock')}>
         {(close) => CODE_LANGUAGES.map((lang) => (
           <button key={lang} className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run((v) => insertCodeBlock(v, lang)); }}>
-            {lang || t('codePlain')}
+            {lang === 'text' ? t('codePlain') : lang}<span className="fmt-alert-code">{lang}</span>
           </button>
         ))}
       </Menu>
       <span className="fmt-sep" />
-      <B icon={I.quote} title={t('fmtQuote')} act={toggleQuote} />
-      <Menu icon={I.alert} title={t('fmtAlert')}>
-        {(close) => ALERTS.map((kind) => (
+      <Menu icon={I.quote} title={t('fmtQuoteAlert')}>
+        {(close) => [
+          <button key="quote" className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run(toggleQuote); }}>
+            <span className="fmt-alert-bar" />{t('fmtQuote')}<span className="fmt-alert-code">&gt;</span>
+          </button>,
+          ...ALERTS.map((kind) => (
           <button key={kind} className={`fmt-item alert-${kind.toLowerCase()}`} onMouseDown={(e) => e.preventDefault()}
             onClick={() => { close(); run((v) => insertAlert(v, kind)); }}>
             <span className="fmt-alert-bar" />{t(ALERT_KEYS[kind])}<span className="fmt-alert-code">[!{kind}]</span>
           </button>
-        ))}
+          )),
+        ]}
       </Menu>
       <span className="fmt-sep" />
       <B icon={I.bullet} title={t('fmtBullet')} act={(v) => toggleList(v, 'bullet')} />

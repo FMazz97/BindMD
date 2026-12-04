@@ -48,6 +48,32 @@ describe('lines', () => {
     toggleList(v, 'bullet');
     expect(v.state.doc.toString()).toBe('- one\n  - two\n- three');
   });
+  it('leaves the cursor after the characters added in front of the line', () => {
+    const v = fakeView('word', 0);
+    toggleList(v, 'task');
+    expect(v.state.doc.toString()).toBe('- [ ] word');
+    expect(v.state.selection.main.head).toBe(6);
+    const e = fakeView('');
+    toggleList(e, 'ordered');
+    expect(e.state.selection.main.head).toBe(3);
+    const s = fakeView('one\ntwo', 0, 7);
+    toggleList(s, 'bullet');
+    expect(sel(s)).toBe('one\n- two');
+  });
+  it('changes the language of the code block the cursor is in instead of nesting one', () => {
+    const v = fakeView('```text\nx\n```', 9);
+    insertCodeBlock(v, 'python');
+    expect(v.state.doc.toString()).toBe('```python\nx\n```');
+    const w = fakeView('```\nx\n```', 4);
+    insertCodeBlock(w, 'bash');
+    expect(w.state.doc.toString()).toBe('```bash\nx\n```');
+  });
+  it('keeps the text selected inside a new code block', () => {
+    const v = fakeView('a\nb', 0, 3);
+    insertCodeBlock(v, 'text');
+    expect(v.state.doc.toString()).toBe('```text\na\nb\n```');
+    expect(sel(v)).toBe('a\nb');
+  });
   it('quotes and unquotes', () => {
     const v = fakeView('a\n\nb', 0, 4);
     toggleQuote(v);
