@@ -70,13 +70,15 @@ export interface WorkspaceInfo {
   target: string;
   root: string;
   singleFile: boolean;
-  /** The file that opened the folder as a project, when it holds the configuration block */
-  blockFile?: string;
   title: string;
   version: string;
   /** Markdown files included in the PDF, in order */
   files: string[];
   config: { kind: 'yaml' | 'comment' | 'external' | 'none'; path?: string };
+  /** Every configuration source, highest first (paths relative to the root) */
+  configSources: string[];
+  /** The sources hold different values: the interface offers to align them */
+  configMisaligned: boolean;
   warnings: WarningInfo[];
   tree: TreeNode[];
   /** The tree was cut because the folder holds too many files */
@@ -141,6 +143,8 @@ export interface BindmdApi {
   openPath(path: string, asProject?: boolean): Promise<WorkspaceInfo>;
   /** Reloads the current workspace (configuration, file list, tree) */
   reload(): Promise<WorkspaceInfo | null>;
+  /** Writes the merged configuration into every source (bindmd.yaml, blocks), then reloads */
+  alignConfig(): Promise<WorkspaceInfo | null>;
   close(): Promise<void>;
   /** "Generate PDF…": save dialog in the project root, then export */
   exportPdf(): Promise<ExportOutcome>;
@@ -162,6 +166,8 @@ export interface BindmdApi {
   trashEntry(rel: string): Promise<void>;
   /** Context menu of the tree (native); resolves with the chosen action */
   treeMenu(rel: string, kind: 'dir' | 'md' | 'image' | 'root'): Promise<TreeAction | null>;
+  /** Automatic formatting of a Markdown text with the lint rules of the project */
+  formatText(rel: string, text: string): Promise<string>;
   /** HTML of the live preview for the current text of a file */
   preview(rel: string, text: string): Promise<PreviewResult>;
   openExternal(url: string): Promise<void>;

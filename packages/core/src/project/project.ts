@@ -1,18 +1,16 @@
 // Project loading: root, configuration, files to include, title and version.
 import { existsSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { basename, dirname, join, resolve, sep } from 'node:path';
-import { findCommentBlock, loadConfig, mentionsCommentBlock } from '../config/load.js';
-import { normalizeConfig } from '../config/schema.js';
+import { basename, dirname, relative, resolve, sep } from 'node:path';
+import { fileLayers, layersMisaligned, loadConfigLayers, mainFiles, mergeLayers, misplacedBlocks, sameValues, sourceOf } from '../config/load.js';
+import { normalizeConfig, type Config } from '../config/schema.js';
 import type { Project, Warning } from '../types.js';
 import { expandFiles, scanMarkdown } from './scan.js';
 import { latestGitTag } from './version.js';
 
 export interface LoadProjectOptions {
-  /** Configuration file outside the project, wins over everything (command line, tests) */
+  /** Configuration file outside the project, replaces every other source (command line, tests) */
   externalConfig?: string;
-  /** Project mode: file whose <!--bindmd block holds the configuration when bindmd.yaml is missing */
-  blockFile?: string;
   /** Open a Markdown file's folder as a project instead of the file alone */
   asProject?: boolean;
 }
@@ -30,34 +28,15 @@ export function firstHeading(md: string): string {
   return m ? m[1].trim() : '';
 }
 
-/**
- * <!--bindmd blocks that are not read, so that they do not fail silently: a block that is not at the top of its
- * file, or a block in a file of a project other than the one that holds the project configuration.
- */
-async function unusedBlocks(root: string, files: string[], configPath: string, blockFile: string, singleFile: boolean): Promise<Warning[]> {
-  const out: Warning[] = [];
-  for (const f of files) {
-    const abs = join(root, f);
-    if (abs === configPath) continue;
-    let text: string;
-    try { text = await readFile(abs, 'utf8'); } catch { continue; }
-    if (!mentionsCommentBlock(text)) continue;
-    const atTop = findCommentBlock(text) !== null;
-    if (!atTop) {
-      out.push({ source: 'config', severity: 'warning', file: f, message: 'the <!--bindmd block is ignored: it must be at the very top of the file' });
-    } else if (!singleFile && abs !== blockFile) {
-      out.push({
-        source: 'config', severity: 'warning', file: f,
-        message: 'the <!--bindmd block is ignored: in a project the settings come from bindmd.yaml or README.md; open this file on its own to use its block',
-      });
-    }
-  }
-  return out;
+async function listFiles(root: string, config: Config, warnings: Warning[]): Promise<string[]> {
+  if (config.files.length) return expandFiles(root, config.files, config.exclude, warnings);
+  return scanMarkdown(root, config.exclude);
 }
 
 /**
  * Loads a project from a folder or a Markdown file.
  * A file is a single-file project unless `asProject` is set, in which case its folder is the root.
+ * Configuration: see config/load.ts (bindmd.yaml, main file block, blocks of the files, merged key by key).
  */
 export async function loadProject(target: string, opts: LoadProjectOptions = {}): Promise<Project> {
   const abs = resolve(target);
@@ -65,30 +44,53 @@ export async function loadProject(target: string, opts: LoadProjectOptions = {})
   const isFile = statSync(abs).isFile();
   const singleFile = isFile && !opts.asProject;
   const root = isFile ? dirname(abs) : abs;
-  const blockFile = opts.blockFile ?? (isFile && opts.asProject ? abs : undefined);
 
-  const loaded = await loadConfig(root, {
-    external: opts.externalConfig,
-    singleFile: singleFile ? abs : undefined,
-    blockFile,
-  });
-  const where = loaded.source.kind === 'none' ? '' : basename(loaded.source.path);
-  const { config, warnings } = normalizeConfig(loaded.data, where);
-  warnings.unshift(...loaded.warnings);
+  const loaded = await loadConfigLayers(root, { external: opts.externalConfig, singleFile: singleFile ? abs : undefined });
+  const warnings: Warning[] = [...loaded.warnings];
+  let layers = loaded.layers;
+  const where = () => (layers[0] ? relative(root, layers[0].path).split(sep).join('/') : '');
+  let merged = mergeLayers(layers);
+  let { config, warnings: configWarnings } = normalizeConfig(merged, where());
 
   let files: string[];
   if (singleFile) files = [basename(abs)];
-  else if (config.files.length) files = await expandFiles(root, config.files, config.exclude, warnings);
-  else files = await scanMarkdown(root, config.exclude);
+  else {
+    const listWarnings: Warning[] = [];
+    files = await listFiles(root, config, listWarnings);
+    if (!opts.externalConfig) {
+      // blocks of the files, below bindmd.yaml and the main file; they may change the list itself
+      const extra = await fileLayers(root, files, new Set(layers.map((l) => l.path)), warnings);
+      if (extra.length) {
+        const before = config;
+        layers = [...layers, ...extra];
+        merged = mergeLayers(layers);
+        ({ config, warnings: configWarnings } = normalizeConfig(merged, where()));
+        if (!sameValues([before.files, before.exclude], [config.files, config.exclude])) {
+          listWarnings.length = 0;
+          files = await listFiles(root, config, listWarnings);
+        }
+      }
+    }
+    warnings.push(...listWarnings);
+  }
+  warnings.push(...configWarnings);
   if (!files.length) warnings.push({ source: 'project', severity: 'error', message: 'no Markdown files to export' });
-  warnings.push(...await unusedBlocks(root, files, loaded.source.kind === 'none' ? '' : loaded.source.path, blockFile ?? join(root, 'README.md'), singleFile));
+  warnings.push(...await misplacedBlocks(root, files));
 
-  // Title: configuration, else first "# ..." of README.md (single file: of the file), else the folder name
+  const configMisaligned = layersMisaligned(layers, merged);
+  if (configMisaligned) {
+    const names = layers.map((l) => relative(root, l.path).split(sep).join('/')).join(', ');
+    warnings.push({
+      source: 'config', severity: 'warning',
+      message: `the settings differ between ${names}: each one is taken from the highest source that has it (bindmd.yaml, then README/index, then the files in print order)`,
+    });
+  }
+
+  // Title: configuration, else first "# ..." of the main file (single file: of the file), else the folder name
   let title = config.title.trim();
   if (!title) {
-    const readme = join(root, 'README.md');
-    const titleFile = singleFile ? abs : !existsSync(readme) && blockFile ? blockFile : readme;
-    if (existsSync(titleFile)) title = firstHeading(await readFile(titleFile, 'utf8'));
+    const titleFile = singleFile ? abs : mainFiles(root)[0] ?? (isFile ? abs : undefined);
+    if (titleFile && existsSync(titleFile)) title = firstHeading(await readFile(titleFile, 'utf8'));
   }
   if (!title) title = singleFile ? basename(abs).replace(/\.md$/i, '') : basename(root.replace(/[\\/]+$/, '')) || root;
 
@@ -99,7 +101,9 @@ export async function loadProject(target: string, opts: LoadProjectOptions = {})
     root: root.endsWith(sep) && root.length > 3 ? root.slice(0, -1) : root,
     singleFile,
     config,
-    configSource: loaded.source,
+    configSource: sourceOf(layers),
+    configLayers: layers,
+    configMisaligned,
     files,
     title,
     version,

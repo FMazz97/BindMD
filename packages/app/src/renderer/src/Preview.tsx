@@ -25,6 +25,8 @@ interface Props {
   onScroll: (top: number) => void;
   onOpen: (file: string, frag: string) => void;
   onExternal: (url: string) => void;
+  /** A task box of the preview was clicked: index among the task boxes, new state */
+  onTask: (index: number, checked: boolean) => void;
 }
 
 export const Preview = forwardRef<PreviewHandle, Props>(function Preview(props, ref) {
@@ -64,6 +66,7 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview(props, 
       else if (m.type === 'scroll') cb.current.onScroll(m.top);
       else if (m.type === 'open') cb.current.onOpen(m.file, m.frag);
       else if (m.type === 'external') cb.current.onExternal(m.url);
+      else if (m.type === 'task') cb.current.onTask(m.index, m.checked);
       else if (m.type === 'zoom') setShown(m.value);
     };
     window.addEventListener('message', onMessage);

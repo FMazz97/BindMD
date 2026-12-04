@@ -11,3 +11,5 @@ export * from './build/imagesize.js';
 export * from './print/printer.js';
 export * from './print/export.js';
 export * from './preview/preview.js';
+export * from './config/align.js';
+export * from './lint/format.js';

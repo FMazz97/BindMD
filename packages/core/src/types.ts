@@ -26,6 +26,18 @@ export type ConfigSource =
   | { kind: 'external'; path: string }
   | { kind: 'none' };
 
+/**
+ * One source of configuration, in hierarchy order: external file (command line), bindmd.yaml, block of the main
+ * file (README.md, LEGGIMI.md, index.md, indice.md), blocks of the other files in print order.
+ */
+export interface ConfigLayer {
+  level: 'external' | 'yaml' | 'main' | 'file';
+  /** Absolute path of the file that holds it */
+  path: string;
+  /** Values as written, with image paths made relative to the project root */
+  data: Record<string, unknown>;
+}
+
 export interface Project {
   /** Absolute project root */
   root: string;
@@ -33,7 +45,12 @@ export interface Project {
   singleFile: boolean;
   /** Effective configuration (defaults merged with the user's values) */
   config: Config;
+  /** Highest source of the configuration */
   configSource: ConfigSource;
+  /** Every source, highest first: the configuration takes each key from the highest source that has it */
+  configLayers: ConfigLayer[];
+  /** More than one source, and they are not all equal to the merged configuration */
+  configMisaligned: boolean;
   /** Markdown files included in the PDF, in order, relative to root with "/" separators */
   files: string[];
   /** Resolved document title and version */

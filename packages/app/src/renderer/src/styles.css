@@ -264,7 +264,30 @@ button, select, input { font: inherit; color: inherit; }
 .tab.dirty .tab-close:hover svg { display: block; visibility: visible; }
 
 .panes { flex: 1; min-height: 0; }
-.editor-host { min-width: 0; min-height: 0; overflow: hidden; }
+.editor-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.editor-host { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.format-bar { display: flex; align-items: center; gap: 2px; padding: 3px 6px; border-bottom: 1px solid var(--border); background: var(--bg-subtle); }
+.format-bar .btn.icon { min-width: 26px; justify-content: center; }
+.format-bar .btn.pressed { background: var(--btn-hover, var(--btn-bg)); }
+.format-bar .spacer { flex: 1; }
+.fmt-glyph { display: inline-block; width: 16px; text-align: center; font-size: 14px; line-height: 16px; }
+.fmt-sep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
+.fmt-menu { position: relative; display: flex; }
+.fmt-menu .btn { gap: 2px; }
+.fmt-list { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; min-width: 170px; max-height: 60vh; overflow: auto;
+  display: flex; flex-direction: column; padding: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
+.fmt-item { display: flex; align-items: center; gap: 8px; text-align: left; padding: 4px 8px; border: none; border-radius: 4px; background: none;
+  color: var(--fg); font: inherit; font-size: 12px; cursor: pointer; }
+.fmt-item:hover { background: var(--bg-subtle); }
+.fmt-alert-bar { width: 3px; align-self: stretch; border-radius: 2px; background: currentColor; }
+.fmt-alert-code { margin-left: auto; font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; color: var(--fg-muted); }
+/* alert colors of the preview (github-pdf.css / preview.css) */
+.fmt-item.alert-note { color: #0969da; } .fmt-item.alert-tip { color: #1a7f37; } .fmt-item.alert-important { color: #8250df; }
+.fmt-item.alert-warning { color: #e36209; } .fmt-item.alert-caution { color: #d1242f; }
+:root[data-theme='dark'] .fmt-item.alert-note { color: #4493f8; } :root[data-theme='dark'] .fmt-item.alert-tip { color: #3fb950; }
+:root[data-theme='dark'] .fmt-item.alert-important { color: #ab7df8; } :root[data-theme='dark'] .fmt-item.alert-warning { color: #d29922; }
+:root[data-theme='dark'] .fmt-item.alert-caution { color: #f85149; }
 .editor-host .cm-editor { height: 100%; }
 .editor-host .cm-editor.cm-focused { outline: none; }
 .preview-host { position: relative; min-width: 0; min-height: 0; }

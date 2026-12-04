@@ -91,6 +91,15 @@
     return true;
   }
 
+  /** Boxes of the partially done tasks ("- [-]", marked by export.lua) shown as indeterminate. */
+  function partialTasks() {
+    Array.prototype.forEach.call(document.querySelectorAll('.task-partial'), function (s) {
+      var box = s.previousElementSibling;
+      if (box && box.type === 'checkbox') box.indeterminate = true;
+    });
+    return true;
+  }
+
   /** Applies the GitHub code colors (code-colors.js must be loaded). */
   function codeColors() {
     if (window.githubCodeColors) window.githubCodeColors(document);
@@ -182,6 +191,6 @@
 
   window.__bindmd = {
     ready: ready, markBreakable: markBreakable, prepareHeadings: prepareHeadings, fillDots: fillDots,
-    setPageNumbers: setPageNumbers, codeColors: codeColors, buildOverlay: buildOverlay, PX_PER_MM: PX_PER_MM,
+    setPageNumbers: setPageNumbers, codeColors: codeColors, partialTasks: partialTasks, buildOverlay: buildOverlay, PX_PER_MM: PX_PER_MM,
   };
 })();

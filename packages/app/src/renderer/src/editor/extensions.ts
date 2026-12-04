@@ -10,6 +10,7 @@ import {
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import type { Language } from '../../../shared/types';
+import { toggleInline, wrapOnType } from './formatting';
 
 /** Colors of the Markdown elements; the values are CSS variables defined for both themes in styles.css. */
 const markdownStyle = HighlightStyle.define([
@@ -139,6 +140,8 @@ function openReplace(view: EditorView): boolean {
 export interface EditorCallbacks {
   onDocChanged: (view: EditorView) => void;
   onOpenLink: (url: string) => void;
+  /** Alt+Shift+F: automatic formatting of the document */
+  onFormat: (view: EditorView) => void;
 }
 
 /** Extensions shared by all the editor tabs. */
@@ -157,7 +160,12 @@ export function editorExtensions(cb: EditorCallbacks, lang: Language): Extension
     codeBlockLines,
     search({ top: true }),
     phrasesCompartment.of(phrasesFor(lang)),
-    keymap.of([{ key: 'Mod-h', run: openReplace }, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab]),
+    wrapOnType,
+    keymap.of([
+      { key: 'Mod-h', run: openReplace },
+      { key: 'Mod-b', run: (v) => toggleInline(v, '**') },
+      { key: 'Mod-i', run: (v) => toggleInline(v, '_') },
+      { key: 'Shift-Alt-f', run: (v) => { cb.onFormat(v); return true; }, preventDefault: true }, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab]),
     ctrlClickLinks(cb.onOpenLink),
     EditorView.updateListener.of((u) => { if (u.docChanged) cb.onDocChanged(u.view); }),
     editorTheme,

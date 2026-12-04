@@ -1,0 +1,335 @@
+// Formatting commands of the editor: toolbar buttons, shortcuts, wrapping a selection while typing, task boxes
+// clicked in the preview, and applying the result of the automatic formatting (Alt+Shift+F).
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import { EditorSelection, type ChangeSpec, type EditorState, type Extension } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+
+// ---------- Inline marks: **bold**, _italic_, `code` ----------
+
+/** Wraps every selection in `mark` (or removes it when already there); an empty selection gets the pair, cursor inside. */
+export function toggleInline(view: EditorView, mark: string): boolean {
+  const { state } = view;
+  const n = mark.length;
+  const tr = state.changeByRange((r) => {
+    const text = state.sliceDoc(r.from, r.to);
+    if (!r.empty && text.length >= 2 * n && text.startsWith(mark) && text.endsWith(mark)) {
+      return {
+        changes: [{ from: r.from, to: r.from + n }, { from: r.to - n, to: r.to }],
+        range: EditorSelection.range(r.from, r.to - 2 * n),
+      };
+    }
+    if (state.sliceDoc(r.from - n, r.from) === mark && state.sliceDoc(r.to, r.to + n) === mark) {
+      return {
+        changes: [{ from: r.from - n, to: r.from }, { from: r.to, to: r.to + n }],
+        range: EditorSelection.range(r.from - n, r.to - n),
+      };
+    }
+    return {
+      changes: [{ from: r.from, insert: mark }, { from: r.to, insert: mark }],
+      range: EditorSelection.range(r.from + n, r.to + n),
+    };
+  });
+  view.dispatch(state.update(tr, { scrollIntoView: true, userEvent: 'input.format' }));
+  view.focus();
+  return true;
+}
+
+/** Characters that wrap a non-empty selection instead of replacing it */
+const WRAP: Record<string, [string, string]> = { '*': ['*', '*'], _: ['_', '_'], '`': ['`', '`'], '[': ['[', ']'], '(': ['(', ')'] };
+
+/** Typing * _ ` [ ( with text selected puts the characters around it, keeping it selected. */
+export const wrapOnType: Extension = EditorView.inputHandler.of((view, _from, _to, text) => {
+  const pair = WRAP[text];
+  const { state } = view;
+  if (!pair || state.selection.ranges.some((r) => r.empty)) return false;
+  const tr = state.changeByRange((r) => ({
+    changes: [{ from: r.from, insert: pair[0] }, { from: r.to, insert: pair[1] }],
+    range: EditorSelection.range(r.from + 1, r.to + 1),
+  }));
+  view.dispatch(state.update(tr, { userEvent: 'input.type' }));
+  return true;
+});
+
+// ---------- Line prefixes: lists, quotes, alerts ----------
+
+/** Lines touched by the selection (a selection ending at the start of a line does not include that line). */
+function selectedLines(state: EditorState): { from: number; to: number; text: string }[] {
+  const seen = new Set<number>();
+  const out: { from: number; to: number; text: string }[] = [];
+  for (const r of state.selection.ranges) {
+    const first = state.doc.lineAt(r.from).number;
+    let last = state.doc.lineAt(r.to).number;
+    if (!r.empty && last > first && state.doc.line(last).from === r.to) last--;
+    for (let i = first; i <= last; i++) {
+      if (seen.has(i)) continue;
+      seen.add(i);
+      const l = state.doc.line(i);
+      out.push({ from: l.from, to: l.to, text: l.text });
+    }
+  }
+  return out.sort((a, b) => a.from - b.from);
+}
+
+const LIST_MARK = /^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[[ xX-]\]\s+)?/;
+
+function replaceLines(view: EditorView, lines: { from: number; to: number; text: string }[], next: string[]): boolean {
+  const changes: ChangeSpec[] = lines.map((l, i) => ({ from: l.from, to: l.to, insert: next[i] }));
+  view.dispatch({ changes, scrollIntoView: true, userEvent: 'input.format' });
+  view.focus();
+  return true;
+}
+
+export type ListKind = 'bullet' | 'ordered' | 'task';
+
+/** Turns the selected lines into a list of the given kind, or back into plain lines when they already are. */
+export function toggleList(view: EditorView, kind: ListKind): boolean {
+  const lines = selectedLines(view.state);
+  const is = {
+    bullet: /^\s*[-*+]\s+(?!\[[ xX-]\])/,
+    ordered: /^\s*\d+[.)]\s+/,
+    task: /^\s*[-*+]\s+\[[ xX-]\]\s+/,
+  }[kind];
+  const content = lines.filter((l) => l.text.trim());
+  if (content.length && content.every((l) => is.test(l.text))) {
+    return replaceLines(view, lines, lines.map((l) => l.text.replace(LIST_MARK, '$1')));
+  }
+  let n = 0;
+  return replaceLines(view, lines, lines.map((l) => {
+    if (!l.text.trim() && lines.length > 1) return l.text;
+    const m = LIST_MARK.exec(l.text);
+    const indent = m ? m[1] : (/^\s*/.exec(l.text)?.[0] ?? '');
+    const body = m ? l.text.slice(m[0].length) : l.text.slice(indent.length);
+    const marker = kind === 'bullet' ? '- ' : kind === 'task' ? '- [ ] ' : `${++n}. `;
+    return indent + marker + body;
+  }));
+}
+
+/** Adds "> " to the selected lines, or removes it when they all have it. */
+export function toggleQuote(view: EditorView): boolean {
+  const lines = selectedLines(view.state);
+  if (lines.every((l) => /^\s*>/.test(l.text))) {
+    return replaceLines(view, lines, lines.map((l) => l.text.replace(/^(\s*)>\s?/, '$1')));
+  }
+  return replaceLines(view, lines, lines.map((l) => (l.text ? `> ${l.text}` : '>')));
+}
+
+export const ALERTS = ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION'] as const;
+export type AlertKind = (typeof ALERTS)[number];
+
+/** Makes the selected lines a GitHub alert (> [!NOTE] ...); on an existing alert, changes its kind. */
+export function insertAlert(view: EditorView, kind: AlertKind): boolean {
+  const { state } = view;
+  const lines = selectedLines(state);
+  const first = lines[0];
+  const marker = /^(\s*>\s*)\[!(\w+)\]/.exec(first.text);
+  if (marker) {
+    const from = first.from + marker[1].length + 2;
+    view.dispatch({ changes: { from, to: from + marker[2].length, insert: kind }, userEvent: 'input.format' });
+    view.focus();
+    return true;
+  }
+  const body = lines.map((l) => (l.text.replace(/^\s*>\s?/, '') ? `> ${l.text.replace(/^\s*>\s?/, '')}` : '>'));
+  const empty = lines.length === 1 && !first.text.trim();
+  const insert = `> [!${kind}]\n` + (empty ? '> ' : body.join('\n'));
+  view.dispatch({
+    changes: { from: first.from, to: lines[lines.length - 1].to, insert },
+    selection: empty ? { anchor: first.from + insert.length } : undefined,
+    scrollIntoView: true, userEvent: 'input.format',
+  });
+  view.focus();
+  return true;
+}
+
+/** Puts the selected lines in a fenced code block of the given language (empty line: an empty block, cursor inside). */
+export function insertCodeBlock(view: EditorView, lang: string): boolean {
+  const { state } = view;
+  const lines = selectedLines(state);
+  const from = lines[0].from;
+  const to = lines[lines.length - 1].to;
+  const text = state.sliceDoc(from, to);
+  const fence = /^\s*```/m.test(text) ? '~~~' : '```';
+  const open = `${fence}${lang}\n`;
+  const insert = `${open}${text}\n${fence}`;
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: text.trim() ? undefined : { anchor: from + open.length + text.length },
+    scrollIntoView: true, userEvent: 'input.format',
+  });
+  view.focus();
+  return true;
+}
+
+// ---------- Task boxes clicked in the preview ----------
+
+/** "- [ ] ", "1. [x] ", "> - [-] ": task item (also "[-]", partly done: BindMD extension, see export.lua) */
+const TASK_RE = /^((?:[ \t]*>)*[ \t]*)(?:[-*+]|\d+[.)])[ \t]+\[([ xX-])\](?=[ \t])/;
+
+export interface TaskItem {
+  /** Position of the state character (inside the brackets) */
+  pos: number;
+  state: ' ' | 'x' | '-';
+  /** Index of the parent task, -1 at the top */
+  parent: number;
+}
+
+const visualIndent = (s: string) => s.replace(/>/g, ' ').replace(/\t/g, '    ').length;
+
+/**
+ * Task items of the text in the order the preview shows them: lines in code blocks and in the zones excluded from the
+ * PDF are left out (the preview does not show them). A task is the parent of the tasks indented under it.
+ */
+export function taskItems(state: EditorState, zone?: { start: string; stop: string }): TaskItem[] {
+  const doc = state.doc;
+  // code blocks, from the syntax tree
+  const code: [number, number][] = [];
+  (ensureSyntaxTree(state, doc.length, 500) ?? syntaxTree(state)).iterate({
+    enter: (node) => {
+      if (node.name === 'FencedCode' || node.name === 'CodeBlock') { code.push([node.from, node.to]); return false; }
+    },
+  });
+  const inCode = (pos: number) => code.some(([a, b]) => pos >= a && pos < b);
+  const items: TaskItem[] = [];
+  const open: { indent: number; index: number }[] = [];   // tasks whose sub-items may follow
+  let hidden = false;
+  for (let i = 1; i <= doc.lines; i++) {
+    const line = doc.line(i);
+    const text = line.text;
+    if (zone?.start && zone.stop) {
+      if (text.includes(zone.start)) hidden = true;
+      if (hidden) { if (text.includes(zone.stop)) hidden = false; continue; }
+    }
+    if (!text.trim() || inCode(line.from)) continue;
+    const m = TASK_RE.exec(text);
+    const indent = visualIndent(m ? m[1] : /^[ \t>]*/.exec(text)![0]);
+    // a line indented no more than an open task ends it (its sub-items are over)
+    while (open.length && open[open.length - 1].indent >= indent) open.pop();
+    if (!m) continue;
+    const state = (m[2] === 'X' ? 'x' : m[2]) as TaskItem['state'];
+    items.push({ pos: line.from + m[0].length - 2, state, parent: open.length ? open[open.length - 1].index : -1 });
+    open.push({ indent, index: items.length - 1 });
+  }
+  return items;
+}
+
+/**
+ * Ticks or unticks the n-th task box (as counted by the preview). Its sub-items follow it; the tasks above it become
+ * [x] when all their sub-items are done, [ ] when none is, [-] otherwise.
+ */
+export function toggleTask(view: EditorView, index: number, checked: boolean, zone?: { start: string; stop: string }): boolean {
+  const items = taskItems(view.state, zone);
+  const target = items[index];
+  if (!target) return false;
+  const next = items.map((t) => t.state);
+  const value = checked ? 'x' : ' ';
+  const isUnder = (i: number, top: number) => { for (let p = items[i].parent; p >= 0; p = items[p].parent) if (p === top) return true; return false; };
+  next[index] = value;
+  items.forEach((_, i) => { if (isUnder(i, index)) next[i] = value; });
+  for (let p = target.parent; p >= 0; p = items[p].parent) {
+    const kids = items.map((t, i) => (t.parent === p ? next[i] : null)).filter((s): s is TaskItem['state'] => s !== null);
+    next[p] = kids.every((s) => s === 'x') ? 'x' : kids.every((s) => s === ' ') ? ' ' : '-';
+  }
+  const changes: ChangeSpec[] = items
+    .map((t, i) => (next[i] !== t.state ? { from: t.pos, to: t.pos + 1, insert: next[i] } : null))
+    .filter((c): c is { from: number; to: number; insert: TaskItem['state'] } => c !== null);
+  if (changes.length) view.dispatch({ changes, userEvent: 'input.format' });
+  return true;
+}
+
+// ---------- Automatic formatting ----------
+
+/**
+ * Line diff (Myers): pairs of equal lines [index in a, index in b], in order. Formatting changes few lines, so the
+ * O((N+M)·D) cost stays small; past `maxD` differences it gives up (null).
+ */
+function commonLines(a: string[], b: string[], maxD = 2000): [number, number][] | null {
+  const n = a.length, m = b.length, off = maxD + 1;
+  const v = new Int32Array(2 * off + 1);
+  const trace: Int32Array[] = [];
+  for (let d = 0; d <= maxD; d++) {
+    trace.push(v.slice());
+    for (let k = -d; k <= d; k += 2) {
+      let x = k === -d || (k !== d && v[off + k - 1] < v[off + k + 1]) ? v[off + k + 1] : v[off + k - 1] + 1;
+      let y = x - k;
+      while (x < n && y < m && a[x] === b[y]) { x++; y++; }
+      v[off + k] = x;
+      if (x >= n && y >= m) {
+        // walk back through the trace to collect the diagonals (equal lines)
+        const pairs: [number, number][] = [];
+        let cx = n, cy = m;
+        for (let dd = d; dd > 0; dd--) {
+          const pv = trace[dd];
+          const kk = cx - cy;
+          const prevK = kk === -dd || (kk !== dd && pv[off + kk - 1] < pv[off + kk + 1]) ? kk + 1 : kk - 1;
+          const px = pv[off + prevK], py = px - prevK;
+          while (cx > px && cy > py) { cx--; cy--; pairs.push([cx, cy]); }
+          cx = px; cy = py;
+        }
+        while (cx > 0 && cy > 0) { cx--; cy--; pairs.push([cx, cy]); }
+        return pairs.reverse();
+      }
+    }
+  }
+  return null;
+}
+
+/** Replaces the text with `next`, changing only the lines that differ (cursor, selection and undo stay sensible). */
+export function replaceText(view: EditorView, next: string): boolean {
+  const doc = view.state.doc;
+  const cur = doc.toString();
+  if (cur === next) return false;
+  const a = cur.split('\n');
+  const b = next.split('\n');
+  const pairs = commonLines(a, b);
+  if (!pairs) {
+    view.dispatch({ changes: { from: 0, to: doc.length, insert: next }, userEvent: 'input.format' });
+    return true;
+  }
+  // offsets of the line starts in the new text
+  const startB: number[] = [0];
+  for (let i = 0; i < b.length; i++) startB.push(startB[i] + b[i].length + 1);
+  const changes: ChangeSpec[] = [];
+  // the cursor goes to the matching line of the new text, same column (inside a changed group: same row of the group)
+  const head = view.state.selection.main.head;
+  const headLine = doc.lineAt(head).number - 1;
+  const headCol = head - doc.line(headLine + 1).from;
+  let cursor = next.length;
+  const place = (line: number) => { cursor = startB[line] + Math.min(headCol, b[line].length); };
+  // in a changed group, the new line with the same words (formatting only moves marks and spaces)
+  const words = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, '');
+  const headWords = words(a[headLine]);
+  const sameWords = (from: number, to: number) => {
+    if (!headWords) return -1;
+    for (let j = from; j < to; j++) if (words(b[j]) === headWords) return j;
+    return -1;
+  };
+  let ia = 0, ib = 0;
+  for (const [pa, pb] of [...pairs, [a.length, b.length] as [number, number]]) {
+    if (headLine >= ia && headLine < pa && pb > ib) {
+      const j = sameWords(ib, pb);
+      place(j >= 0 ? j : ib + Math.min(headLine - ia, pb - ib - 1));
+    }
+    else if (headLine >= ia && headLine < pa) place(Math.min(pb, b.length - 1));   // its line was removed: the next one
+    else if (headLine === pa && pa < a.length) place(pb);
+    if (pa > ia || pb > ib) {
+      // lines ia..pa-1 of the old text become lines ib..pb-1 of the new one (the line breaks go with them)
+      if (ia >= a.length) {
+        // lines added after the last line, which has no line break of its own
+        changes.push({ from: doc.length, insert: '\n' + b.slice(ib, pb).join('\n') });
+      } else if (ib >= b.length) {
+        // last lines removed: the line break before them goes too
+        changes.push({ from: doc.line(ia).to, to: doc.length });
+      } else {
+        const from = doc.line(ia + 1).from;
+        const to = pa < a.length ? doc.line(pa + 1).from : doc.length;
+        changes.push({ from, to, insert: next.slice(startB[ib], Math.min(startB[pb], next.length)) });
+      }
+    }
+    ia = pa + 1; ib = pb + 1;
+  }
+  view.dispatch({ changes, selection: { anchor: cursor }, scrollIntoView: true, userEvent: 'input.format' });
+  if (view.state.doc.toString() !== next) {
+    // safety net: whatever went wrong above, the result is the formatted text
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next }, selection: { anchor: Math.min(cursor, next.length) }, userEvent: 'input.format' });
+  }
+  return true;
+}

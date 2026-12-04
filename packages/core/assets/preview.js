@@ -13,6 +13,7 @@
  *   { type: 'open', file, frag }                   link to another file of the project
  *   { type: 'external', url }                      web or mail link
  *   { type: 'zoom', value }                        zoom in use (after fitting)
+ *   { type: 'task', index, checked }               task box clicked: index among the task boxes, new state
  */
 (function () {
   'use strict';
@@ -79,6 +80,11 @@
       var keep = typeof m.scrollTop === 'number' ? m.scrollTop : window.scrollY;
       doc.innerHTML = m.html;
       if (window.githubCodeColors) window.githubCodeColors(document);
+      // partially done tasks ("- [-]", marked by export.lua): indeterminate boxes
+      Array.prototype.forEach.call(doc.querySelectorAll('.task-partial'), function (s) {
+        var box = s.previousElementSibling;
+        if (box && box.type === 'checkbox') box.indeterminate = true;
+      });
       Array.prototype.forEach.call(doc.querySelectorAll('img'), function (img) {
         if (!img.complete) img.addEventListener('load', layout, { once: true });
       });
@@ -101,6 +107,15 @@
       post({ type: 'scroll', top: window.scrollY });
     }, { passive: true });
     document.addEventListener('click', function (e) {
+      var box = e.target.closest && e.target.closest('.task-list input[type=checkbox]');
+      if (box) {
+        // the text is changed by the editor, then rendered again
+        e.preventDefault();
+        var all = Array.prototype.slice.call(doc.querySelectorAll('.task-list input[type=checkbox]'));
+        // during the click the box already shows its new state (preventDefault puts the old one back afterwards)
+        post({ type: 'task', index: all.indexOf(box), checked: box.checked });
+        return;
+      }
       var a = e.target.closest && e.target.closest('a');
       if (!a) return;
       var file = a.getAttribute('data-file');

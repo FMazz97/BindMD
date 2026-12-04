@@ -98,9 +98,20 @@ Regole dell'intestazione: pagina 1 solo logo (né titolo né sezione); dalla pag
 | Dove | Quando usarla |
 | --- | --- |
 | `bindmd.yaml` nella radice del progetto | Progetti con più file e molte impostazioni. Formato standard, evidenziato e validato dagli editor; non tocca i documenti. È un file in più da tenere con il progetto |
-| Blocco `<!--bindmd ... -->` in testa al README (vale per tutto il progetto) o al file singolo | Documenti semplici e chi non vuole file in più. Viaggia con il documento. Non visibile in anteprima e in stampa; non può contenere `-->` |
+| Blocco `<!--bindmd ... -->` in testa al file principale (README.md, LEGGIMI.md, index.md, indice.md) o a qualunque altro `.md` | Documenti semplici e chi non vuole file in più. Viaggia con il documento. Non visibile in anteprima e in stampa; non può contenere `-->` |
 
-Precedenza: valori predefiniti dell'app < configurazione. Se esistono sia `bindmd.yaml` sia il blocco nel README, vale il file e il pannello avvisi lo segnala. Percorsi relativi al file che contiene la configurazione.
+Gerarchia (decisione dell'utente, fase 3), dalla fonte più alta:
+
+1. `bindmd.yaml` nella radice;
+2. blocco del file principale: il primo con un blocco tra `README.md`, `LEGGIMI.md`, `index.md`, `indice.md`;
+3. blocchi degli altri file del progetto, nell'ordine di stampa;
+4. valori predefiniti.
+
+- **Unione per chiave:** ogni impostazione viene presa dalla fonte più alta che la contiene (le mappe come `header` si uniscono chiave per chiave). Un valore scritto, anche vuoto (`logo: ""`), conta come presente; `logo:` senza valore no.
+- I blocchi dei file possono cambiare anche `files`/`exclude`: l'elenco viene ricalcolato una volta.
+- **Disallineamento:** se ci sono più fonti e non contengono tutte gli stessi valori dell'unione, il pannello avvisi lo segnala e l'app propone (una volta per insieme di fonti) di **allineare le copie**: l'unione viene scritta in tutte le fonti. Si modificano solo i valori diversi (sostituiti sul posto) e si aggiungono le chiavi mancanti: commenti, loro allineamento, virgolette e ordine delle chiavi esistenti restano com'erano. Fine riga (LF/CRLF) mantenuto.
+- Un file aperto da solo usa solo il proprio blocco. Il file di configurazione dato da riga di comando (`--config`) sostituisce tutte le fonti e non viene mai scritto.
+- **Percorsi delle immagini** (`header.logo`, `footer.image`) relativi al file che li contiene; internamente diventano relativi alla radice e, allineando, vengono riscritti relativi a ciascun file.
 
 Quando l'utente salva le impostazioni di stampa e la configurazione non esiste ancora, l'app chiede dove metterla, spiegando la differenza con il testo della tabella qui sopra.
 
@@ -182,7 +193,8 @@ Regole di validazione (diventano avvisi):
 
 - numero di pagina e immagine del piè di pagina nella stessa posizione, o testo in una posizione occupata da uno dei due;
 - logo o immagine non trovati;
-- blocco `<!--bindmd` ignorato: non in testa al file, oppure in un file di un progetto diverso da quello che contiene la configurazione (in un progetto vale solo il blocco del README o del file che l'ha aperto; per usare il blocco di un altro file, aprirlo da solo);
+- blocco `<!--bindmd` ignorato perché non è in testa al file;
+- fonti di configurazione disallineate (vedi 5.1);
 - `excludeZone.start` uguale a `stop` o contenuto in esso (stessa regola di oggi);
 - chiavi sconosciute o valori non validi.
 
@@ -190,8 +202,8 @@ Regole di validazione (diventano avvisi):
 
 Senza `files`:
 
-1. `README.md` della radice per primo, poi gli altri `.md` della radice;
-2. poi le sottocartelle, ricorsivamente, con la stessa regola: in ogni cartella `README.md` o `index.md` per primo, poi i file, poi le sottocartelle;
+1. il file principale della radice per primo (`README.md`, `LEGGIMI.md`, `index.md`, `indice.md`, in questo ordine), poi gli altri `.md` della radice;
+2. poi le sottocartelle, ricorsivamente, con la stessa regola: in ogni cartella i file principali per primi, poi i file, poi le sottocartelle;
 3. ordinamento naturale (`2` prima di `10`), senza distinzione di maiuscole;
 4. escluse le cartelle nascoste (`.git`, ...), `node_modules` e i pattern di `exclude`.
 
@@ -234,6 +246,17 @@ Per un ordine diverso (per esempio `chapters/` prima di `appendices/` nel proget
 - **Schede** come in VS Code: pallino di modifica non salvata (anche nel titolo della finestra), conferma alla chiusura; Ctrl+S salva, Ctrl+W chiude, Ctrl+Tab passa alla scheda successiva, clic centrale chiude. "Salva tutto" nella barra degli strumenti. Prima di aprire un altro progetto, chiudere, uscire o generare il PDF (che usa i file su disco) l'app chiede: Salva / Non salvare / Annulla. Anche un file aperto da fuori (seconda istanza) passa da questa domanda.
 - **Salvataggio:** fine riga (LF o CRLF) e BOM del file vengono conservati; l'editor lavora sempre con LF. Salvataggio automatico (se attivo) un secondo dopo l'ultima modifica.
 - **File modificati da fuori** (osservazione ricorsiva della cartella, esclusi cartelle nascoste e `node_modules`): albero e configurazione si aggiornano da soli; un file aperto senza modifiche viene ricaricato, con modifiche l'app chiede ("Carica dal disco" / "Mantieni le mie modifiche"); un file eliminato da fuori resta aperto e segnato come modificato, così si può salvare di nuovo.
+- **Barra di formattazione** sopra l'editor (i pulsanti non prendono il focus, quindi la selezione resta):
+  - grassetto `**…**` (Ctrl+B), corsivo `_…_` (Ctrl+I), codice `` `…` ``: avvolgono la selezione, la tolgono se c'è già; senza selezione inseriscono la coppia con il cursore in mezzo;
+  - blocco di codice con menu della lingua (nomi riconosciuti dall'evidenziatore di Pandoc; "Testo semplice" = senza lingua); se la selezione contiene già ```` ``` ```` usa `~~~`;
+  - citazione `>` (attiva/disattiva) e avviso con menu `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`, ciascuno scritto nel colore che ha in anteprima; su un avviso esistente ne cambia il tipo;
+  - elenco puntato `- `, numerato `1. 2. …`, di attività `- [ ] `: convertono tra loro le righe selezionate (rientro mantenuto) e, se lo sono già, le riportano a righe semplici;
+  - **Formatta** (Alt+Maiusc+F).
+- **Selezione avvolta digitando:** con del testo selezionato, `*` `_` `` ` `` `[` `(` vengono messi prima e dopo (`]` e `)` per le parentesi) invece di sostituirlo; la selezione resta, così `*` due volte dà il grassetto.
+- **Formattazione automatica** (Alt+Maiusc+F o "Formatta"): markdownlint (`packages/core/src/lint/format.ts`) applica le correzioni meccaniche: righe vuote attorno a titoli, elenchi, blocchi di codice e tabelle, spazi in fondo e doppie righe vuote, riga vuota finale, spazi dopo `#` e dopo i segni degli elenchi, spazi dentro enfasi, codice e link, tabelle nello stile `| a | b |` / `| --- | --- |`, elenchi con `-`, corsivo `_`, grassetto `**`. Non applica le regole che cambierebbero parole o link (MD026 punteggiatura nei titoli, MD044, MD051, MD053), non tocca le tabulazioni nei blocchi di codice né le zone `START_no_lint`/`STOP_no_lint`. Le regole `lint.rules` della configurazione hanno la precedenza. Nell'editor cambiano solo le righe diverse (confronto per righe), quindi annulla (Ctrl+Z) e cursore restano al loro posto. Nota: una tabella attaccata a un elenco senza riga vuota per il Markdown è testo dell'ultima voce, quindi non viene trattata come tabella.
+- **Caselle delle attività cliccabili in anteprima:** il clic cambia `- [ ]` in `- [x]` (e viceversa) nel testo, che poi si aggiorna in anteprima. La casella si trova contando le attività nel testo per righe (esclusi i blocchi di codice e le zone escluse dal PDF, che l'anteprima non mostra).
+- **Attività con sotto-voci:** le sotto-voci rientrano sotto la voce superiore (anteprima e PDF). Spuntando o togliendo una voce, le sue sotto-voci la seguono; ogni voce superiore diventa `[x]` se tutte le sotto-voci sono fatte, `[ ]` se nessuna, **`[-]`** altrimenti.
+- **`- [-]` (estensione BindMD, non è Markdown di GitHub):** "fatta in parte". Pandoc la legge come testo; `export.lua` la trasforma in una casella non spuntata seguita da `<span class="task-partial">`, e riunisce gli elenchi che Pandoc spezza in quel punto. Lo script della pagina (anteprima e PDF) mostra la casella come indeterminata (trattino). Su GitHub o in altri visualizzatori compare il testo `[-]`.
 - **Menu del tasto destro** nell'editor: Taglia, Copia, Incolla (incolla il testo degli appunti); sul testo selezionato nell'anteprima: Copia.
 - **Ricerca:** pannello di CodeMirror tradotto in italiano: Ctrl+F (trova) e Ctrl+H (con il cursore su "Sostituisci"), maiuscole/minuscole, parola intera, espressione regolare, sostituisci, sostituisci tutto.
 - **Link nell'editor:** Ctrl+clic su un link apre il file del progetto in una scheda (al titolo indicato dopo `#`), o il browser per gli indirizzi web.
@@ -276,7 +299,7 @@ Lingua; tema (automatico, chiaro, scuro); carattere dell'editor (da 10 a 24 px, 
   
   La disinstallazione rimuove tutte le voci.
 - **Istanza unica:** un file o una cartella aperti da fuori arrivano alla finestra già aperta.
-- **Apertura automatica come progetto:** aprendo un `.md`, si apre direttamente la cartella come progetto se la cartella contiene `bindmd.yaml`, oppure se il file è `README.md` o `index.md` e contiene un blocco `<!--bindmd`. Il blocco in qualunque altro file contiene le impostazioni di quel file da solo (correzione della fase 2: altrimenti una nota con il suo blocco, in una cartella con altri `.md`, avrebbe esportato anche quelli). Il pulsante "Apri la cartella come progetto" resta sempre disponibile.
+- **Apertura automatica come progetto:** aprendo un `.md`, si apre direttamente la cartella come progetto se la cartella contiene `bindmd.yaml`, oppure se il file è un file principale (`README.md`, `LEGGIMI.md`, `index.md`, `indice.md`) e contiene un blocco `<!--bindmd`. Qualunque altro file con un blocco si apre da solo (una nota con il suo blocco, in una cartella con altri `.md`, non deve esportare anche quelli); aprendo la cartella, il suo blocco entra nella gerarchia del progetto (5.1). Il pulsante "Apri la cartella come progetto" resta sempre disponibile.
 - **Aggiornamenti:** `electron-updater` su GitHub Releases. GitHub Actions, al push di un tag `vX.Y.Z`, compila l'installer e il `.vsix` e li pubblica con `latest.yml`. L'app controlla all'avvio, scarica in background e propone il riavvio.
 - **Pandoc:** versione fissata in `scripts/`, scaricata dalle release ufficiali con verifica SHA-256, inclusa con la sua licenza (GPL).
 - **Firma:** ultima fase; candidato SignPath Foundation. Senza firma Windows mostra l'avviso SmartScreen al primo avvio dell'installer.

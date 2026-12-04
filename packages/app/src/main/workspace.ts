@@ -1,7 +1,7 @@
 // The open workspace: a project folder or a single Markdown file.
 import { existsSync, statSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
-import { dirname, extname, join, resolve } from 'node:path';
+import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { computeGeometry, isMarkdown, loadProject, naturalCompare, opensAsProject, type Project } from '@bindmd/core';
 import type { TreeNode, WorkspaceInfo } from '../shared/types.js';
 
@@ -66,17 +66,17 @@ async function describe(c: Current): Promise<WorkspaceInfo> {
     ? { tree: [{ name: p.files[0], path: p.files[0], kind: 'md' as const, included: true }], truncated: false }
     : await scanTree(p.root, included);
   const cfg = p.configSource;
-  const configDir = cfg.kind === 'none' ? p.root : dirname(cfg.path);
-  const geometry = await computeGeometry(p.config, p.root, [], configDir);
+  const geometry = await computeGeometry(p.config, p.root, []);
   return {
     target: c.target,
     root: p.root,
     singleFile: p.singleFile,
-    blockFile: cfg.kind === 'comment' && statSync(c.target).isFile() && !p.singleFile ? c.target : undefined,
     title: p.title,
     version: p.version,
     files: p.files,
     config: cfg.kind === 'none' ? { kind: 'none' } : { kind: cfg.kind, path: cfg.path },
+    configSources: p.configLayers.map((l) => relative(p.root, l.path).split(sep).join('/')),
+    configMisaligned: p.configMisaligned,
     warnings: p.warnings.map((w) => ({ ...w })),
     tree,
     treeTruncated: truncated,

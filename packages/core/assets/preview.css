@@ -9,6 +9,8 @@ main.markdown-body {
 }
 section.doc { break-before: auto; }
 img { max-width: 100%; }
+/* task boxes can be ticked: the editor changes "- [ ]" into "- [x]" */
+.task-list input[type=checkbox], .task-list label { cursor: pointer; }
 /* zones that only matter for printing */
 .hm { display: none; }
 

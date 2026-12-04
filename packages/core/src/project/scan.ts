@@ -10,7 +10,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'bas
 export const naturalCompare = (a: string, b: string) => collator.compare(a, b);
 
 const SKIP_DIRS = new Set(['node_modules']);
-const FIRST = ['readme.md', 'index.md'];
+const FIRST = ['readme.md', 'leggimi.md', 'index.md', 'indice.md'];
 
 export const isMarkdown = (name: string) => /\.md$/i.test(name);
 

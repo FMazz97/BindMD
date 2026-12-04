@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { defaultPdfName, firstHeading, loadProject } from '../src/project/project.js';
 import { expandFiles, makeExcluder, scanMarkdown } from '../src/project/scan.js';
 import { opensAsProject } from '../src/config/load.js';
+import { alignConfig } from '../src/config/align.js';
 import type { Warning } from '../src/types.js';
 
 let root: string;
@@ -123,6 +124,12 @@ describe('opensAsProject', () => {
   it('opens the folder when README.md has a block', async () => {
     expect(await opensAsProject(join(dir, 'README.md'), dir)).toBe(true);
   });
+  it('opens the folder from LEGGIMI.md and indice.md too', async () => {
+    writeFileSync(join(dir, 'LEGGIMI.md'), '<!--bindmd\ntitle: X\n-->\n');
+    writeFileSync(join(dir, 'indice.md'), '<!--bindmd\ntitle: X\n-->\n');
+    expect(await opensAsProject(join(dir, 'LEGGIMI.md'), dir)).toBe(true);
+    expect(await opensAsProject(join(dir, 'indice.md'), dir)).toBe(true);
+  });
   it('keeps any other file with a block as a single file', async () => {
     expect(await opensAsProject(join(dir, 'nota.md'), dir)).toBe(false);
     expect(await opensAsProject(join(dir, 'plain.md'), dir)).toBe(false);
@@ -132,23 +139,80 @@ describe('opensAsProject', () => {
   });
 });
 
-describe('unused <!--bindmd blocks', () => {
-  it('warns about a block in a project file other than README, and about a block not at the top', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'bindmd-test-'));
-    try {
-      writeFileSync(join(dir, 'README.md'), '# Readme\n');
-      writeFileSync(join(dir, 'guide.md'), '<!--bindmd\ntitle: X\n-->\n# Guide\n');
-      writeFileSync(join(dir, 'late.md'), '# Late\n\n<!--bindmd\ntitle: Y\n-->\n');
-      const p = await loadProject(dir);
-      const msgs = p.warnings.filter((w) => w.source === 'config').map((w) => `${w.file}: ${w.message.split(':')[0]}`);
-      expect(msgs).toEqual(['guide.md: the <!--bindmd block is ignored', 'late.md: the <!--bindmd block is ignored']);
-      expect(p.warnings.find((w) => w.file === 'late.md')?.message).toMatch(/top of the file/);
-      const single = await loadProject(join(dir, 'guide.md'));
-      expect(single.config.title).toBe('X');
-      expect(single.warnings.filter((w) => w.source === 'config')).toEqual([]);
-      expect((await loadProject(join(dir, 'late.md'))).warnings.some((w) => /top of the file/.test(w.message))).toBe(true);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+describe('configuration hierarchy', () => {
+  let dir: string;
+  const w = (rel: string, text: string) => { mkdirSync(join(dir, rel, '..'), { recursive: true }); writeFileSync(join(dir, rel), text); };
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'bindmd-layers-')); });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('merges key by key: bindmd.yaml, then the main file, then the files in print order', async () => {
+    w('bindmd.yaml', 'title: From yaml\n');
+    w('LEGGIMI.md', '<!--bindmd\ntitle: From leggimi\nauthor: Leggimi\n-->\n# L\n');
+    w('a.md', '<!--bindmd\nauthor: A\nsubtitle: From a\nheader:\n  logo: img/logo.svg\n-->\n# A\n');
+    w('sub/b.md', '<!--bindmd\nsubtitle: From b\nlang: it\nheader:\n  logo: ../img/other.svg\n-->\n# B\n');
+    const p = await loadProject(dir);
+    expect(p.configLayers.map((l) => [l.level, l.path.slice(dir.length + 1).replace(/\\/g, '/')])).toEqual([
+      ['yaml', 'bindmd.yaml'], ['main', 'LEGGIMI.md'], ['file', 'a.md'], ['file', 'sub/b.md'],
+    ]);
+    expect([p.config.title, p.config.author, p.config.subtitle, p.config.lang]).toEqual(['From yaml', 'Leggimi', 'From a', 'it']);
+    // image paths are relative to the file that holds them, made relative to the root
+    expect(p.config.header.logo).toBe('img/logo.svg');
+    expect(p.configLayers[3].data).toMatchObject({ header: { logo: 'img/other.svg' } });
+    expect(p.configMisaligned).toBe(true);
+    expect(p.warnings.some((x) => /settings differ/.test(x.message))).toBe(true);
+  });
+
+  it('uses the first main file with a block: README, LEGGIMI, index, indice', async () => {
+    w('README.md', '# R\n');
+    w('index.md', '<!--bindmd\ntitle: From index\n-->\n');
+    w('indice.md', '<!--bindmd\ntitle: From indice\n-->\n');
+    const p = await loadProject(dir);
+    expect(p.config.title).toBe('From index');
+    expect(p.configLayers.map((l) => l.level)).toEqual(['main', 'file']);
+  });
+
+  it('is aligned when every source holds the same values', async () => {
+    w('bindmd.yaml', 'title: T\n');
+    w('a.md', '<!--bindmd\ntitle: T\n-->\n');
+    expect((await loadProject(dir)).configMisaligned).toBe(false);
+  });
+
+  it('warns about a block that is not at the top of its file', async () => {
+    w('late.md', '# Late\n\n<!--bindmd\ntitle: Y\n-->\n');
+    const p = await loadProject(dir);
+    expect(p.config.title).toBe('');
+    expect(p.warnings.find((x) => x.file === 'late.md')?.message).toMatch(/top of the file/);
+  });
+
+  it('a file opened alone uses only its own block', async () => {
+    w('bindmd.yaml', 'title: From yaml\n');
+    w('a.md', '<!--bindmd\nauthor: A\n-->\n# A\n');
+    const p = await loadProject(join(dir, 'a.md'));
+    expect([p.config.title, p.config.author, p.configMisaligned]).toEqual(['', 'A', false]);
+  });
+
+  it('aligns every source to the merged values, keeping comments and image paths', async () => {
+    w('bindmd.yaml', '# Project\ntitle: From yaml   # main title\n');
+    w('README.md', '<!--bindmd\n# --- Document ---\nauthor: R   # who\n-->\r\n# R\r\n');
+    w('sub/b.md', '<!--bindmd\nheader:\n  logo: ../img/l.svg   # logo\n-->\n# B\n');
+    const p = await loadProject(dir);
+    const changed = await alignConfig(p.root, p.configLayers);
+    expect(changed.length).toBe(3);
+    const yaml = readFileSync(join(dir, 'bindmd.yaml'), 'utf8');
+    expect(yaml).toBe('# Project\ntitle: From yaml   # main title\nauthor: R\nheader:\n  logo: img/l.svg\n');
+    const readme = readFileSync(join(dir, 'README.md'), 'utf8');
+    expect(readme.startsWith('<!--bindmd\r\n# --- Document ---\r\n')).toBe(true);
+    expect(readme).toContain('author: R   # who');
+    expect(readme).toMatch(/-->\r\n# R\r\n$/);
+    expect(readFileSync(join(dir, 'sub/b.md'), 'utf8')).toBe('<!--bindmd\nheader:\n  logo: ../img/l.svg   # logo\ntitle: From yaml\nauthor: R\n-->\n# B\n');
+    // a value that differs is replaced in place, keeping its comment
+    w('a.md', '<!--bindmd\nheader:\n  left: "{title}"        # left text\n  logo: ""               # image\n-->\n# A\n');
+    const p2 = await loadProject(dir);
+    await alignConfig(p2.root, p2.configLayers);
+    expect(readFileSync(join(dir, 'a.md'), 'utf8')).toContain('  left: "{title}"        # left text\n  logo: img/l.svg               # image\n');
+    const again = await loadProject(dir);
+    expect(again.configMisaligned).toBe(false);
+    expect(again.config.header.logo).toBe('img/l.svg');
+    expect(await alignConfig(again.root, again.configLayers)).toEqual([]);
   });
 });

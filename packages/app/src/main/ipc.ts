@@ -2,7 +2,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, type MenuItemConstructorOptions } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { defaultPdfName, exportPdf, renderPreview } from '@bindmd/core';
+import { alignConfig, defaultPdfName, exportPdf, formatMarkdown, renderPreview } from '@bindmd/core';
 import type {
   AppSettings, ExportOutcome, FileText, Language, SystemInfo, TreeAction, UnsavedChoice, WorkspaceInfo,
 } from '../shared/types.js';
@@ -199,6 +199,12 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
   });
   ipcMain.handle('open:path', (_e, path: string, asProject?: boolean) => open(path, asProject));
   ipcMain.handle('workspace:reload', () => reloadWorkspace());
+  ipcMain.handle('config:align', async () => {
+    const project = currentProject();
+    if (!project) throw new Error(t(uiLanguage(), 'noWorkspace'));
+    await alignConfig(project.root, project.configLayers);
+    return reloadWorkspace();
+  });
   ipcMain.handle('workspace:close', () => { closeWorkspace(); watchWorkspace(null); });
 
   // Files of the workspace
@@ -208,6 +214,11 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
   ipcMain.handle('file:rename', (_e, rel: string, name: string) => localized(renameEntry(root(), rel, name)));
   ipcMain.handle('file:trash', (_e, rel: string) => localized(trash(root(), rel)));
   ipcMain.handle('tree:menu', (_e, rel: string, kind: 'dir' | 'md' | 'image' | 'root') => treeMenu(win(), rel, kind));
+  ipcMain.handle('format', (_e, _rel: string, text: string) => {
+    const project = currentProject();
+    const lint = project?.config.lint;
+    return formatMarkdown(text, lint ? { rules: lint.rules, zone: { start: lint.start, stop: lint.stop } } : {});
+  });
   ipcMain.handle('preview', async (_e, rel: string, text: string) => {
     const project = currentProject();
     if (!project) throw new Error(t(uiLanguage(), 'noWorkspace'));

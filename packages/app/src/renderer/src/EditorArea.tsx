@@ -8,6 +8,8 @@ import { anchors, editorHeadings, mapPosition, normalize, type Anchor, type Prev
 import { IconClose, IconImage, IconMarkdown } from './icons';
 import { useT } from './i18n';
 import { Preview, type PreviewHandle } from './Preview';
+import { FormatBar } from './FormatBar';
+import { replaceText, toggleTask } from './editor/formatting';
 
 const api = window.bindmd;
 const PREVIEW_DELAY = 300;
@@ -175,6 +177,24 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   // ---------- editor ----------
 
   const openLinkRef = useRef<(url: string) => void>(() => {});
+  const formatRef = useRef<() => void>(() => {});
+
+  /** Alt+Shift+F / "Format": fixes what markdownlint can fix by itself (main process, project lint rules). */
+  const formatDocument = useCallback(async () => {
+    const v = view.current;
+    const path = activeRef.current;
+    if (!v || !path) return;
+    const before = v.state.doc;
+    try {
+      const next = await api.formatText(path, before.toString());
+      if (view.current !== v || activeRef.current !== path || v.state.doc !== before) return;   // changed meanwhile
+      if (!replaceText(v, next)) propsRef.current.toast({ kind: 'info', title: t('formatNothing') });
+    } catch (e) {
+      propsRef.current.toast({ kind: 'error', title: t('formatFailed', String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')) });
+    }
+    v.focus();
+  }, [t]);
+  formatRef.current = () => void formatDocument();
 
   const extensions = useMemo(() => editorExtensions({
     onDocChanged: (v) => {
@@ -191,6 +211,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
       }
     },
     onOpenLink: (url) => openLinkRef.current(url),
+    onFormat: () => formatRef.current(),
   }, propsRef.current.lang),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   []);
@@ -449,7 +470,10 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
         </div>
       )}
       <div ref={panes} className="panes" style={{ gridTemplateColumns: `${split}fr 4px ${1 - split}fr`, display: isMd ? 'grid' : 'none' }}>
-        <div ref={host} className="editor-host" style={{ ['--editor-font-size' as string]: `${settings.editorFontSize}px` }} />
+        <div className="editor-col">
+          <FormatBar view={() => view.current} onFormat={formatDocument} />
+          <div ref={host} className="editor-host" style={{ ['--editor-font-size' as string]: `${settings.editorFontSize}px` }} />
+        </div>
         <div className="splitter" onMouseDown={startResize} />
         <div className="preview-host">
           <Preview ref={preview} dark={dark} mono={!settings.previewCodeColors} pageWidth={ws.pageWidthPx}
@@ -466,7 +490,8 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
               v.scrollDOM.scrollTop = mapPosition(getAnchors(), top, 'preview');
             }}
             onOpen={(file, frag) => openLinkRef.current('/' + file + (frag ? '#' + frag : ''))}
-            onExternal={(url) => void api.openExternal(url)} />
+            onExternal={(url) => void api.openExternal(url)}
+            onTask={(index, checked) => { if (view.current) toggleTask(view.current, index, checked, propsRef.current.ws.excludeZone); }} />
           {previewError && <div className="preview-error">{t('previewError', previewError)}</div>}
         </div>
       </div>

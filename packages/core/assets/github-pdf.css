@@ -48,7 +48,11 @@ h6 { color: var(--muted); }
 p, ul, ol, pre, table, blockquote { margin: 0 0 1em; }
 ul, ol { padding-left: 2em; }
 li + li { margin-top: .25em; }
-ul.task-list, ul.task-list ul { list-style: none; padding-left: 0; }
+ul.task-list, ol.task-list { list-style: none; padding-left: 0; }
+/* sub-items of a task are indented (nested task lists included) */
+.task-list li ul, .task-list li ol { padding-left: 1.6em; }
+/* the first sub-item is as far from its task as the sub-items are from each other (li + li) */
+.task-list li > ul, .task-list li > ol { margin-top: .25em; }
 hr { height: 0; border: 0; border-bottom: 1px solid var(--border); margin: 1.5em 0; }
 
 /* ---- Images ---- */

@@ -165,6 +165,7 @@ async function twoPassPrint(page: PrintPage, project: Project, g: Geometry, warn
   await page.evaluate(call('ready'));
   progress('  code colors', 'layout');
   await page.evaluate(call('codeColors'));
+  await page.evaluate(call('partialTasks'));
 
   // Blocks taller than 40% of the text area may split across pages; smaller ones stay whole.
   await page.evaluate(call('markBreakable', 0.4 * g.contentHeightMm * PX_PER_MM));
@@ -203,8 +204,8 @@ export async function exportPdf(project: Project, printer: Printer, res: Resourc
 
   const dir = await mkdtemp(join(tmpdir(), 'bindmd-'));
   try {
-    const configDir = project.configSource.kind === 'none' ? project.root : join(project.configSource.path, '..');
-    const g = await computeGeometry(project.config, project.root, warnings, configDir);
+    // image paths of the configuration are already relative to the root (config/load.ts)
+    const g = await computeGeometry(project.config, project.root, warnings);
 
     progress(`Pandoc: ${project.files.length} files`, 'pandoc');
     const fragments = await convertAll(project, res, warnings);

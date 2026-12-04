@@ -3,6 +3,7 @@
 // Each step: { "eval": "js expression (awaited)" } | { "shot": "name" } | { "wait": ms } | { "waitFor": "js expression" }
 //            | { "second": ["args"] } (starts a second instance with these arguments, as the shell would)
 //            | { "write": ["file", "text"] } (changes a file as another program would)
+//            | { "type": "text" } | { "key": "f", "code": "KeyF", "mods": 9 } | { "click": [x, y] } (real input events)
 // Steps "-" = only a screenshot named "start". Requires `npm run build` first.
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -63,6 +64,18 @@ for (const s of steps) {
   if (s.second) {
     const code = await new Promise((r) => spawn(electron, [resolve('packages/app'), ...s.second], { stdio: 'ignore', env }).on('exit', r));
     console.log('[second instance exited]', code);
+  }
+  if (s.type) await send('Input.insertText', { text: s.type });
+  if (s.key) {
+    // { "key": "f", "code": "KeyF", "mods": 1 Alt | 2 Ctrl | 4 Meta | 8 Shift }
+    const base = { modifiers: s.mods ?? 0, key: s.key, code: s.code ?? '', windowsVirtualKeyCode: s.vk ?? s.key.toUpperCase().charCodeAt(0) };
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+  }
+  if (s.click) {
+    const [x, y] = s.click;
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
   }
   if (s.write) { writeFileSync(s.write[0], s.write[1]); console.log('[write]', s.write[0]); }
   if (s.wait) await sleep(s.wait);

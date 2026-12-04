@@ -72,7 +72,48 @@ local lang_alias = {
   rb = 'ruby', golang = 'go', hcl = 'terraform', tf = 'terraform', conf = 'ini', cfg = 'ini', toml = 'toml',
 }
 
+-- Partially done tasks "- [-]" (BindMD extension, not GitHub Markdown): Pandoc reads "[-]" as text. The item becomes
+-- an unticked box followed by a marker span; the page script shows that box as indeterminate (a dash).
+local function partial_tasks(list)
+  for _, item in ipairs(list.content) do
+    local b = item[1]
+    if b and (b.t == 'Plain' or b.t == 'Para') and b.content[1] and b.content[1].t == 'Str'
+        and b.content[1].text == '[-]' and b.content[2] and b.content[2].t == 'Space' then
+      b.content[1] = pandoc.Str('\u{2610}')
+      b.content:insert(3, pandoc.RawInline('html', '<span class="task-partial"></span>'))
+    end
+  end
+  return list
+end
+
+local function is_task_list(b)
+  if b.t ~= 'BulletList' and b.t ~= 'OrderedList' then return false end
+  local first = b.content[1] and b.content[1][1]
+  local s = first and (first.t == 'Plain' or first.t == 'Para') and first.content[1]
+  return s and s.t == 'Str' and (s.text == '\u{2610}' or s.text == '\u{2612}')
+end
+
+-- Pandoc closes a task list where an item is not a task ("[-]"): adjacent task lists of the same kind become one again
+local function join_task_lists(blocks)
+  local out, changed = pandoc.List(), false
+  for _, b in ipairs(blocks) do
+    local prev = out[#out]
+    if prev and prev.t == b.t and is_task_list(prev) and is_task_list(b) then
+      prev.content:extend(b.content)
+      changed = true
+    else
+      out:insert(b)
+    end
+  end
+  if changed then return out end
+  return nil
+end
+
 return {
+  -- 0) Partially done tasks, then the task lists split by Pandoc joined again
+  { BulletList = partial_tasks, OrderedList = partial_tasks },
+  { Blocks = join_task_lists },
+
   -- 1) Metadata reading (must happen before everything else)
   {
     Meta = function(meta)

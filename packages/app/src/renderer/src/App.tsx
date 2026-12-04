@@ -236,6 +236,33 @@ export function App() {
     }
   }, [exportStage, lang, toast, guard]);
 
+  // Configuration sources that disagree: offered once per set of sources, the warning stays in the list
+  const alignOffered = useRef(new Set<string>());
+  useEffect(() => {
+    if (!ws?.configMisaligned) return;
+    const key = `${ws.root}|${ws.configSources.join('|')}`;
+    if (alignOffered.current.has(key)) return;
+    alignOffered.current.add(key);
+    toast({
+      kind: 'info', sticky: true,
+      title: translate(lang, 'configMisaligned', ws.configSources.join(', ')),
+      text: translate(lang, 'configMisalignedText'),
+      actions: [{
+        label: translate(lang, 'alignConfig'),
+        run: () => void (async () => {
+          if (!(await guard())) return;
+          try {
+            const next = await api.alignConfig();
+            if (next) showWorkspace(next);
+            toast({ kind: 'success', title: translate(lang, 'configAligned') });
+          } catch (e) {
+            toast({ kind: 'error', title: errorText(e) });
+          }
+        })(),
+      }],
+    });
+  }, [ws, lang, toast, guard, showWorkspace]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -304,6 +331,7 @@ export function App() {
   const configLabel = useMemo(() => {
     if (!ws) return '';
     const name = (p?: string) => (p ?? '').split(/[\\/]/).pop() ?? '';
+    if (ws.configSources.length > 1) return t('configMany', ws.configSources.join(', '));
     switch (ws.config.kind) {
       case 'yaml': return t('configYaml');
       case 'comment': return t('configComment', name(ws.config.path));
