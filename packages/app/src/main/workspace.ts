@@ -2,7 +2,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { dirname, extname, join, resolve } from 'node:path';
-import { isMarkdown, loadProject, naturalCompare, opensAsProject, type Project } from '@bindmd/core';
+import { computeGeometry, isMarkdown, loadProject, naturalCompare, opensAsProject, type Project } from '@bindmd/core';
 import type { TreeNode, WorkspaceInfo } from '../shared/types.js';
 
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.bmp']);
@@ -66,6 +66,8 @@ async function describe(c: Current): Promise<WorkspaceInfo> {
     ? { tree: [{ name: p.files[0], path: p.files[0], kind: 'md' as const, included: true }], truncated: false }
     : await scanTree(p.root, included);
   const cfg = p.configSource;
+  const configDir = cfg.kind === 'none' ? p.root : dirname(cfg.path);
+  const geometry = await computeGeometry(p.config, p.root, [], configDir);
   return {
     target: c.target,
     root: p.root,
@@ -78,6 +80,8 @@ async function describe(c: Current): Promise<WorkspaceInfo> {
     warnings: p.warnings.map((w) => ({ ...w })),
     tree,
     treeTruncated: truncated,
+    pageWidthPx: Math.round((geometry.contentWidthMm * 96) / 25.4),
+    excludeZone: { ...p.config.excludeZone },
   };
 }
 

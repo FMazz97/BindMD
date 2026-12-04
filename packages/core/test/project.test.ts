@@ -131,3 +131,24 @@ describe('opensAsProject', () => {
     expect(await opensAsProject(join(dir, 'withyaml', 'a.md'), join(dir, 'withyaml'))).toBe(true);
   });
 });
+
+describe('unused <!--bindmd blocks', () => {
+  it('warns about a block in a project file other than README, and about a block not at the top', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bindmd-test-'));
+    try {
+      writeFileSync(join(dir, 'README.md'), '# Readme\n');
+      writeFileSync(join(dir, 'guide.md'), '<!--bindmd\ntitle: X\n-->\n# Guide\n');
+      writeFileSync(join(dir, 'late.md'), '# Late\n\n<!--bindmd\ntitle: Y\n-->\n');
+      const p = await loadProject(dir);
+      const msgs = p.warnings.filter((w) => w.source === 'config').map((w) => `${w.file}: ${w.message.split(':')[0]}`);
+      expect(msgs).toEqual(['guide.md: the <!--bindmd block is ignored', 'late.md: the <!--bindmd block is ignored']);
+      expect(p.warnings.find((w) => w.file === 'late.md')?.message).toMatch(/top of the file/);
+      const single = await loadProject(join(dir, 'guide.md'));
+      expect(single.config.title).toBe('X');
+      expect(single.warnings.filter((w) => w.source === 'config')).toEqual([]);
+      expect((await loadProject(join(dir, 'late.md'))).warnings.some((w) => /top of the file/.test(w.message))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

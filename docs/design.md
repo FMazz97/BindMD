@@ -19,7 +19,7 @@ Editor Markdown con anteprima live ed esportazione in PDF di progetti di documen
 | Interfaccia | React + CodeMirror 6, compilazione con electron-vite |
 | Lingue | Italiano e inglese; predefinita quella di sistema, ripiego sull'inglese |
 | Temi | GitHub chiaro e scuro, automatico da sistema o fisso; vale per tutta l'interfaccia. La stampa è sempre chiara |
-| Font | Noto Sans (testo), JetBrains Mono (codice), Noto Color Emoji (emoji, COLRv1), tutti OFL e incorporati |
+| Font | Noto Sans (testo), JetBrains Mono (codice), Noto Color Emoji (emoji, COLRv1), tutti OFL e incorporati; versioni statiche (una per peso), non variabili |
 | Colori del codice | Palette GitHub attuale; nessuna palette mdBook. Disattivabile: tutto il codice in `#1f2328` (anteprima scura: `#e6edf3`) |
 | Configurazione | `bindmd.yaml` nella radice **oppure** blocco `<!--bindmd ... -->` in testa al `.md`; stesso schema YAML |
 | Elenco predefinito | Tutti i `.md` di tutte le sottocartelle, ordine naturale (sezione 5.3) |
@@ -66,7 +66,7 @@ API principale:
 loadProject(target, { asProject?, blockFile?, externalConfig? }): Promise<Project>   // fatto (fase 1)
 exportPdf(project, printer, resources, { keepBuild?, onProgress? }): Promise<ExportResult>  // fatto (fase 1)
 defaultPdfName(project): string                                                        // fatto (fase 1)
-renderPreview(file, project, theme): Promise<string>   // HTML del singolo file (fase 3)
+renderPreview(project, file, text, resources, { imageBase }): Promise<{ html, warnings }>   // fatto (fase 3)
 lint(project): Promise<Warning[]>                      // fase 5
 ```
 
@@ -182,6 +182,7 @@ Regole di validazione (diventano avvisi):
 
 - numero di pagina e immagine del piè di pagina nella stessa posizione, o testo in una posizione occupata da uno dei due;
 - logo o immagine non trovati;
+- blocco `<!--bindmd` ignorato: non in testa al file, oppure in un file di un progetto diverso da quello che contiene la configurazione (in un progetto vale solo il blocco del README o del file che l'ha aperto; per usare il blocco di un altro file, aprirlo da solo);
 - `excludeZone.start` uguale a `stop` o contenuto in esso (stessa regola di oggi);
 - chiavi sconosciute o valori non validi.
 
@@ -199,7 +200,7 @@ Per un ordine diverso (per esempio `chapters/` prima di `appendices/` nel proget
 ### 5.4 Carta intestata e geometria
 
 - Cartella fissa riconosciuta in automatico: `bindmd/` nella radice, con `header.svg|png|jpg` (logo) e `footer.svg|png|jpg` (immagine del piè di pagina). In alternativa `header.logo` e `footer.image`, anche con percorsi assoluti o di rete.
-- **Intestazione:** la fascia va dal bordo superiore alla linea di separazione. Senza logo la linea è a 12,5 mm dal bordo, come oggi. Con il logo la linea scende quanto serve, **al massimo al 10% dell'altezza del foglio** (29,7 mm in A4 verticale); il logo viene ridotto in proporzione se non ci sta.
+- **Intestazione:** la fascia va dal bordo superiore alla linea di separazione. Senza logo la linea è a 12,5 mm dal bordo, come oggi. Con il logo la linea scende quanto serve, **al massimo al 10% dell'altezza del foglio** (29,7 mm in A4 verticale); il logo viene ridotto in proporzione se non ci sta. Senza logo i testi stanno 2 mm sopra la linea; con il logo stanno **in alto**, con le maiuscole allineate al bordo superiore del logo.
 - **Piè di pagina:** stessa regola dal basso; l'immagine occupa una delle tre posizioni, alta al massimo il 10% del foglio.
 - Il margine effettivo del testo è il maggiore tra quello in configurazione e la fascia più uno spazio fisso, così il testo non finisce mai sotto intestazione o piè di pagina.
 
@@ -229,11 +230,16 @@ Per un ordine diverso (per esempio `chapters/` prima di `appendices/` nel proget
 
 - **Barra degli strumenti (fatto, fase 2):** Apri file (Ctrl+O), Apri cartella (Ctrl+Maiusc+O), Ricarica (Ctrl+R), Chiudi; a destra Genera PDF… (Ctrl+Maiusc+E) e Impostazioni (Ctrl+,). Niente barra dei menu. Senza nulla di aperto: schermata iniziale con i recenti. File e cartelle si possono trascinare sulla finestra.
 - **Genera PDF… (fatto):** rilegge il progetto, finestra "Salva con nome" nella radice, finestra di avanzamento con le cinque fasi (conversione, impaginazione, numeri dell'indice, stampa finale, intestazione e piè di pagina), poi messaggio con "Apri" e "Mostra nella cartella". Se il PDF è aperto in un altro programma l'errore lo dice.
-- **Albero:** `.md` e immagini di tutte le sottocartelle; cartelle prima dei file, ordine naturale; i `.md` non inclusi nel PDF sono in corsivo grigio. Fatto nella fase 2, senza menu del tasto destro (fase 3). Menu del tasto destro: nuovo file, nuova cartella, rinomina, elimina (nel cestino). Le immagini si aprono in una scheda di sola visualizzazione. Con un file singolo l'albero contiene solo quel file e in alto il pulsante "Apri la cartella come progetto".
-- **Schede** come in VS Code: indicatore di modifica non salvata, conferma alla chiusura.
-- **File modificati da fuori** (osservati sul disco): ricaricati se non ci sono modifiche nell'editor, altrimenti l'app chiede.
-- **Ricerca:** Ctrl+F e Ctrl+H, con maiuscole/minuscole, parola intera, sostituisci, sostituisci tutto.
-- **Anteprima live:** Pandoc sul solo file attivo, circa 300 ms dopo l'ultimo tasto; scorrimento sincronizzato con l'editor; i link verso altri file del progetto aprono il file in una scheda.
+- **Albero:** `.md` e immagini di tutte le sottocartelle; cartelle prima dei file, ordine naturale; i `.md` non inclusi nel PDF sono in corsivo grigio. Clic su un file = apertura in una scheda; frecce per muoversi, Invio per aprire. Menu del tasto destro (menu di sistema, fatto nella fase 3): nuovo file (`.md` aggiunto se manca), nuova cartella, rinomina, elimina (nel cestino, con conferma), mostra nella cartella. Nomi non validi per Windows o già esistenti vengono rifiutati con un messaggio; nessuna operazione può uscire dalla cartella aperta. Le immagini si aprono in una scheda di sola visualizzazione. Con un file singolo l'albero contiene solo quel file e in alto il pulsante "Apri la cartella come progetto".
+- **Schede** come in VS Code: pallino di modifica non salvata (anche nel titolo della finestra), conferma alla chiusura; Ctrl+S salva, Ctrl+W chiude, Ctrl+Tab passa alla scheda successiva, clic centrale chiude. "Salva tutto" nella barra degli strumenti. Prima di aprire un altro progetto, chiudere, uscire o generare il PDF (che usa i file su disco) l'app chiede: Salva / Non salvare / Annulla. Anche un file aperto da fuori (seconda istanza) passa da questa domanda.
+- **Salvataggio:** fine riga (LF o CRLF) e BOM del file vengono conservati; l'editor lavora sempre con LF. Salvataggio automatico (se attivo) un secondo dopo l'ultima modifica.
+- **File modificati da fuori** (osservazione ricorsiva della cartella, esclusi cartelle nascoste e `node_modules`): albero e configurazione si aggiornano da soli; un file aperto senza modifiche viene ricaricato, con modifiche l'app chiede ("Carica dal disco" / "Mantieni le mie modifiche"); un file eliminato da fuori resta aperto e segnato come modificato, così si può salvare di nuovo.
+- **Menu del tasto destro** nell'editor: Taglia, Copia, Incolla (incolla il testo degli appunti); sul testo selezionato nell'anteprima: Copia.
+- **Ricerca:** pannello di CodeMirror tradotto in italiano: Ctrl+F (trova) e Ctrl+H (con il cursore su "Sostituisci"), maiuscole/minuscole, parola intera, espressione regolare, sostituisci, sostituisci tutto.
+- **Link nell'editor:** Ctrl+clic su un link apre il file del progetto in una scheda (al titolo indicato dopo `#`), o il browser per gli indirizzi web.
+- **Anteprima live (fatta, fase 3):** Pandoc sul solo file attivo con lo stesso filtro del PDF (zone escluse, alert, sinonimi, colori del codice), 300 ms dopo l'ultimo tasto, anche con il testo non salvato. Pagina servita da `bmd://app/assets/preview.html` (asset di `core`, riusabile dall'estensione VS Code) in un iframe isolato, con CSP che vieta script diversi dai nostri. La colonna di testo è larga quanto l'area di testo della pagina PDF, quindi le righe vanno a capo sulle stesse parole; se il riquadro è più stretto, la colonna viene rimpicciolita in proporzione, mai sotto il 50% (oltre, scorrimento orizzontale). Pulsanti di zoom in alto a destra (− / percentuale / +, da 50% a 200%); clic sulla percentuale = di nuovo automatico. Lo zoom scelto viene ricordato. Tema scuro con i colori GitHub dark, codice senza colori se l'impostazione dell'app lo chiede. I link verso altri file del progetto li aprono in una scheda, al titolo indicato.
+- **Scorrimento sincronizzato:** i titoli sono i punti fissi (abbinati per testo, in ordine, saltando quelli tolti dalle zone escluse); tra due titoli la posizione viene interpolata. Scartate le posizioni di origine di Pandoc (`gfm+sourcepos`): avvolgono ogni parola in uno `<span>` e mettono i blocchi dentro `<div>`, cosa che rompe il filtro Lua.
+- **Colori dell'editor** (6.2) e font JetBrains Mono incorporato, anche nell'interfaccia (`bmd://app/fonts.css`).
 - **Pannello avvisi:** link, configurazione, markdownlint. Clic = salto alla riga; "spegni" su una regola markdownlint la scrive in `lint.rules`.
 
 ### 6.2 Colori dell'editor
@@ -258,7 +264,7 @@ PDF completo generato in una cartella temporanea e mostrato con pdfjs-dist; puls
 
 ### 6.5 Impostazioni dell'app
 
-Lingua; tema (automatico, chiaro, scuro); salvataggio automatico (spento di default); scorrimento sincronizzato; colori del codice in anteprima; markdownlint acceso o spento; aprire il PDF dopo la generazione; aggiornamenti automatici. Salvate in `%APPDATA%\BindMD\settings.json`, insieme agli ultimi 10 file o cartelle aperti (mostrati nella schermata iniziale). Nessuna cartella di salvataggio ricordata: il PDF viene sempre proposto nella radice del progetto o del file.
+Lingua; tema (automatico, chiaro, scuro); carattere dell'editor (da 10 a 24 px, predefinito 13); salvataggio automatico (spento di default); scorrimento sincronizzato; colori del codice in anteprima; markdownlint acceso o spento; aprire il PDF dopo la generazione; aggiornamenti automatici. Salvate in `%APPDATA%\BindMD\settings.json`, insieme agli ultimi 10 file o cartelle aperti (mostrati nella schermata iniziale). Nessuna cartella di salvataggio ricordata: il PDF viene sempre proposto nella radice del progetto o del file.
 
 ## 7. Distribuzione
 
@@ -282,7 +288,7 @@ Lingua; tema (automatico, chiaro, scuro); salvataggio automatico (spento di defa
 | 0 ✅ | Repository, TypeScript, electron-vite, script di download di Pandoc, font, icona segnaposto | `npm run dev` apre una finestra vuota; Pandoc incluso risponde |
 | 1 ✅ | `core` completo per la generazione: configurazione (file e blocco), scansione, Pandoc, sinonimi, HTML, geometria, stampa in due passaggi, livello intestazione/piè di pagina, carta intestata, codice monocromatico, segnalibri; `bindmd --export` | PDF del progetto di prova confrontato con quello di `md2pdf`: stesse voci d'indice, numeri di pagina corretti, stesse intestazioni; differenze solo dovute ai font. Rapporto in [confronto-md2pdf.md](confronto-md2pdf.md) |
 | 2 ✅ | Guscio: apertura di file e cartelle, istanza unica, albero, "Genera PDF…", impostazioni, lingue, temi | Apertura da argomento e da seconda istanza; PDF generato dall'interfaccia |
-| 3 | Editor: schede, colori, ricerca, salvataggio automatico, operazioni sui file, osservazione del disco, anteprima live, scorrimento sincronizzato | Modifica e salvataggio dei file del progetto di prova; anteprima uguale alla pagina corrispondente del PDF |
+| 3 ✅ | Editor: schede, colori, ricerca, salvataggio automatico, operazioni sui file, osservazione del disco, anteprima live, scorrimento sincronizzato | Modifica e salvataggio dei file del progetto di prova; anteprima uguale alla pagina corrispondente del PDF |
 | 4 | Pannello Stampa, scrittura della configurazione con commenti, scelta tra file e blocco, anteprima di stampa | Configurazione scritta e riletta senza perdite; anteprima uguale al PDF salvato |
 | 5 | Avvisi: link, configurazione, markdownlint, marcatori START/STOP | Avvisi corretti sul progetto di prova; regole spente rispettate |
 | 6 | Installer, associazioni, PATH, menu del tasto destro, aggiornamenti, GitHub Actions | Installazione e disinstallazione pulite su un PC senza Node, Pandoc o Git; aggiornamento da una release di prova |
@@ -294,12 +300,12 @@ Lingua; tema (automatico, chiaro, scuro); salvataggio automatico (spento di defa
 - ✅ Stampa con sfondo trasparente del livello intestazione/piè di pagina: funziona, nessun ripiego necessario.
 - ✅ Emoji COLRv1 nel PDF di Chromium: a colori, corrette.
 - ✅ Differenze di impaginazione da Segoe UI a Noto Sans: Noto Sans è più largo, 80 pagine invece di 77 (titoli spostati da 0 a 4 pagine), voci d'indice identiche.
-- Tempi di Pandoc per l'anteprima live su file lunghi; se troppo lento, ritardo adattivo (fase 3).
+- ✅ Tempi di Pandoc per l'anteprima live: sui capitoli del progetto di prova la risposta è immediata con 300 ms di attesa dopo l'ultimo tasto; il ritardo adattivo non è servito.
+- ✅ Anteprima rimpicciolita quando il riquadro è più stretto della pagina: minimo 50%, poi scorrimento orizzontale; zoom manuale con i pulsanti (decisione del 4/12/2026).
 - Il font delle emoji scaricato da Google Fonts contiene sia COLRv1 sia SVG (25 MB): togliere la tabella SVG prima di impacchettare (fase 6).
 - Pandoc 3.14 per Windows pesa 240 MB: valutare la compressione nel pacchetto (fase 6).
 - I messaggi degli avvisi prodotti da `core` sono in inglese: da tradurre insieme al pannello avvisi (fase 5), con un codice per ogni avviso.
-- Con l'editor (fase 3): chiedere conferma delle modifiche non salvate prima di aprire un altro progetto, chiudere o uscire.
-- **Resa del testo in Acrobat con zoom molto alto** (segnalata il 4/12/2026, rimandata): in stampa è perfetta, in Acrobat ingrandito il testo appare più grosso e meno nitido. Causa trovata: Chromium (Skia) scrive i font *variabili* (`NotoSans[wdth,wght]`, `JetBrainsMono[wght]`) come font Type 3, cioè contorni senza hinting (53 font Type 3 nel PDF del progetto di prova). Soluzione probabile: usare le versioni *statiche* (Regular, Bold, Italic, BoldItalic, ecc., dal repository notofonts e dalle release di JetBrains Mono), che finiscono nel PDF come TrueType/CID veri, anche selezionabili e ricercabili meglio. Nel PDF compare anche Arial (da individuare: probabilmente un elemento senza `font-family` esplicita).
+- ✅ **Resa del testo in Acrobat con zoom molto alto** (segnalata il 4/12/2026): Chromium scriveva i font *variabili* come Type 3 (contorni senza hinting), che Acrobat mostra più spessi e sfocati. Risolto con i font *statici* (Noto Sans Regular, Italic, SemiBold, SemiBoldItalic, Bold, BoldItalic dal repository notofonts, versione con hinting; JetBrains Mono Regular, Italic, Bold, BoldItalic dal repository JetBrains), ora incorporati come TrueType (CID). Restano Type 3 solo le emoji a colori, inevitabile. Impaginazione invariata (80 pagine). Arial nel PDF di prova viene da un'immagine SVG del progetto stesso. Controllo: `node scripts/pdf-fonts.mjs <file.pdf>`.
 
 ## 10. Sviluppo
 
@@ -307,7 +313,7 @@ Lingua; tema (automatico, chiaro, scuro); salvataggio automatico (spento di defa
 npm install                      # dipendenze di tutto il repository
 npm run fetch-resources          # Pandoc e font in resources/ (verificati con SHA-256)
 npm run fetch-test-projects      # progetto di prova e PDF di riferimento in test/external/ (tag 1.1.0, SHA-256)
-npm test                         # test del modulo core (vitest); su Windows avviarlo da "p:\..." con la lettera minuscola come la vede Node: con "P:" vitest carica se stesso due volte e i test falliscono
+npm test                         # test del modulo core (vitest); anche npm install va lanciato da "p:\..."; su Windows avviarlo da "p:\..." con la lettera minuscola come la vede Node: con "P:" vitest carica se stesso due volte e i test falliscono
 npm run build                    # compila l'app in packages/app/out
 npx electron packages/app        # avvia l'interfaccia
 npx electron packages/app --export <cartella|file.md> [-o file.pdf] [--config file.yaml] [--as-project] [--keep] [--open]

@@ -1,7 +1,8 @@
-import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, shell, type MenuItemConstructorOptions } from 'electron';
 import { join, resolve } from 'node:path';
 import { parseArgs, runExport } from './cli.js';
-import { applyTheme, open, registerIpc } from './ipc.js';
+import { applyTheme, guardClose, open, registerIpc, uiLanguage } from './ipc.js';
+import { t } from '../shared/i18n.js';
 import { handleProtocol, registerSchemes } from './protocol.js';
 import type { StartupInfo } from '../shared/types.js';
 
@@ -76,6 +77,22 @@ function startInterface() {
         main?.webContents.toggleDevTools();
       }
     });
+    // Right-click menu of the editor and of selected text (the tree has its own menu)
+    main.webContents.on('context-menu', (_e, params) => {
+      const lang = uiLanguage();
+      const f = params.editFlags;
+      const items: MenuItemConstructorOptions[] = params.isEditable
+        ? [
+            { role: 'cut', label: t(lang, 'cut'), accelerator: 'CmdOrCtrl+X', enabled: f.canCut },
+            { role: 'copy', label: t(lang, 'copy'), accelerator: 'CmdOrCtrl+C', enabled: f.canCopy },
+            { role: 'paste', label: t(lang, 'paste'), accelerator: 'CmdOrCtrl+V', enabled: f.canPaste },
+          ]
+        : params.selectionText.trim()
+          ? [{ role: 'copy', label: t(lang, 'copy'), accelerator: 'CmdOrCtrl+C' }]
+          : [];
+      if (items.length && main) Menu.buildFromTemplate(items).popup({ window: main });
+    });
+    guardClose(main);
     main.on('closed', () => { main = null; });
     if (process.env.ELECTRON_RENDERER_URL) void main.loadURL(process.env.ELECTRON_RENDERER_URL);
     else void main.loadFile(join(import.meta.dirname, '../renderer/index.html'));
@@ -87,10 +104,8 @@ function startInterface() {
     main.focus();
     const a = parseArgs(argsOf(commandLine));
     if (!a.open_target) return;
-    const target = resolve(workingDirectory, a.open_target);
-    open(target, a.asProject || undefined)
-      .then((ws) => main?.webContents.send('workspace', ws))
-      .catch((e) => main?.webContents.send('open-error', target, (e as Error).message));
+    // The interface opens it, after handling unsaved changes
+    main.webContents.send('open-request', resolve(workingDirectory, a.open_target), a.asProject || undefined);
   });
 
   Menu.setApplicationMenu(null);

@@ -7,6 +7,9 @@
   --font-sans: "Noto Sans", "Noto Color Emoji", sans-serif;
   --font-mono: "JetBrains Mono", "Noto Color Emoji", monospace;
   --titlepage-height: 250mm;
+  /* code colors (GitHub light); the dark preview redefines them */
+  --code-comment: #59636e; --code-string: #0a3069; --code-constant: #0550ae; --code-keyword: #cf222e;
+  --code-function: #6639ba; --code-variable: #953800;
 }
 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
@@ -135,40 +138,40 @@ nav.toc { break-after: page; }
 /* ---- Code colors: GitHub palette (light theme) ----
    Classes (kw, st, ...) come from Pandoc; cl/fn/pm are added by code-colors.js. */
 pre code { color: inherit; }
-pre code span.co, pre code span.do, pre code span.cv, pre code span.an, pre code span.in { color: #59636e; }   /* comments */
-pre code span.st, pre code span.vs, pre code span.ss, pre code span.sc, pre code span.ch, pre code span.im { color: #0a3069; }  /* strings */
-pre code span.dv, pre code span.bn, pre code span.fl, pre code span.cn, pre code span.dt, pre code span.at, pre code span.bu { color: #0550ae; } /* numbers, constants, types */
-pre code span.kw, pre code span.cf, pre code span.pp, pre code span.er, pre code span.al, pre code span.wa { color: #cf222e; }  /* keywords */
-pre code span.fu, pre code span.ex { color: #6639ba; }                                                         /* functions */
-pre code span.va { color: #953800; }                                                                           /* variables */
+pre code span.co, pre code span.do, pre code span.cv, pre code span.an, pre code span.in { color: var(--code-comment); }   /* comments */
+pre code span.st, pre code span.vs, pre code span.ss, pre code span.sc, pre code span.ch, pre code span.im { color: var(--code-string); }  /* strings */
+pre code span.dv, pre code span.bn, pre code span.fl, pre code span.cn, pre code span.dt, pre code span.at, pre code span.bu { color: var(--code-constant); } /* numbers, constants, types */
+pre code span.kw, pre code span.cf, pre code span.pp, pre code span.er, pre code span.al, pre code span.wa { color: var(--code-keyword); }  /* keywords */
+pre code span.fu, pre code span.ex { color: var(--code-function); }                                                         /* functions */
+pre code span.va { color: var(--code-variable); }                                                                           /* variables */
 pre code span.op, pre code span.ot { color: inherit; }
-pre code span.cl { color: #0550ae; }   /* calls and constants (code-colors.js) */
-pre code span.fn { color: #6639ba; }   /* definitions (code-colors.js) */
-pre code span.pm { color: #953800; }   /* macro parameters (code-colors.js) */
+pre code span.cl { color: var(--code-constant); }   /* calls and constants (code-colors.js) */
+pre code span.fn { color: var(--code-function); }   /* definitions (code-colors.js) */
+pre code span.pm { color: var(--code-variable); }   /* macro parameters (code-colors.js) */
 pre code span.nt { color: inherit; }
 
 /* C / C++ */
-pre[data-lang="cpp"] code span.at { color: #cf222e; }
-pre[data-lang="cpp"] code span.dt { color: #0550ae; }
-pre[data-lang="cpp"] code span.kw, pre[data-lang="cpp"] code span.pp { color: #cf222e; }
+pre[data-lang="cpp"] code span.at { color: var(--code-keyword); }
+pre[data-lang="cpp"] code span.dt { color: var(--code-constant); }
+pre[data-lang="cpp"] code span.kw, pre[data-lang="cpp"] code span.pp { color: var(--code-keyword); }
 /* JSON: blue keys, dark-blue string values, default punctuation, blue true/false/null */
 pre[data-lang="json"] code span.fu, pre[data-lang="json"] code span.ot { color: inherit; }
-pre[data-lang="json"] code span.kw { color: #0550ae; }
+pre[data-lang="json"] code span.kw { color: var(--code-constant); }
 /* YAML: blue keys, default colons and dashes */
-pre[data-lang="yaml"] code span.fu { color: #0550ae; }
+pre[data-lang="yaml"] code span.fu { color: var(--code-constant); }
 pre[data-lang="yaml"] code span.kw, pre[data-lang="yaml"] code span.at { color: inherit; }
 /* CMake */
-pre[data-lang="cmake"] code span.kw { color: #0550ae; }
-pre[data-lang="cmake"] code span.ot { color: #cf222e; }
+pre[data-lang="cmake"] code span.kw { color: var(--code-constant); }
+pre[data-lang="cmake"] code span.ot { color: var(--code-keyword); }
 pre[data-lang="cmake"] code span.dv { color: inherit; }
-pre[data-lang="cmake"] code span.fu { color: #6639ba; }
+pre[data-lang="cmake"] code span.fu { color: var(--code-function); }
 /* ini / properties: red key and "=", default value */
-pre[data-lang="ini"] code span.dt, pre[data-lang="ini"] code span.ot { color: #cf222e; }
+pre[data-lang="ini"] code span.dt, pre[data-lang="ini"] code span.ot { color: var(--code-keyword); }
 pre[data-lang="ini"] code span.st { color: inherit; }
 /* Bash: default commands, blue variables, red built-ins and keywords */
 pre[data-lang="bash"] code span.fu, pre[data-lang="bash"] code span.ex { color: inherit; }
-pre[data-lang="bash"] code span.bu { color: #cf222e; }
-pre[data-lang="bash"] code span.va { color: #0550ae; }
+pre[data-lang="bash"] code span.bu { color: var(--code-keyword); }
+pre[data-lang="bash"] code span.va { color: var(--code-constant); }
 
 /* Code without colors (code.colors: false): everything in the text color */
 body.mono-code pre code, body.mono-code pre code span { color: var(--fg) !important; }

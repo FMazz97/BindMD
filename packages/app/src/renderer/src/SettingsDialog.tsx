@@ -46,6 +46,12 @@ export function SettingsDialog({ settings, version, onChange, onClose }: Props) 
               <option value="dark">{t('dark')}</option>
             </select>
           </label>
+          <label className="field">
+            {t('editorFontSize')}
+            <select value={settings.editorFontSize} onChange={(e) => onChange({ editorFontSize: Number(e.target.value) })}>
+              {[10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24].map((n) => <option key={n} value={n}>{n} px</option>)}
+            </select>
+          </label>
           {FLAGS.map((k) => (
             <label key={k} className="check">
               <input type="checkbox" checked={settings[k]} onChange={(e) => onChange({ [k]: e.target.checked })} />

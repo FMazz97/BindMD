@@ -1,0 +1,124 @@
+/*
+ * Live preview page. Talks to the host (the app window) with postMessage.
+ * Host → page:
+ *   { type: 'options', dark, mono, pageWidth, zoom }   theme, code without colors, width of the PDF text area (px),
+ *                                                  zoom (0 = fit to the width, never below MIN_FIT)
+ *   { type: 'render', html, scrollTop? }           new HTML of the file
+ *   { type: 'scrollTo', top }                      scroll position (synchronized scrolling)
+ *   { type: 'reveal', frag }                       scrolls to the heading with this anchor
+ * Page → host:
+ *   { type: 'ready' }
+ *   { type: 'layout', headings: [{ text, top }], height }   after every render, resize or image load
+ *   { type: 'scroll', top }                        scrolled by the user
+ *   { type: 'open', file, frag }                   link to another file of the project
+ *   { type: 'external', url }                      web or mail link
+ *   { type: 'zoom', value }                        zoom in use (after fitting)
+ */
+(function () {
+  'use strict';
+  var doc, main;
+  var pageWidth = 0;
+  var zoom = 0;                 // 0 = fit to the width
+  var MIN_FIT = 0.5;            // fitting never shrinks below this: the page scrolls sideways instead
+  var programmatic = 0;   // time of the last scroll made by the host: its scroll events are not reported
+  var pendingReveal = '';
+
+  function post(m) { window.parent.postMessage(m, '*'); }
+
+  var lastZoom = 0;
+  function fit() {
+    if (!pageWidth) return;
+    var z = zoom;
+    if (!z) z = Math.max(MIN_FIT, Math.min(1, document.documentElement.clientWidth / (pageWidth + 64)));
+    main.style.zoom = z === 1 ? '' : String(z);
+    if (z !== lastZoom) { lastZoom = z; post({ type: 'zoom', value: z }); }
+  }
+
+  var layoutTimer = 0;
+  function layout() {
+    clearTimeout(layoutTimer);
+    layoutTimer = setTimeout(function () {
+      var hs = Array.prototype.map.call(doc.querySelectorAll('h1, h2, h3, h4, h5, h6'), function (h) {
+        return { text: h.textContent, top: h.getBoundingClientRect().top + window.scrollY };
+      });
+      post({ type: 'layout', headings: hs, height: document.documentElement.scrollHeight });
+    }, 30);
+  }
+
+  function scrollToTop(top) {
+    programmatic = Date.now();
+    window.scrollTo(0, top);
+  }
+
+  function reveal(frag) {
+    if (!frag) return;
+    var all = doc.querySelectorAll('[id]');
+    for (var i = 0; i < all.length; i++) {
+      var id = all[i].id;
+      if (id === frag || id.slice(-(frag.length + 2)) === '--' + frag) {
+        all[i].scrollIntoView({ block: 'start' });
+        all[i].classList.add('bindmd-target');
+        (function (el) { setTimeout(function () { el.classList.remove('bindmd-target'); }, 1300); })(all[i]);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  window.addEventListener('message', function (e) {
+    var m = e.data || {};
+    if (m.type === 'options') {
+      document.documentElement.classList.toggle('dark', !!m.dark);
+      document.body.classList.toggle('mono-code', !!m.mono);
+      pageWidth = m.pageWidth || 0;
+      zoom = m.zoom || 0;
+      if (pageWidth) document.documentElement.style.setProperty('--page-width', pageWidth + 'px');
+      fit();
+      layout();
+    } else if (m.type === 'render') {
+      var keep = typeof m.scrollTop === 'number' ? m.scrollTop : window.scrollY;
+      doc.innerHTML = m.html;
+      if (window.githubCodeColors) window.githubCodeColors(document);
+      Array.prototype.forEach.call(doc.querySelectorAll('img'), function (img) {
+        if (!img.complete) img.addEventListener('load', layout, { once: true });
+      });
+      scrollToTop(keep);
+      if (pendingReveal && reveal(pendingReveal)) pendingReveal = '';
+      layout();
+    } else if (m.type === 'scrollTo') {
+      scrollToTop(m.top);
+    } else if (m.type === 'reveal') {
+      if (!reveal(m.frag)) pendingReveal = m.frag;
+    }
+  });
+
+  document.addEventListener('DOMContentLoaded', function () {
+    doc = document.getElementById('doc');
+    main = document.querySelector('main');
+    window.addEventListener('resize', function () { fit(); layout(); });
+    window.addEventListener('scroll', function () {
+      if (Date.now() - programmatic < 150) return;
+      post({ type: 'scroll', top: window.scrollY });
+    }, { passive: true });
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a');
+      if (!a) return;
+      var file = a.getAttribute('data-file');
+      var href = a.getAttribute('href') || '';
+      if (file) {
+        e.preventDefault();
+        post({ type: 'open', file: file, frag: a.getAttribute('data-frag') || '' });
+      } else if (/^(https?:|mailto:)/i.test(href)) {
+        e.preventDefault();
+        post({ type: 'external', url: href });
+      } else if (href.charAt(0) === '#') {
+        e.preventDefault();
+        var target = document.getElementById(decodeURIComponent(href.slice(1)));
+        if (target) target.scrollIntoView({ block: 'start' });
+      } else {
+        e.preventDefault();
+      }
+    });
+    post({ type: 'ready' });
+  });
+})();

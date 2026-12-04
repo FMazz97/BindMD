@@ -42,3 +42,6 @@ export const IconAlert = () => (
   <Svg><path d="M8 1.8 14.6 13.5H1.4Z" /><path d="M8 6v3.5M8 11.4v.1" /></Svg>
 );
 export const IconCheck = () => <Svg><path d="m3 8.5 3 3 7-7" /></Svg>;
+export const IconSave = () => (
+  <Svg><path d="M2.5 2.5h9l2 2v9h-11Z" /><path d="M5 2.5v3.5h5V2.5M5 13.5V9.5h6v4" /></Svg>
+);

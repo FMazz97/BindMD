@@ -2,6 +2,7 @@
 //   node scripts/ui-shot.mjs <out-dir> <steps.json|-> [-- app arguments]
 // Each step: { "eval": "js expression (awaited)" } | { "shot": "name" } | { "wait": ms } | { "waitFor": "js expression" }
 //            | { "second": ["args"] } (starts a second instance with these arguments, as the shell would)
+//            | { "write": ["file", "text"] } (changes a file as another program would)
 // Steps "-" = only a screenshot named "start". Requires `npm run build` first.
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -63,6 +64,7 @@ for (const s of steps) {
     const code = await new Promise((r) => spawn(electron, [resolve('packages/app'), ...s.second], { stdio: 'ignore', env }).on('exit', r));
     console.log('[second instance exited]', code);
   }
+  if (s.write) { writeFileSync(s.write[0], s.write[1]); console.log('[write]', s.write[0]); }
   if (s.wait) await sleep(s.wait);
   if (s.waitFor) {
     const until = Date.now() + (s.timeout ?? 30000);

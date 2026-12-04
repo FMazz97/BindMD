@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AppSettings, ExportOutcome, ExportStage, Language, SystemInfo, TreeNode, WarningInfo, WorkspaceInfo,
 } from '../../shared/types';
+import { EditorArea, type EditorAreaHandle, type Toast as ToastInput } from './EditorArea';
+import { PromptDialog, type PromptRequest } from './PromptDialog';
 import { t as translate } from '../../shared/i18n';
 import {
-  IconAlert, IconCheck, IconClose, IconFolder, IconGear, IconMarkdown, IconPdf, IconReload,
+  IconAlert, IconCheck, IconClose, IconFolder, IconGear, IconMarkdown, IconPdf, IconReload, IconSave,
 } from './icons';
 import { LanguageContext } from './i18n';
 import { SettingsDialog } from './SettingsDialog';
@@ -15,34 +17,23 @@ const STAGES: ExportStage[] = ['pandoc', 'layout', 'pages', 'final', 'overlay'];
 /** Trees up to this size open fully expanded */
 const EXPAND_ALL_LIMIT = 300;
 
-interface Toast {
-  id: number;
-  kind: 'success' | 'error';
-  title: string;
-  text?: string;
-  actions?: { label: string; run: () => void }[];
-}
+interface Toast extends ToastInput { id: number }
 
-/** URL of a workspace file, served by the main process (bmd:// protocol, limited to the workspace). */
-const workspaceUrl = (rel: string, stamp: number) =>
-  `bmd://workspace/${rel.split('/').map(encodeURIComponent).join('/')}?v=${stamp}`;
-
-function findNode(nodes: TreeNode[], path: string): TreeNode | null {
-  for (const n of nodes) {
-    if (n.path === path) return n;
-    const c = n.children && findNode(n.children, path);
-    if (c) return c;
-  }
-  return null;
-}
+/** Message of an error coming from the main process, without Electron's prefix. */
+const errorText = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+const baseName = (p: string) => p.split('/').pop() ?? p;
 
 export function App() {
   const [system, setSystem] = useState<SystemInfo | null>(null);
   const [systemDark, setSystemDark] = useState(false);
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [ws, setWs] = useState<WorkspaceInfo | null>(null);
-  const [wsStamp, setWsStamp] = useState(0);
-  const [selected, setSelected] = useState<TreeNode | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [activePath, setActivePath] = useState<string | null>(null);
+  const [prompt, setPrompt] = useState<PromptRequest | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const editor = useRef<EditorAreaHandle>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [exportStage, setExportStage] = useState<ExportStage | 'start' | null>(null);
   const [exportWarnings, setExportWarnings] = useState<WarningInfo[] | null>(null);
@@ -59,12 +50,15 @@ export function App() {
 
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
-  useEffect(() => { document.title = ws ? `${ws.title} — BindMD` : 'BindMD'; }, [ws]);
+  useEffect(() => {
+    const file = activePath ? ` · ${baseName(activePath)}` : '';
+    document.title = ws ? `${dirty ? '● ' : ''}${ws.title}${file} — BindMD` : 'BindMD';
+  }, [ws, activePath, dirty]);
 
-  const toast = useCallback((x: Omit<Toast, 'id'>) => {
+  const toast = useCallback((x: ToastInput) => {
     const id = Date.now() + Math.random();
     setToasts((all) => [...all, { ...x, id }]);
-    if (x.kind === 'success') setTimeout(() => setToasts((all) => all.filter((y) => y.id !== id)), 10000);
+    if (!x.sticky && x.kind !== 'error') setTimeout(() => setToasts((all) => all.filter((y) => y.id !== id)), 10000);
   }, []);
   const dismiss = (id: number) => setToasts((all) => all.filter((y) => y.id !== id));
 
@@ -74,21 +68,23 @@ export function App() {
     const same = prev?.root === next.root && prev.singleFile === next.singleFile;
     wsRef.current = next;
     setWs(next);
-    setWsStamp(Date.now());
     if (!same) {
       setExportWarnings(null);
       setExpanded(new Set(countNodes(next.tree) <= EXPAND_ALL_LIMIT ? allDirs(next.tree) : []));
+      setActivePath(null);
+      // the first file of the PDF opens by itself (README.md, or the single file)
+      const first = next.files[0];
+      if (first) setTimeout(() => void editor.current?.open(first).catch(() => {}), 0);
     }
-    setSelected((sel) => {
-      const kept = same && sel ? findNode(next.tree, sel.path) : null;
-      return kept ?? (next.files[0] ? findNode(next.tree, next.files[0]) : null);
-    });
     void api.getSettings().then(setSettings); // the recent list changed in the main process
   }, []);
 
   const openError = useCallback((path: string, message: string) => {
     toast({ kind: 'error', title: translate(lang, 'openError', path, message) });
   }, [lang, toast]);
+
+  /** Handles unsaved changes before leaving the workspace: false if the user cancels. */
+  const guard = useCallback(async () => (editor.current ? editor.current.confirmCloseAll() : true), []);
 
   // Start: system information, settings, workspace from the command line, events from the main process
   useEffect(() => {
@@ -109,28 +105,103 @@ export function App() {
     return () => offs.forEach((off) => off());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => api.onOpenError(openError), [openError]);
 
-  const run = useCallback(async (p: Promise<WorkspaceInfo | null>, path?: string) => {
+  const run = useCallback(async (p: () => Promise<WorkspaceInfo | null>, path?: string, check = true) => {
+    if (check && !(await guard())) return;
     try {
-      const next = await p;
+      const next = await p();
       if (next) showWorkspace(next);
     } catch (e) {
-      openError(path ?? '', String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+      openError(path ?? '', errorText(e));
     }
-  }, [showWorkspace, openError]);
+  }, [showWorkspace, openError, guard]);
 
-  const openFile = useCallback(() => run(api.openDialog('file')), [run]);
-  const openFolder = useCallback(() => run(api.openDialog('folder')), [run]);
-  const openPath = useCallback((path: string, asProject?: boolean) => run(api.openPath(path, asProject), path), [run]);
-  const reload = useCallback(() => run(api.reload()), [run]);
-  const close = useCallback(() => {
+  const openFile = useCallback(() => run(() => api.openDialog('file')), [run]);
+  const openFolder = useCallback(() => run(() => api.openDialog('folder')), [run]);
+  const openPath = useCallback((path: string, asProject?: boolean) => run(() => api.openPath(path, asProject), path), [run]);
+  const reload = useCallback(() => run(() => api.reload(), undefined, false), [run]);
+  const close = useCallback(async () => {
+    if (!(await guard())) return;
     void api.close();
     wsRef.current = null;
     setWs(null);
-    setSelected(null);
+    setActivePath(null);
     setExportWarnings(null);
-  }, []);
+  }, [guard]);
+
+  // Files opened from outside (second instance), changes on disk, closing the window
+  useEffect(() => api.onOpenRequest((path, asProject) => void openPath(path, asProject)), [openPath]);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const all = new Set<string>();
+    return api.onFilesChanged((paths) => {
+      paths.forEach((p) => all.add(p));
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        const list = [...all];
+        all.clear();
+        void api.reload().then((next) => { if (next) showWorkspace(next); }).catch(() => {});
+        void editor.current?.filesChanged(list);
+      }, 200);
+    });
+  }, [showWorkspace]);
+  useEffect(() => api.onCloseRequest(async () => { if (await guard()) api.closeWindow(); }), [guard]);
+
+  // ---------- Tree: open, context menu (new file, new folder, rename, delete) ----------
+
+  const openInEditor = useCallback((rel: string) => {
+    editor.current?.open(rel).catch((e) => toast({ kind: 'error', title: errorText(e) }));
+  }, [toast]);
+
+  const treeMenu = useCallback(async (node: TreeNode | null) => {
+    const current = wsRef.current;
+    if (!current || current.singleFile) return;
+    const rel = node?.path ?? '';
+    const action = await api.treeMenu(rel, node ? node.kind : 'root');
+    if (!action) return;
+    const dir = !node ? '' : node.kind === 'dir' ? node.path : dirOf(node.path);
+    const refresh = async () => { const next = await api.reload(); if (next) showWorkspace(next); };
+    if (action === 'newFile' || action === 'newFolder') {
+      const kind = action === 'newFile' ? 'file' : 'folder';
+      setPrompt({
+        title: translate(lang, kind === 'file' ? 'newFileName' : 'newFolderName'),
+        initial: kind === 'file' ? '.md' : '',
+        selectTo: 0,
+        submit: async (name) => {
+          try {
+            const created = await api.createEntry(dir, name, kind);
+            await refresh();
+            if (dir) setExpanded((s) => new Set(s).add(dir));
+            if (kind === 'file') openInEditor(created);
+            return null;
+          } catch (e) { return errorText(e); }
+        },
+      });
+    } else if (action === 'rename' && node) {
+      const dot = node.kind === 'dir' ? -1 : node.name.lastIndexOf('.');
+      setPrompt({
+        title: translate(lang, 'renameTo', node.name),
+        initial: node.name,
+        selectTo: dot > 0 ? dot : node.name.length,
+        submit: async (name) => {
+          try {
+            const to = await api.renameEntry(node.path, name);
+            editor.current?.renamed(node.path, to);
+            await refresh();
+            return null;
+          } catch (e) { return errorText(e); }
+        },
+      });
+    } else if (action === 'delete' && node) {
+      try {
+        await api.trashEntry(node.path);
+        editor.current?.removed(node.path);
+        await refresh();
+      } catch (e) {
+        toast({ kind: 'error', title: errorText(e) });
+      }
+    }
+  }, [lang, showWorkspace, openInEditor, toast]);
 
   const changeSettings = useCallback((patch: Partial<AppSettings>) => {
     void api.setSettings(patch).then(setSettings);
@@ -138,6 +209,8 @@ export function App() {
 
   const generatePdf = useCallback(async () => {
     if (!wsRef.current || exportStage) return;
+    // the PDF is made from the files on disk: unsaved changes are saved first (or left out, if the user says so)
+    if (!(await guard())) return;
     setExportStage('start');
     let r: ExportOutcome;
     try {
@@ -161,7 +234,7 @@ export function App() {
     } else if (r.status === 'error') {
       toast({ kind: 'error', title: translate(lang, 'exportFailed'), text: r.message });
     }
-  }, [exportStage, lang, toast]);
+  }, [exportStage, lang, toast, guard]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -251,6 +324,9 @@ export function App() {
           <button className="btn" onClick={openFolder} title="Ctrl+Shift+O"><IconFolder />{t('openFolder')}</button>
           {ws && <>
             <span className="sep" />
+            <button className="btn" onClick={() => void editor.current?.saveAll()} disabled={!dirty} title={`${t('saveAll')} (Ctrl+S: ${t('save').toLowerCase()})`}>
+              <IconSave />{t('saveAll')}
+            </button>
             <button className="btn icon" onClick={reload} title={`${t('reload')} (Ctrl+R)`}><IconReload /></button>
             <button className="btn icon" onClick={close} title={t('closeWorkspace')}><IconClose /></button>
           </>}
@@ -276,8 +352,9 @@ export function App() {
                   </button>
                 )}
               </div>
-              <Tree nodes={ws.tree} selected={selected?.path ?? null} expanded={expanded}
-                onSelect={setSelected} onToggle={toggle} />
+              <Tree nodes={ws.tree} selected={cursor ?? activePath} expanded={expanded}
+                onSelect={(n) => setCursor(n.path)} onActivate={(n) => { if (n.kind !== 'dir') openInEditor(n.path); }}
+                onToggle={toggle} onContextMenu={ws.singleFile ? undefined : treeMenu} />
               {ws.treeTruncated && <div className="tree-note">{t('treeTruncated')}</div>}
             </aside>
           ) : <div />}
@@ -285,7 +362,7 @@ export function App() {
 
           <main className="main">
             {!ws && (
-              <div className="welcome">
+              <div className="welcome-scroll"><div className="welcome">
                 <h1>{t('welcomeTitle')}</h1>
                 <p>{t('welcomeText')}</p>
                 <div className="actions">
@@ -310,23 +387,15 @@ export function App() {
                     ))}
                   </ul>
                 </>}
-              </div>
+              </div></div>
             )}
-            {ws && selected?.kind === 'image' && (
-              <div className="file-view">
-                <h2>{selected.name}</h2>
-                <div className="path">{t('imageFile')} · {selected.path}</div>
-                <img src={workspaceUrl(selected.path, wsStamp)} alt={selected.name} />
-              </div>
+            {ws && (
+              <EditorArea key={`${ws.root}|${ws.singleFile}`} ref={editor} ws={ws} settings={settings} lang={lang}
+                dark={theme === 'dark'} toast={toast}
+                onActiveChange={(p) => { setActivePath(p); setCursor(null); }}
+                onDirtyChange={(d) => { setDirty(d); api.setDirty(d); }}
+                onZoomChange={(z) => changeSettings({ previewZoom: z })} />
             )}
-            {ws && selected?.kind === 'md' && (
-              <div className="file-view">
-                <h2>{selected.name}</h2>
-                <div className="path">{selected.path} · {t(selected.included ? 'includedInPdf' : 'notIncludedInPdf')}</div>
-                <p className="note">{t('editorComing')}</p>
-              </div>
-            )}
-            {ws && (!selected || selected.kind === 'dir') && <div className="empty">{t('selectFile')}</div>}
           </main>
         </div>
 
@@ -388,6 +457,8 @@ export function App() {
             </div>
           ))}
         </div>
+
+        {prompt && <PromptDialog req={prompt} onClose={() => setPrompt(null)} />}
 
         {dragging && <div className="drop-hint" />}
       </div>

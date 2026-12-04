@@ -10,3 +10,4 @@ export * from './build/html.js';
 export * from './build/imagesize.js';
 export * from './print/printer.js';
 export * from './print/export.js';
+export * from './preview/preview.js';

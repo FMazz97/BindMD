@@ -2,9 +2,9 @@
 import { existsSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
-import { loadConfig } from '../config/load.js';
+import { findCommentBlock, loadConfig, mentionsCommentBlock } from '../config/load.js';
 import { normalizeConfig } from '../config/schema.js';
-import type { Project } from '../types.js';
+import type { Project, Warning } from '../types.js';
 import { expandFiles, scanMarkdown } from './scan.js';
 import { latestGitTag } from './version.js';
 
@@ -28,6 +28,31 @@ function stripNonText(md: string): string {
 export function firstHeading(md: string): string {
   const m = /^#[ \t]+(.+?)[ \t]*#*[ \t]*$/m.exec(stripNonText(md));
   return m ? m[1].trim() : '';
+}
+
+/**
+ * <!--bindmd blocks that are not read, so that they do not fail silently: a block that is not at the top of its
+ * file, or a block in a file of a project other than the one that holds the project configuration.
+ */
+async function unusedBlocks(root: string, files: string[], configPath: string, blockFile: string, singleFile: boolean): Promise<Warning[]> {
+  const out: Warning[] = [];
+  for (const f of files) {
+    const abs = join(root, f);
+    if (abs === configPath) continue;
+    let text: string;
+    try { text = await readFile(abs, 'utf8'); } catch { continue; }
+    if (!mentionsCommentBlock(text)) continue;
+    const atTop = findCommentBlock(text) !== null;
+    if (!atTop) {
+      out.push({ source: 'config', severity: 'warning', file: f, message: 'the <!--bindmd block is ignored: it must be at the very top of the file' });
+    } else if (!singleFile && abs !== blockFile) {
+      out.push({
+        source: 'config', severity: 'warning', file: f,
+        message: 'the <!--bindmd block is ignored: in a project the settings come from bindmd.yaml or README.md; open this file on its own to use its block',
+      });
+    }
+  }
+  return out;
 }
 
 /**
@@ -56,6 +81,7 @@ export async function loadProject(target: string, opts: LoadProjectOptions = {})
   else if (config.files.length) files = await expandFiles(root, config.files, config.exclude, warnings);
   else files = await scanMarkdown(root, config.exclude);
   if (!files.length) warnings.push({ source: 'project', severity: 'error', message: 'no Markdown files to export' });
+  warnings.push(...await unusedBlocks(root, files, loaded.source.kind === 'none' ? '' : loaded.source.path, blockFile ?? join(root, 'README.md'), singleFile));
 
   // Title: configuration, else first "# ..." of README.md (single file: of the file), else the folder name
   let title = config.title.trim();

@@ -9,6 +9,10 @@ local excl_start = os.getenv('EXPORT_EXCLUDE_START') or ''
 local excl_stop = os.getenv('EXPORT_EXCLUDE_STOP') or ''
 -- Document language: default titles of the alerts
 local lang = (os.getenv('EXPORT_LANG') or 'en'):lower():match('^(%a+)') or 'en'
+-- Live preview (EXPORT_PREVIEW=1): links to other files stay clickable (data-file / data-frag, opened by the
+-- app in a tab) and local images load from EXPORT_IMAGE_BASE instead of file://<root>
+local preview = os.getenv('EXPORT_PREVIEW') == '1'
+local image_base = os.getenv('EXPORT_IMAGE_BASE')
 
 -- Normalizes a relative path: drops "." and resolves ".."
 local function norm(p)
@@ -39,7 +43,7 @@ local function resolve_src(src)
   local p = (src:sub(1, 1) == '/') and norm(src) or norm(dir_of(fpath) .. '/' .. src)
   -- characters with a meaning in URLs are percent-encoded; root is already encoded by BindMD
   p = p:gsub('[%%%s#?]', function(c) return string.format('%%%02X', c:byte()) end)
-  return 'file://' .. root .. '/' .. p
+  return (image_base or ('file://' .. root)) .. '/' .. p
 end
 
 local function unescape(s)
@@ -117,6 +121,12 @@ return {
       path = path:gsub('%%20', ' ')
       frag = frag:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)
       local target = (path:sub(1, 1) == '/') and norm(path) or norm(dir_of(fpath) .. '/' .. path)
+      if preview then
+        l.target = '#'
+        l.attributes['data-file'] = target
+        if frag ~= '' then l.attributes['data-frag'] = frag end
+        return l
+      end
       if exported[target] then
         local href = '#' .. id_of(target) .. (frag ~= '' and ('--' .. frag) or '')
         local out = pandoc.List({ pandoc.RawInline('html', '<a href="' .. href .. '">') })

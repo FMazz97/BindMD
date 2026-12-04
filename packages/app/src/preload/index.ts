@@ -23,9 +23,22 @@ const api: BindmdApi = {
   openFile: (path) => ipcRenderer.invoke('shell:open', path),
   removeRecent: (path) => ipcRenderer.invoke('recent:remove', path),
   onWorkspace: (cb) => listen('workspace', cb),
-  onOpenError: (cb) => listen('open-error', cb),
+  onOpenRequest: (cb) => listen('open-request', cb),
   onExportProgress: (cb) => listen('export-progress', cb),
   onSystemTheme: (cb) => listen('system-theme', cb),
+  readFile: (rel) => ipcRenderer.invoke('file:read', rel),
+  writeFile: (rel, file) => ipcRenderer.invoke('file:write', rel, file),
+  createEntry: (dirRel, name, kind) => ipcRenderer.invoke('file:create', dirRel, name, kind),
+  renameEntry: (rel, name) => ipcRenderer.invoke('file:rename', rel, name),
+  trashEntry: (rel) => ipcRenderer.invoke('file:trash', rel),
+  treeMenu: (rel, kind) => ipcRenderer.invoke('tree:menu', rel, kind),
+  preview: (rel, text) => ipcRenderer.invoke('preview', rel, text),
+  openExternal: (url) => ipcRenderer.invoke('shell:external', url),
+  confirmUnsaved: (names) => ipcRenderer.invoke('unsaved:confirm', names),
+  setDirty: (dirty) => ipcRenderer.send('dirty', dirty),
+  closeWindow: () => ipcRenderer.send('window:close'),
+  onFilesChanged: (cb) => listen('files-changed', cb),
+  onCloseRequest: (cb) => listen('close-request', cb),
 };
 
 contextBridge.exposeInMainWorld('bindmd', api);

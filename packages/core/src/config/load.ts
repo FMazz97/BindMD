@@ -27,6 +27,11 @@ export function findCommentBlock(markdown: string): CommentBlock | null {
   return { yaml: m[1], start, end: m[0].length };
 }
 
+/** True when the text has a "<!--bindmd" line anywhere, even where it is not read as configuration. */
+export function mentionsCommentBlock(markdown: string): boolean {
+  return /^[ \t]*<!--bindmd\b/m.test(markdown);
+}
+
 export interface LoadedConfig {
   data: unknown;
   source: ConfigSource;

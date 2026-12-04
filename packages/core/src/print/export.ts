@@ -121,7 +121,7 @@ async function printOverlay(
   const data = {
     w: g.widthMm, h: g.heightMm, margin: g.margin,
     headerLine: g.headerLineMm,
-    headerBaseline: g.headerLineMm - BANDS.headerTextAboveLine,
+    headerBaseline: g.headerBaselineMm,
     footerBaseline: BANDS.footerBaseline,
     headerFont: BANDS.headerFontPt * ptToMm,
     footerFont: BANDS.footerFontPt * ptToMm,

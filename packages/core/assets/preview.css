@@ -1,0 +1,34 @@
+/* Live preview on screen: github-pdf.css (same as the PDF) plus the page column and the dark theme.
+   The column is as wide as the text area of the PDF page, so lines break at the same words. */
+html, body { background: var(--bg); }
+body { overflow-y: scroll; overflow-x: auto; }
+main.markdown-body {
+  width: var(--page-width, 680px);
+  margin: 0 auto;
+  padding: 24px 32px 50vh;
+}
+section.doc { break-before: auto; }
+img { max-width: 100%; }
+/* zones that only matter for printing */
+.hm { display: none; }
+
+/* ---- Dark theme (GitHub dark) ---- */
+html.dark {
+  color-scheme: dark;
+  --fg: #f0f6fc; --muted: #9198a1; --border: #3d444d; --subtle: #151b23; --accent: #4493f8;
+  --inline-code-bg: #656c7633; --bg: #0d1117;
+  --code-comment: #9198a1; --code-string: #a5d6ff; --code-constant: #79c0ff; --code-keyword: #ff7b72;
+  --code-function: #d2a8ff; --code-variable: #ffa657;
+}
+html.dark div.note { --c: #4493f8; }
+html.dark div.tip { --c: #3fb950; }
+html.dark div.important { --c: #ab7df8; }
+html.dark div.warning { --c: #d29922; }
+html.dark div.caution { --c: #f85149; }
+html.dark img { background: transparent; }
+
+/* Flash of the target when following a link */
+.bindmd-target { animation: bindmd-flash 1.2s ease-out; }
+@keyframes bindmd-flash { from { background: #fff8c5; } to { background: transparent; } }
+html.dark .bindmd-target { animation-name: bindmd-flash-dark; }
+@keyframes bindmd-flash-dark { from { background: #bb800966; } to { background: transparent; } }

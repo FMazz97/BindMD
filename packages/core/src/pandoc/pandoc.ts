@@ -80,11 +80,15 @@ function collectStderr(stderr: string, rel: string, warnings: Warning[]) {
 }
 
 /** Converts one Markdown file (read from disk, or `text` when given) to an HTML fragment. */
-export async function convertFile(project: Project, rel: string, res: Resources, warnings: Warning[], text?: string): Promise<string> {
+export async function convertFile(
+  project: Project, rel: string, res: Resources, warnings: Warning[], text?: string, env: NodeJS.ProcessEnv = {},
+): Promise<string> {
   const reader = await gfmReader(res.pandocPath);
   const args = pandocArgs(reader, rel, res);
   if (text === undefined) args.unshift(rel);
-  const r = await runProcess(res.pandocPath, args, { cwd: project.root, env: filterEnv(project, project.files), input: text });
+  const r = await runProcess(res.pandocPath, args, {
+    cwd: project.root, env: { ...filterEnv(project, project.files), ...env }, input: text,
+  });
   collectStderr(r.stderr, rel, warnings);
   if (r.code !== 0) throw new Error(`Pandoc failed on ${rel}: ${r.stderr.trim()}`);
   return r.stdout;

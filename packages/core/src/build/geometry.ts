@@ -12,7 +12,8 @@ export const PX_PER_MM = 96 / 25.4;
 /** Header and footer constants, in millimetres (values of the original md2pdf output). */
 export const BANDS = {
   headerLine: 12.5,        // separator line from the top edge, without logo
-  headerTextAboveLine: 2,  // text baseline above the separator line
+  headerTextAboveLine: 2,  // text baseline above the separator line (no logo)
+  headerCapHeight: 0.714,  // cap height of Noto Sans, in em: with a logo the header texts line up with its top
   headerGap: 5.5,          // minimum space between the separator line and the text area
   logoTop: 4,              // logo distance from the top edge
   logoLineGap: 1.5,        // space between logo and separator line
@@ -39,6 +40,8 @@ export interface Geometry {
   contentHeightMm: number;
   /** Separator line under the header, from the top edge */
   headerLineMm: number;
+  /** Baseline of the header texts, from the top edge: just above the line, or level with the top of the logo */
+  headerBaselineMm: number;
   logo: PlacedImage | null;
   footerImage: (PlacedImage & { slot: Slot }) | null;
 }
@@ -103,6 +106,11 @@ export async function computeGeometry(config: Config, root: string, warnings: Wa
     if (logo) headerLine = Math.max(headerLine, BANDS.logoTop + logo.heightMm + BANDS.logoLineGap);
   }
   margin.top = Math.max(margin.top, headerLine + BANDS.headerGap);
+  let headerBaseline = headerLine - BANDS.headerTextAboveLine;
+  if (logo) {
+    const logoY = headerLine - BANDS.logoLineGap - logo.heightMm;   // as drawn by page.js
+    headerBaseline = Math.min(headerBaseline, logoY + BANDS.headerCapHeight * BANDS.headerFontPt * 25.4 / 72);
+  }
 
   // Footer image: one of the three slots, at most 10% of the page height
   let footerImage: Geometry['footerImage'] = null;
@@ -132,6 +140,7 @@ export async function computeGeometry(config: Config, root: string, warnings: Wa
     contentWidthMm: w - margin.left - margin.right,
     contentHeightMm: h - margin.top - margin.bottom,
     headerLineMm: headerLine,
+    headerBaselineMm: headerBaseline,
     logo,
     footerImage,
   };

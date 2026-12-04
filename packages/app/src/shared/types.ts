@@ -23,6 +23,10 @@ export interface AppSettings {
   lint: boolean;
   openPdfAfterExport: boolean;
   autoUpdate: boolean;
+  /** Font size of the editor, in pixels */
+  editorFontSize: number;
+  /** Zoom of the live preview: 0 = fit to the width (never below 50%), otherwise the fixed factor */
+  previewZoom: number;
   recent: RecentItem[];
 }
 
@@ -35,6 +39,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   lint: true,
   openPdfAfterExport: true,
   autoUpdate: true,
+  editorFontSize: 13,
+  previewZoom: 0,
   recent: [],
 };
 
@@ -75,7 +81,30 @@ export interface WorkspaceInfo {
   tree: TreeNode[];
   /** The tree was cut because the folder holds too many files */
   treeTruncated: boolean;
+  /** Width of the text area of the PDF page, in CSS pixels: the preview column has the same width */
+  pageWidthPx: number;
+  /** Excluded-zone markers of the configuration (the editor needs them for the synchronized scrolling) */
+  excludeZone: { start: string; stop: string };
 }
+
+/** A text file as the editor sees it: "
+" line endings; the original ones and the BOM are restored on save. */
+export interface FileText {
+  text: string;
+  eol: 'lf' | 'crlf';
+  bom: boolean;
+}
+
+export interface PreviewResult {
+  html: string;
+  warnings: WarningInfo[];
+}
+
+export type TreeAction = 'newFile' | 'newFolder' | 'rename' | 'delete' | 'reveal';
+export type UnsavedChoice = 'save' | 'discard' | 'cancel';
+
+/** URL of the live preview page (served by the main process) */
+export const PREVIEW_URL = 'bmd://app/assets/preview.html';
 
 export type ExportStage = 'pandoc' | 'layout' | 'pages' | 'final' | 'overlay';
 
@@ -120,7 +149,28 @@ export interface BindmdApi {
   removeRecent(path: string): Promise<AppSettings>;
   /** File or folder opened from outside (second instance, command line) */
   onWorkspace(cb: (ws: WorkspaceInfo) => void): () => void;
-  onOpenError(cb: (path: string, message: string) => void): () => void;
+  /** File or folder to open, received from a second instance */
+  onOpenRequest(cb: (path: string, asProject?: boolean) => void): () => void;
   onExportProgress(cb: (stage: ExportStage, message: string) => void): () => void;
   onSystemTheme(cb: (dark: boolean) => void): () => void;
+
+  // Files of the workspace (paths relative to the root, "/" separators)
+  readFile(rel: string): Promise<FileText>;
+  writeFile(rel: string, file: FileText): Promise<void>;
+  createEntry(dirRel: string, name: string, kind: 'file' | 'folder'): Promise<string>;
+  renameEntry(rel: string, newName: string): Promise<string>;
+  trashEntry(rel: string): Promise<void>;
+  /** Context menu of the tree (native); resolves with the chosen action */
+  treeMenu(rel: string, kind: 'dir' | 'md' | 'image' | 'root'): Promise<TreeAction | null>;
+  /** HTML of the live preview for the current text of a file */
+  preview(rel: string, text: string): Promise<PreviewResult>;
+  openExternal(url: string): Promise<void>;
+  /** Asks what to do with unsaved changes (system dialog) */
+  confirmUnsaved(names: string[]): Promise<UnsavedChoice>;
+  /** Tells the main process whether there are unsaved changes (checked when the window closes) */
+  setDirty(dirty: boolean): void;
+  /** Closes the window after the interface handled the unsaved changes */
+  closeWindow(): void;
+  onFilesChanged(cb: (paths: string[]) => void): () => void;
+  onCloseRequest(cb: () => void): () => void;
 }

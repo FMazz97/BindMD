@@ -29,12 +29,22 @@ const PANDOC = {
 };
 
 const GF = 'https://github.com/google/fonts/raw/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl';   // pinned commit: files on main can change
+// Static fonts, not variable ones: Chromium writes variable fonts into the PDF as Type 3 fonts (outlines without
+// hinting), which Acrobat renders thicker and blurrier. Static instances become real TrueType fonts.
+const NOTO = 'https://raw.githubusercontent.com/notofonts/notofonts.github.io/1849072fd17c2f59a818adde39331cddbbf77bec/fonts/NotoSans/hinted/ttf';
+const JBM = 'https://raw.githubusercontent.com/JetBrains/JetBrainsMono/19371302b95d218af43299bce79ddbddd0bc364d/fonts/ttf';
 const FONTS = [
-  { file: 'NotoSans.ttf', url: `${GF}/notosans/NotoSans%5Bwdth%2Cwght%5D.ttf`, sha256: 'bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d' },
-  { file: 'NotoSans-Italic.ttf', url: `${GF}/notosans/NotoSans-Italic%5Bwdth%2Cwght%5D.ttf`, sha256: '58e6e0ebd1931b29a365aa2d3e2ee9a9e831a3af7cf3ad1462d4e72154f0b291' },
+  { file: 'NotoSans-Regular.ttf', url: `${NOTO}/NotoSans-Regular.ttf`, sha256: '478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823' },
+  { file: 'NotoSans-Italic.ttf', url: `${NOTO}/NotoSans-Italic.ttf`, sha256: '467e3f89eeca4108bb8710a2b9e0cf2281ac56d5b0609211a83776d0505eecb5' },
+  { file: 'NotoSans-SemiBold.ttf', url: `${NOTO}/NotoSans-SemiBold.ttf`, sha256: 'a4e91fd530ac2b4ef5367240144ff37d7d65d66cf76f2e9a2187b93c676f92d0' },
+  { file: 'NotoSans-SemiBoldItalic.ttf', url: `${NOTO}/NotoSans-SemiBoldItalic.ttf`, sha256: '62b9a66fb79be097ace62febeb884eeaec0e7440cb9e92f5c31db4eeae263e64' },
+  { file: 'NotoSans-Bold.ttf', url: `${NOTO}/NotoSans-Bold.ttf`, sha256: '1df075a380fc7cb898acf64c1f7b3b4dd780de3caa860178bf929de35817a913' },
+  { file: 'NotoSans-BoldItalic.ttf', url: `${NOTO}/NotoSans-BoldItalic.ttf`, sha256: '1b602a9d6353be42c91df097a4857b69fa2696f26703d7a33b54a15d87c2622c' },
   { file: 'OFL-NotoSans.txt', url: `${GF}/notosans/OFL.txt`, sha256: 'cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a' },
-  { file: 'JetBrainsMono.ttf', url: `${GF}/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf`, sha256: '48715a42ec242c21e9f02692891e147d022299a52e48d5e413e1a942193ffeda' },
-  { file: 'JetBrainsMono-Italic.ttf', url: `${GF}/jetbrainsmono/JetBrainsMono-Italic%5Bwght%5D.ttf`, sha256: '85ae2a5cd3f56baf1ce1c21a851322c58e3d8fbe8e8ad4a4d090a820dd7fe558' },
+  { file: 'JetBrainsMono-Regular.ttf', url: `${JBM}/JetBrainsMono-Regular.ttf`, sha256: 'e6fd0d7e91550b3ed2b735d4312474362c4716edc4fc0577a0f61ed782d5aed1' },
+  { file: 'JetBrainsMono-Italic.ttf', url: `${JBM}/JetBrainsMono-Italic.ttf`, sha256: '6dc8e1322d4b2013b64e277bf66abc6748207c46a590471d4296876c2c235d0c' },
+  { file: 'JetBrainsMono-Bold.ttf', url: `${JBM}/JetBrainsMono-Bold.ttf`, sha256: 'd22c4f3821d725eb01210d278d95dfcfcaadc34699a06658d47c8a5cc5830ada' },
+  { file: 'JetBrainsMono-BoldItalic.ttf', url: `${JBM}/JetBrainsMono-BoldItalic.ttf`, sha256: 'cec9b489af5c98a94cb8d8d8708ef1640cca0f296b207de1f50b2dd95e967bdf' },
   { file: 'OFL-JetBrainsMono.txt', url: `${GF}/jetbrainsmono/OFL.txt`, sha256: 'b2fe5e8987594e9ffd1d2ca52a2f5d73eb8335243893c5d6254b5ad69269591d' },
   { file: 'NotoColorEmoji.ttf', url: `${GF}/notocoloremoji/NotoColorEmoji-Regular.ttf`, sha256: '4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73' },
   { file: 'OFL-NotoColorEmoji.txt', url: `${GF}/notocoloremoji/OFL.txt`, sha256: 'ac564676d10054a8445923dfc2dfb13c042d97888bd27c1b6ec6dfe89a9d8d62' },
@@ -57,9 +67,15 @@ async function fetchFonts() {
   await mkdir(dir, { recursive: true });
   for (const f of FONTS) {
     const dest = join(dir, f.file);
-    if (existsSync(dest) && !FORCE) continue;
+    // A file already present is kept only if it is the pinned one (same name, different version otherwise)
+    if (existsSync(dest) && !FORCE && sha(await readFile(dest)) === f.sha256) continue;
     console.log(`Font: ${f.file}`);
     await writeFile(dest, await download(f.url, f.sha256));
+  }
+  // Files of earlier versions of this list (they would end up in the installer)
+  const keep = new Set(FONTS.map((f) => f.file));
+  for (const name of await readdir(dir)) {
+    if (!keep.has(name)) { console.log(`Font removed: ${name}`); await rm(join(dir, name)); }
   }
 }
 

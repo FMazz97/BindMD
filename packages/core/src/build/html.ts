@@ -23,17 +23,27 @@ export function tocTitleFor(project: Project): string {
   return project.config.lang.toLowerCase().startsWith('it') ? 'Indice' : 'Table of Contents';
 }
 
-/** @font-face rules for the embedded fonts. */
-export function fontFaceCss(res: Resources): string {
-  const f = (file: string) => `url("${fileUrl(join(res.fontsDir, file))}") format("truetype")`;
-  return `
-@font-face { font-family: "Noto Sans"; src: ${f('NotoSans.ttf')}; font-weight: 100 900; font-stretch: 62.5% 100%; font-style: normal; }
-@font-face { font-family: "Noto Sans"; src: ${f('NotoSans-Italic.ttf')}; font-weight: 100 900; font-stretch: 62.5% 100%; font-style: italic; }
-@font-face { font-family: "JetBrains Mono"; src: ${f('JetBrainsMono.ttf')}; font-weight: 100 800; font-style: normal; }
-@font-face { font-family: "JetBrains Mono"; src: ${f('JetBrainsMono-Italic.ttf')}; font-weight: 100 800; font-style: italic; }
-@font-face { font-family: "Noto Color Emoji"; src: ${f('NotoColorEmoji.ttf')}; }
-`;
+/** @font-face rules for the embedded fonts; `urlOf` maps a font file name to its URL (default: file:// URL). */
+export function fontFaceCss(res: Resources, urlOf: (file: string) => string = (file) => fileUrl(join(res.fontsDir, file))): string {
+  const f = (file: string) => `url("${urlOf(file)}") format("truetype")`;
+  const face = (family: string, file: string, weight: number, style: 'normal' | 'italic') =>
+    `@font-face { font-family: "${family}"; src: ${f(file)}; font-weight: ${weight}; font-style: ${style}; }`;
+  // Static fonts, one file per weight and style (variable fonts become Type 3 in Chromium's PDF)
+  return [
+    face('Noto Sans', 'NotoSans-Regular.ttf', 400, 'normal'),
+    face('Noto Sans', 'NotoSans-Italic.ttf', 400, 'italic'),
+    face('Noto Sans', 'NotoSans-SemiBold.ttf', 600, 'normal'),
+    face('Noto Sans', 'NotoSans-SemiBoldItalic.ttf', 600, 'italic'),
+    face('Noto Sans', 'NotoSans-Bold.ttf', 700, 'normal'),
+    face('Noto Sans', 'NotoSans-BoldItalic.ttf', 700, 'italic'),
+    face('JetBrains Mono', 'JetBrainsMono-Regular.ttf', 400, 'normal'),
+    face('JetBrains Mono', 'JetBrainsMono-Italic.ttf', 400, 'italic'),
+    face('JetBrains Mono', 'JetBrainsMono-Bold.ttf', 700, 'normal'),
+    face('JetBrains Mono', 'JetBrainsMono-BoldItalic.ttf', 700, 'italic'),
+    `@font-face { font-family: "Noto Color Emoji"; src: ${f('NotoColorEmoji.ttf')}; }`,
+  ].join(String.fromCharCode(10));
 }
+
 
 /** @page and layout variables derived from the geometry. */
 export function pageCss(g: Geometry): string {
