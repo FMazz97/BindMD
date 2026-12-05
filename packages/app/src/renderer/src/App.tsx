@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  AppSettings, ExportOutcome, ExportStage, Language, SystemInfo, TreeNode, WarningInfo, WorkspaceInfo,
+  AppSettings, ExportOutcome, ExportStage, Language, PrintSettings, SystemInfo, TreeNode, WarningInfo, WorkspaceInfo,
 } from '../../shared/types';
 import { EditorArea, type EditorAreaHandle, type Toast as ToastInput } from './EditorArea';
 import { PromptDialog, type PromptRequest } from './PromptDialog';
@@ -8,10 +8,12 @@ import { ConfirmDialog, type ConfirmRequest } from './ConfirmDialog';
 import { t as translate } from '../../shared/i18n';
 import { warningText } from '../../shared/warnings';
 import {
-  IconAlert, IconCheck, IconClose, IconFolder, IconGear, IconMarkdown, IconPdf, IconRedo, IconReload, IconSave, IconUndo,
+  IconAlert, IconCheck, IconClose, IconFolder, IconGear, IconMarkdown, IconPrint, IconRedo, IconReload, IconSave, IconUndo,
 } from './icons';
 import { LanguageContext } from './i18n';
 import { SettingsDialog } from './SettingsDialog';
+import { PrintPanel, type PrintPage } from './PrintPanel';
+import { PrintPreview } from './PrintPreview';
 import { allDirs, countNodes, Tree } from './Tree';
 
 const api = window.bindmd;
@@ -49,6 +51,10 @@ export function App() {
   const [liveWarnings, setLiveWarnings] = useState<Map<string, WarningInfo[]>>(new Map());
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [showSettings, setShowSettings] = useState(false);
+  const [showPrint, setShowPrint] = useState(false);
+  const [printPage, setPrintPage] = useState<PrintPage>('document');
+  // print preview: the PDF made from the settings of the print panel
+  const [preview, setPreview] = useState<{ pdf: Uint8Array; pages: number; name: string } | null>(null);
   const [warningsOpen, setWarningsOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(280);
@@ -245,14 +251,14 @@ export function App() {
     void api.setSettings(patch).then(setSettings);
   }, []);
 
-  const generatePdf = useCallback(async () => {
+  const generatePdf = useCallback(async (values?: PrintSettings) => {
     if (!wsRef.current || exportStage) return;
     // the PDF is made from the files on disk: unsaved changes are saved first (or left out, if the user says so)
     if (!(await guard())) return;
     setExportStage('start');
     let r: ExportOutcome;
     try {
-      r = await api.exportPdf();
+      r = await api.exportPdf(values);
     } catch (e) {
       r = { status: 'error', message: String((e as Error).message ?? e) };
     }
@@ -301,19 +307,114 @@ export function App() {
     });
   }, [ws, lang, toast, guard, showWorkspace]);
 
+  /** A PDF was saved (Generate PDF…, Save PDF… of the print preview): message with Open and Show in folder */
+  const pdfSaved = useCallback((path: string, title: string) => {
+    toast({
+      kind: 'success', title, text: path,
+      actions: [
+        { label: translate(lang, 'openPdf'), run: () => void api.openFile(path) },
+        { label: translate(lang, 'showInFolder'), run: () => void api.revealFile(path) },
+      ],
+    });
+  }, [lang, toast]);
+
+  // ---------- print panel ----------
+
+  /** "Save settings": into the configuration; a project without one asks where to create it */
+  const saveSettings = useCallback(async (values: PrintSettings): Promise<boolean> => {
+    const w = wsRef.current;
+    if (!w) return false;
+    // a block in a Markdown file is written on disk: unsaved changes of the open files first
+    if ((w.config.kind === 'comment' || w.config.kind === 'none') && !(await guard())) return false;
+    try {
+      let r = await api.saveSettings(values);
+      if (r.status === 'needsTarget') {
+        const file = w.print.blockFile;
+        const answer = await ask({
+          title: translate(lang, 'ppWhereTitle'),
+          message: translate(lang, 'ppWhereMessage'),
+          detail: translate(lang, 'ppWhereDetail', file ?? 'README.md'),
+          buttons: [
+            { label: translate(lang, 'ppWhereYaml'), value: 'yaml', primary: true, title: translate(lang, 'ppWhereYamlTip') },
+            ...(file ? [{ label: translate(lang, 'ppWhereBlock', file), value: 'block', title: translate(lang, 'ppWhereBlockTip', file) }] : []),
+            { label: translate(lang, 'cancel'), value: 'cancel' },
+          ],
+          cancel: 'cancel',
+        });
+        if (answer === 'cancel') return false;
+        r = await api.saveSettings(values, answer === 'yaml' ? { kind: 'yaml' } : { kind: 'block', file: file! });
+      }
+      if (r.status === 'saved') {
+        showWorkspace(r.ws);
+        toast({ kind: 'success', title: translate(lang, 'ppSaved', r.files.join(', ') || '—') });
+        return true;
+      }
+      if (r.status === 'error') toast({ kind: 'error', title: translate(lang, 'ppSaveFailed'), text: r.message });
+    } catch (e) {
+      toast({ kind: 'error', title: translate(lang, 'ppSaveFailed'), text: errorText(e) });
+    }
+    return false;
+  }, [lang, toast, ask, guard, showWorkspace]);
+
+  /** "Print preview": the whole PDF with the settings shown in the panel */
+  const printPreview = useCallback(async (values: PrintSettings) => {
+    if (!wsRef.current || exportStage) return;
+    if (!(await guard())) return;
+    setExportStage('start');
+    try {
+      const r = await api.printPreview(values);
+      if (r.status === 'ready') {
+        setExportWarnings(r.warnings);
+        setPreview({ pdf: r.pdf, pages: r.pages, name: r.name });
+      } else {
+        toast({ kind: 'error', title: translate(lang, 'previewFailed'), text: r.message });
+      }
+    } catch (e) {
+      toast({ kind: 'error', title: translate(lang, 'previewFailed'), text: errorText(e) });
+    } finally {
+      setExportStage(null);
+    }
+  }, [exportStage, guard, lang, toast]);
+
+  const savePreview = useCallback(async () => {
+    const r = await api.savePreview();
+    if (r.status === 'saved') pdfSaved(r.path, translate(lang, 'previewSaved', r.pages));
+    else if (r.status === 'error') toast({ kind: 'error', title: translate(lang, 'exportFailed'), text: r.message });
+  }, [lang, toast, pdfSaved]);
+
+  const closePreview = useCallback(() => { setPreview(null); void api.closePreview(); }, []);
+
+  /** Closes the print panel; with unsaved changes it asks first */
+  const closePrint = useCallback(async (dirtyPanel: boolean) => {
+    if (dirtyPanel) {
+      const answer = await ask({
+        title: translate(lang, 'ppTitle'),
+        message: translate(lang, 'ppDiscard'),
+        buttons: [
+          { label: translate(lang, 'ppDiscardBtn'), value: 'close', danger: true },
+          { label: translate(lang, 'ppKeepEditing'), value: 'keep' },
+        ],
+        cancel: 'keep',
+      });
+      if (answer !== 'close') return;
+    }
+    setShowPrint(false);
+  }, [ask, lang]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if (k === 'o') { e.preventDefault(); void (e.shiftKey ? openFolder() : openFile()); }
-      else if (k === 'e' && e.shiftKey) { e.preventDefault(); void generatePdf(); }
+      else if (k === 'p' && !e.shiftKey && wsRef.current) { e.preventDefault(); setPrintPage('document'); setShowPrint(true); }
       else if (k === ',') { e.preventDefault(); setShowSettings(true); }
       else if (k === 'r' && !e.shiftKey) { e.preventDefault(); void reload(); }
+      else if (k === 'q' && !e.shiftKey && wsRef.current) { e.preventDefault(); void close(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [openFile, openFolder, generatePdf, reload]);
+  }, [openFile, openFolder, reload, close]);
 
   // Files and folders dropped on the window
   useEffect(() => {
@@ -321,8 +422,10 @@ export function App() {
     const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
     const enter = (e: DragEvent) => { if (hasFiles(e)) { depth++; setDragging(true); } };
     const leave = (e: DragEvent) => { if (hasFiles(e) && --depth <= 0) { depth = 0; setDragging(false); } };
-    const over = (e: DragEvent) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; };
+    // only files from outside: drags inside the interface (files of the print panel) keep their own drop effect
+    const over = (e: DragEvent) => { if (!hasFiles(e)) return; e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; };
     const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
       e.preventDefault();
       depth = 0;
       setDragging(false);
@@ -410,11 +513,10 @@ export function App() {
             <button className="btn icon" onClick={() => editor.current?.redo()} disabled={!history.redo} title={`${t('redo')} (Ctrl+Y)`}><IconRedo /></button>
             <span className="sep" />
             <button className="btn icon" onClick={reload} title={`${t('reload')} (Ctrl+R)`}><IconReload /></button>
-            <button className="btn icon" onClick={close} title={t('closeWorkspace')}><IconClose /></button>
+            <button className="btn icon" onClick={close} title={`${t('closeWorkspace')} (Ctrl+Q)`}><IconClose /></button>
           </>}
           <span className="spacer" />
-          <button className="btn primary" onClick={generatePdf} disabled={!ws || !!exportStage || !ws.files.length}
-            title="Ctrl+Shift+E"><IconPdf />{t('generatePdf')}</button>
+          <button className="btn primary" onClick={() => { setPrintPage('document'); setShowPrint(true); }} disabled={!ws} title={t('printTip')}><IconPrint />{t('print')}</button>
           <button className="btn icon" onClick={() => setShowSettings(true)} title={`${t('settings')} (Ctrl+,)`}><IconGear /></button>
         </div>
 
@@ -492,6 +594,9 @@ export function App() {
               {warnings.length ? <IconAlert /> : <IconCheck />}
               <span>{warnings.length ? t('warnings') : t('noWarnings')}</span>
               {warnings.length > 0 && <span className="count">({warnings.length})</span>}
+              <span className="spacer" />
+              <button className="btn small" title={t('warningsSettingsTip')}
+                onClick={(e) => { e.stopPropagation(); setPrintPage('warnings'); setShowPrint(true); }}><IconGear />{t('warningsSettings')}</button>
             </div>
             {warningsOpen && warnings.length > 0 && (
               <div className="warnings-list">
@@ -542,6 +647,12 @@ export function App() {
             </div>
           </div>
         )}
+
+        {showPrint && ws && (
+          <PrintPanel ws={ws} busy={!!exportStage} initialPage={printPage} onSave={saveSettings} onPreview={(v) => void printPreview(v)}
+            onGenerate={(v) => void generatePdf(v)} onClose={(d) => void closePrint(d)} />
+        )}
+        {preview && <PrintPreview pdf={preview.pdf} pages={preview.pages} name={preview.name} onSave={() => void savePreview()} onClose={closePreview} />}
 
         {showSettings && (
           <SettingsDialog settings={settings} version={system.version} onChange={changeSettings} onClose={() => setShowSettings(false)} />

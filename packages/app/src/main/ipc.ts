@@ -1,11 +1,16 @@
 // Handlers for the calls of the interface (window.bindmd, see src/preload).
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell, type MenuItemConstructorOptions } from 'electron';
 import { constants as fsConstants } from 'node:fs';
-import { copyFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, rmdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
-import { alignConfig, checkFile, defaultLintRules, defaultPdfName, exportPdf, formatMarkdown, readMarkdownlintFile, renderPreview } from '@bindmd/core';
+import {
+  alignConfig, blockingProblems, checkFile, ConfigTargetNeeded, defaultLintRules, defaultPdfName, ExportBlocked, exportPdf, formatMarkdown, pdfFolder,
+  readMarkdownlintFile, renderPreview, saveConfig, withSettings, type ConfigTarget, type Project,
+} from '@bindmd/core';
+import { configComments, configIntro } from '../shared/configComments.js';
 import type {
-  AppSettings, ExportOutcome, FileText, ImagePick, Language, SystemInfo, TreeAction, WorkspaceInfo,
+  AppSettings, ExportOutcome, FileText, ImagePick, Language, PrintPreviewOutcome, PrintSettings, SaveSettingsOutcome, SystemInfo, TreeAction,
+  WorkspaceInfo,
 } from '../shared/types.js';
 import { create, FileError, readText, renameEntry, trash, Watcher, writeText } from './files.js';
 import { ElectronPrinter } from './printer.js';
@@ -13,20 +18,11 @@ import { resolveResources } from './resources.js';
 import { addRecent, getSettings, removeRecent, setSettings } from './settings.js';
 import { closeWorkspace, currentProject, openWorkspace, reloadWorkspace, WorkspaceError } from './workspace.js';
 import { t } from '../shared/i18n.js';
+import { warningText } from '../shared/warnings.js';
+import { systemLanguage, uiLanguage } from './language.js';
 
-export function systemLanguage(): Language {
-  const langs = app.getPreferredSystemLanguages?.() ?? [app.getLocale()];
-  for (const l of langs) {
-    const code = l.slice(0, 2).toLowerCase();
-    if (code === 'it' || code === 'en') return code;
-  }
-  return 'en';
-}
 
-export function uiLanguage(): Language {
-  const s = getSettings().language;
-  return s === 'system' ? systemLanguage() : s;
-}
+export { systemLanguage, uiLanguage };
 
 export function applyTheme() {
   nativeTheme.themeSource = getSettings().theme;
@@ -65,7 +61,42 @@ export async function open(path: string, asProject?: boolean): Promise<Workspace
 
 let exporting = false;
 
-async function exportFromInterface(win: BrowserWindow): Promise<ExportOutcome> {
+/** "Generate PDF…": from the saved settings, or from those shown in the print panel (`values`, not saved). */
+/** PDF of the last print preview, kept for "Save PDF…" (in memory: nothing is written to the project) */
+let lastPreview: { pdf: Uint8Array; folder: string; name: string } | null = null;
+
+/** Overlaps in the footer stop the export: the message lists them, in the language of the interface */
+async function blockedMessage(project: Project): Promise<string | null> {
+  const problems = await blockingProblems(project.config, project.root);
+  return problems.length ? blockedText(problems) : null;
+}
+function blockedText(problems: { message: string; code?: string; args?: (string | number)[] }[]): string {
+  const lang = uiLanguage();
+  return `${t(lang, 'printBlocked')}\n${problems.map((p) => `• ${warningText(lang, { source: 'config', severity: 'error', ...p })}`).join('\n')}`;
+}
+
+/**
+ * "Save as" dialog in the PDF folder of the settings. A folder that does not exist yet is made for the dialog and
+ * removed again if the user cancels and it is still empty.
+ */
+async function askPdfPath(win: BrowserWindow, folder: string, name: string): Promise<string | null> {
+  const lang = uiLanguage();
+  // Automated interface tests (scripts/ui-shot.mjs, separate profile) cannot click the system dialog
+  const testSave = process.env.BINDMD_USER_DATA && process.env.BINDMD_TEST_SAVE;
+  if (testSave) return testSave;
+  const made = await mkdir(folder, { recursive: true }).catch(() => undefined);
+  const chosen = await dialog.showSaveDialog(win, {
+    title: t(lang, 'savePdfTitle'), defaultPath: join(folder, name),
+    filters: [{ name: 'PDF', extensions: ['pdf'] }], properties: ['showOverwriteConfirmation'],
+  });
+  if (chosen.canceled || !chosen.filePath) {
+    if (made && !(await readdir(folder).catch(() => ['?'])).length) await rmdir(folder).catch(() => {});
+    return null;
+  }
+  return /\.pdf$/i.test(chosen.filePath) ? chosen.filePath : `${chosen.filePath}.pdf`;
+}
+
+async function exportFromInterface(win: BrowserWindow, values?: PrintSettings): Promise<ExportOutcome> {
   const lang = uiLanguage();
   if (exporting) return { status: 'error', message: t(lang, 'exportRunning') };
   const opened = currentProject();
@@ -74,20 +105,15 @@ async function exportFromInterface(win: BrowserWindow): Promise<ExportOutcome> {
   try {
     // Read the project again: configuration and files may have changed since it was opened
     const ws = await reloadWorkspace();
-    const project = currentProject()!;
+    const saved = currentProject()!;
     if (ws) win.webContents.send('workspace', ws);
+    const project = values ? await withSettings(saved, values as unknown as Record<string, unknown>) : saved;
     if (!project.files.length) return { status: 'error', message: t(lang, 'noFiles') };
+    const blocked = await blockedMessage(project);
+    if (blocked) return { status: 'error', code: 'blocked', message: blocked };
 
-    // Automated interface tests (scripts/ui-shot.mjs, separate profile) cannot click the system dialog
-    const testSave = process.env.BINDMD_USER_DATA && process.env.BINDMD_TEST_SAVE;
-    const chosen = testSave ? { canceled: false, filePath: testSave } : await dialog.showSaveDialog(win, {
-      title: t(lang, 'savePdfTitle'),
-      defaultPath: join(project.root, defaultPdfName(project)),
-      filters: [{ name: 'PDF', extensions: ['pdf'] }],
-      properties: ['showOverwriteConfirmation'],
-    });
-    if (chosen.canceled || !chosen.filePath) return { status: 'canceled' };
-    const out = /\.pdf$/i.test(chosen.filePath) ? chosen.filePath : `${chosen.filePath}.pdf`;
+    const out = await askPdfPath(win, pdfFolder(project), defaultPdfName(project));
+    if (!out) return { status: 'canceled' };
 
     const t0 = Date.now();
     const result = await exportPdf(project, new ElectronPrinter(), resolveResources(), {
@@ -108,6 +134,7 @@ async function exportFromInterface(win: BrowserWindow): Promise<ExportOutcome> {
       warnings: result.warnings.map((w) => ({ ...w })),
     };
   } catch (e) {
+    if (e instanceof ExportBlocked) return { status: 'error', code: 'blocked', message: blockedText(e.problems) };
     const message = (e as Error).message ?? String(e);
     return { status: 'error', message, code: /pandoc/i.test(message) ? 'pandoc' : undefined };
   } finally {
@@ -177,7 +204,8 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     const s = setSettings(patch);
     if ('theme' in patch) applyTheme();
     // the markdownlint warnings of the files are part of the workspace: read again with the new setting
-    if (('lint' in patch || 'lintRules' in patch) && currentProject()) {
+    // the language of the app is the default language of the document
+    if (('lint' in patch || 'lintRules' in patch || 'language' in patch) && currentProject()) {
       void reloadWorkspace().then((ws) => { if (ws) win().webContents.send('workspace', ws); }).catch(() => {});
     }
     return s;
@@ -269,7 +297,85 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     closing = true;
     getWindow()?.close();
   });
-  ipcMain.handle('export', () => exportFromInterface(win()));
+  ipcMain.handle('export', (_e, values?: PrintSettings) => exportFromInterface(win(), values));
+
+  // Print panel: save the settings into the configuration, print preview of the settings shown
+  ipcMain.handle('print:save', async (_e, values: PrintSettings, create?: ConfigTarget): Promise<SaveSettingsOutcome> => {
+    const project = currentProject();
+    const lang = uiLanguage();
+    if (!project) return { status: 'error', message: t(lang, 'noWorkspace') };
+    try {
+      const block = project.singleFile || create?.kind === 'block' || (project.configLayers[0]?.level ?? 'yaml') !== 'yaml';
+      const files = await saveConfig(project, values as unknown as Record<string, unknown>, {
+        create, comments: configComments(lang), intro: configIntro(lang, block),
+      });
+      const ws = await reloadWorkspace();
+      if (!ws) return { status: 'error', message: t(lang, 'noWorkspace') };
+      return { status: 'saved', ws, files: files.map((f) => relative(project.root, f).split(sep).join('/')) };
+    } catch (e) {
+      if (e instanceof ConfigTargetNeeded) return { status: 'needsTarget' };
+      return { status: 'error', message: (e as Error).message };
+    }
+  });
+  ipcMain.handle('print:preview', async (_e, values: PrintSettings): Promise<PrintPreviewOutcome> => {
+    const lang = uiLanguage();
+    if (exporting) return { status: 'error', message: t(lang, 'exportRunning') };
+    const opened = currentProject();
+    if (!opened) return { status: 'error', message: t(lang, 'noWorkspace') };
+    exporting = true;
+    try {
+      const project = await withSettings(opened, values as unknown as Record<string, unknown>);
+      if (!project.files.length) return { status: 'error', message: t(lang, 'noFiles') };
+      const blocked = await blockedMessage(project);
+      if (blocked) return { status: 'error', code: 'blocked', message: blocked };
+      const t0 = Date.now();
+      const w = win();
+      const result = await exportPdf(project, new ElectronPrinter(), resolveResources(), {
+        onProgress: (message, stage) => { if (!w.isDestroyed()) w.webContents.send('export-progress', stage, message); },
+      });
+      lastPreview = { pdf: result.pdf, folder: pdfFolder(project), name: defaultPdfName(project) };
+      return {
+        status: 'ready', pdf: result.pdf, pages: result.pages, seconds: (Date.now() - t0) / 1000,
+        warnings: result.warnings.map((x) => ({ ...x })), name: lastPreview.name,
+      };
+    } catch (e) {
+      if (e instanceof ExportBlocked) return { status: 'error', code: 'blocked', message: blockedText(e.problems) };
+      const message = (e as Error).message ?? String(e);
+      return { status: 'error', message, code: /pandoc/i.test(message) ? 'pandoc' : undefined };
+    } finally {
+      exporting = false;
+    }
+  });
+  // "Save PDF…" of the print preview: the PDF already made, no second export
+  ipcMain.handle('print:savePreview', async (): Promise<ExportOutcome> => {
+    const lang = uiLanguage();
+    if (!lastPreview) return { status: 'error', message: t(lang, 'noWorkspace') };
+    const out = await askPdfPath(win(), lastPreview.folder, lastPreview.name);
+    if (!out) return { status: 'canceled' };
+    try {
+      await writeFile(out, lastPreview.pdf);
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') return { status: 'error', code: 'busy', message: t(lang, 'fileBusy', basename(out)) };
+      return { status: 'error', message: (e as Error).message };
+    }
+    if (getSettings().openPdfAfterExport) void shell.openPath(out);
+    return { status: 'saved', path: out, pages: 0, seconds: 0, warnings: [] };
+  });
+  // "PDF folder" of the print panel: relative to the root when inside it
+  ipcMain.handle('print:pickFolder', async (_e, current: string) => {
+    const project = currentProject();
+    if (!project) return null;
+    const start = join(project.root, current || '.');
+    const r = await dialog.showOpenDialog(win(), {
+      title: t(uiLanguage(), 'ppOutputDirPick'), defaultPath: start, properties: ['openDirectory', 'createDirectory'],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const rel = relative(project.root, r.filePaths[0]);
+    if (!rel) return '';
+    return rel.startsWith('..') || isAbsolute(rel) ? r.filePaths[0] : rel.split(sep).join('/');
+  });
+  ipcMain.handle('print:closePreview', () => { lastPreview = null; });
   ipcMain.handle('shell:reveal', (_e, path: string) => shell.showItemInFolder(path));
   ipcMain.handle('shell:open', async (_e, path: string) => { await shell.openPath(path); });
 

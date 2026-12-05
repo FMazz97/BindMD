@@ -58,7 +58,11 @@ describe('markdownlint warnings', () => {
     expect(lintMarkdown('# T\n\n' + 'x '.repeat(100) + 'x\n', 'a.md', { appRules: { MD013: true } }).map((w) => w.rule)).toEqual(['MD013']);
   });
   it('follows lint.rules over the defaults', () => {
-    expect(lintMarkdown('Use ` code`.\n', 'a.md', { rules: { MD038: false } })).toEqual([]);
+    expect(lintMarkdown('# T\n\nUse ` code`.\n', 'a.md', { rules: { MD038: false } })).toEqual([]);
+  });
+  it('wants a first-level heading first (MD041), after the <!--bindmd block too', () => {
+    expect(lintMarkdown('<!--bindmd\ntitle: x\n-->\n\n# Title\n\nText.\n', 'a.md')).toEqual([]);
+    expect(lintMarkdown('Text.\n\n# Title\n', 'a.md').map((w) => w.rule)).toEqual(['MD041']);
   });
 });
 

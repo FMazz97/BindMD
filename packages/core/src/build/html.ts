@@ -20,7 +20,7 @@ export function today(): string {
 /** Default table-of-contents title for the document language. */
 export function tocTitleFor(project: Project): string {
   if (project.config.tocTitle.trim()) return project.config.tocTitle.trim();
-  return project.config.lang.toLowerCase().startsWith('it') ? 'Indice' : 'Table of Contents';
+  return project.lang.toLowerCase().startsWith('it') ? 'Indice' : 'Table of Contents';
 }
 
 /** @font-face rules for the embedded fonts; `urlOf` maps a font file name to its URL (default: file:// URL). */
@@ -79,7 +79,7 @@ export async function assembleHtml(project: Project, fragments: string[], geomet
   const css = await readFile(join(res.assetsDir, 'github-pdf.css'), 'utf8');
   const parts: string[] = [];
   parts.push('<!DOCTYPE html>');
-  parts.push(`<html lang="${esc(c.lang)}"><head><meta charset="utf-8"><title>${esc(project.title)}</title><style>`);
+  parts.push(`<html lang="${esc(project.lang)}"><head><meta charset="utf-8"><title>${esc(project.title)}</title><style>`);
   parts.push(fontFaceCss(res), css, pageCss(geometry));
   parts.push(`</style></head><body${c.code.colors ? '' : ' class="mono-code"'}><main class="markdown-body">`);
 

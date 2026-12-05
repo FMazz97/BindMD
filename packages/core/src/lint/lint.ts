@@ -11,7 +11,7 @@ import type { Warning } from '../types.js';
 import { FORMAT_RULES } from './format.js';
 import { ALL_RULES, ruleOn, translateMarkers, withAppRules, type LintMarkers } from './markers.js';
 
-export { translateMarkers, type LintMarkers };
+export { ALL_RULES, ruleOn, translateMarkers, type LintMarkers };
 
 export interface LintOptions {
   /** lint.rules of the configuration */

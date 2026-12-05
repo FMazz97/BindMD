@@ -4,6 +4,7 @@
 //            | { "second": ["args"] } (starts a second instance with these arguments, as the shell would)
 //            | { "write": ["file", "text"] } (changes a file as another program would)
 //            | { "type": "text" } | { "key": "f", "code": "KeyF", "mods": 9 } | { "click": [x, y] } (real input events)
+//            | { "drag": [x1, y1, x2, y2] } (real drag and drop with the mouse, through every point in between)
 // Steps "-" = only a screenshot named "start". Requires `npm run build` first.
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -38,9 +39,11 @@ const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener('open', r, { once: true }));
 let id = 0;
 const pending = new Map();
+let dragWaiter = null;
 ws.addEventListener('message', (m) => {
   const msg = JSON.parse(m.data);
   if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
+  if (msg.method === 'Input.dragIntercepted' && dragWaiter) { dragWaiter(msg.params.data); dragWaiter = null; }
   if (msg.method === 'Runtime.consoleAPICalled') console.log('[console]', msg.params.args.map((a) => a.value ?? a.description).join(' '));
   if (msg.method === 'Runtime.exceptionThrown') console.log('[exception]', msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text);
 });
@@ -76,6 +79,27 @@ for (const s of steps) {
     const [x, y] = s.click;
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+  }
+  if (s.drag) {
+    const [x1, y1, x2, y2] = s.drag;
+    await send('Input.setInterceptDrags', { enabled: true });
+    const started = new Promise((r) => { dragWaiter = r; });
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x1, y: y1, button: 'left', buttons: 1, clickCount: 1 });
+    for (let i = 1; i <= 5; i++) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x1, y: y1 + i * 2, button: 'left', buttons: 1 });
+    const data = await Promise.race([started, sleep(2000).then(() => null)]);
+    if (!data) console.log('[drag] did not start');
+    else {
+      await send('Input.dispatchDragEvent', { type: 'dragEnter', x: x1, y: y1, data });
+      const n = 12;
+      for (let i = 1; i <= n; i++) {
+        await send('Input.dispatchDragEvent', { type: 'dragOver', x: x1 + ((x2 - x1) * i) / n, y: y1 + ((y2 - y1) * i) / n, data });
+        await sleep(30);
+      }
+      await send('Input.dispatchDragEvent', { type: 'drop', x: x2, y: y2, data });
+      console.log('[drag] dropped');
+    }
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x2, y: y2, button: 'left', clickCount: 1 });
+    await send('Input.setInterceptDrags', { enabled: false });
   }
   if (s.write) { writeFileSync(s.write[0], s.write[1]); console.log('[write]', s.write[0]); }
   if (s.wait) await sleep(s.wait);

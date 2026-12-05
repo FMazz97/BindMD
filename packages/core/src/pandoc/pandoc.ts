@@ -58,7 +58,7 @@ export function filterEnv(project: Project, exported: string[]): NodeJS.ProcessE
     EXPORT_FILES: exported.join('\n'),
     EXPORT_EXCLUDE_START: project.config.excludeZone.start,
     EXPORT_EXCLUDE_STOP: project.config.excludeZone.stop,
-    EXPORT_LANG: project.config.lang,
+    EXPORT_LANG: project.lang,
   };
 }
 

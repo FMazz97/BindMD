@@ -34,6 +34,9 @@ export const IconGear = () => (
 export const IconPdf = () => (
   <Svg><path d="M4 1.5h5l3.5 3.5v9a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5V2a.5.5 0 0 1 .5-.5Z" /><path d="M9 1.5V5h3.5M6 9.5h4M6 11.5h4M6 7.5h1.5" /></Svg>
 );
+export const IconPrint = () => (
+  <Svg><path d="M4.5 5.5v-4h7v4" /><path d="M4.5 11.5h-2a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-2" /><path d="M4.5 9.5h7v5h-7Z" /></Svg>
+);
 export const IconReload = () => (
   <Svg><path d="M13.5 8A5.5 5.5 0 1 1 11.8 4" /><path d="M12 1.5V4.5H9" /></Svg>
 );

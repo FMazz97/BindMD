@@ -86,6 +86,27 @@ async function place(path: string, maxW: number, maxH: number, warnings: Warning
   return { path, widthMm: w, heightMm: h };
 }
 
+/** Overlaps in the footer (page number, image, texts): the PDF is not made until they are fixed. */
+export const FOOTER_CLASHES = new Set(['footerImageAndNumber', 'footerImageHidesText', 'footerNumberHidesText']);
+
+/**
+ * Problems of the settings that stop the export (overlaps in the footer). Checked before asking where to save, and
+ * again by exportPdf.
+ */
+export async function blockingProblems(config: Config, root: string): Promise<Warning[]> {
+  const warnings: Warning[] = [];
+  await computeGeometry(config, root, warnings);
+  return warnings.filter((w) => w.code && FOOTER_CLASHES.has(w.code));
+}
+
+/** The export was refused: the settings have problems to fix first (`problems`). */
+export class ExportBlocked extends Error {
+  constructor(readonly problems: Warning[]) {
+    super(`fix the print settings first: ${problems.map((p) => p.message).join('; ')}`);
+    this.name = 'ExportBlocked';
+  }
+}
+
 export async function computeGeometry(config: Config, root: string, warnings: Warning[], configDir = root): Promise<Geometry> {
   let [w, h] = PAGE_SIZES[config.page.size.toUpperCase()] ?? PAGE_SIZES.A4;
   if (config.page.orientation === 'landscape') [w, h] = [h, w];
@@ -118,10 +139,10 @@ export async function computeGeometry(config: Config, root: string, warnings: Wa
   if (imgPath) {
     const slot = config.footer.imagePosition;
     if (config.footer.pageNumber === slot) {
-      warnings.push({ source: 'config', severity: 'warning', code: 'footerImageAndNumber', args: [slot], message: `footer: the image and the page number are both in position "${slot}"` });
+      warnings.push({ source: 'config', severity: 'error', code: 'footerImageAndNumber', args: [slot], message: `footer: the image and the page number are both in position "${slot}"` });
     }
     if (config.footer[slot].trim()) {
-      warnings.push({ source: 'config', severity: 'warning', code: 'footerImageHidesText', args: [slot], message: `footer: the image takes position "${slot}", its text is not shown` });
+      warnings.push({ source: 'config', severity: 'error', code: 'footerImageHidesText', args: [slot], message: `footer: the image and a text are both in position "${slot}"` });
     }
     const placed = await place(imgPath, availW / 3, maxBand - BANDS.footerImageBottom, warnings);
     if (placed) {
@@ -130,7 +151,7 @@ export async function computeGeometry(config: Config, root: string, warnings: Wa
     }
   }
   if (config.footer.pageNumber !== 'off' && config.footer[config.footer.pageNumber].trim()) {
-    warnings.push({ source: 'config', severity: 'warning', code: 'footerNumberHidesText', args: [config.footer.pageNumber], message: `footer: the page number takes position "${config.footer.pageNumber}", its text is not shown` });
+    warnings.push({ source: 'config', severity: 'error', code: 'footerNumberHidesText', args: [config.footer.pageNumber], message: `footer: the page number and a text are both in position "${config.footer.pageNumber}"` });
   }
 
   return {

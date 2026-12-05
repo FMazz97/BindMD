@@ -101,7 +101,82 @@ export interface WorkspaceInfo {
   excludeZone: { start: string; stop: string };
   /** No-lint markers of the configuration ("Turn off" writes them around the block of a warning) */
   lintMarkers: { start: string; stop: string };
+  /** What the print panel shows and edits */
+  print: PrintInfo;
 }
+
+/** Print settings: the configuration schema of core (packages/core/src/config/schema.ts), image paths from the root */
+export interface PrintSettings {
+  title: string;
+  subtitle: string;
+  author: string;
+  version: string;
+  versionFromGit: boolean;
+  showDate: boolean;
+  lang: string;
+  output: string;
+  outputDir: string;
+  outputUnderscore: boolean;
+  cover: boolean;
+  toc: boolean;
+  tocTitle: string;
+  tocDepth: number;
+  files: string[];
+  exclude: string[];
+  excludeZone: { start: string; stop: string };
+  page: { size: string; orientation: 'portrait' | 'landscape'; margins: { top: string; bottom: string; left: string; right: string } };
+  header: { left: string; right: string; logo: string };
+  footer: {
+    pageNumber: 'left' | 'center' | 'right' | 'off';
+    pageFormat: string;
+    left: string;
+    center: string;
+    right: string;
+    image: string;
+    imagePosition: 'left' | 'center' | 'right';
+  };
+  code: { colors: boolean };
+  links: { check: boolean };
+  lint: { rules: Record<string, unknown>; start: string; stop: string };
+}
+
+export interface PrintInfo {
+  /** Settings in use (every key, defaults included) */
+  values: PrintSettings;
+  /** Defaults of every key */
+  defaults: PrintSettings;
+  /** Markdown files of the project in the default order, none excluded (page "Files") */
+  documents: string[];
+  /** Title and version when the settings leave them empty */
+  autoTitle: string;
+  autoVersion: string;
+  /** File that gets the <!--bindmd block when the project has no configuration and the user chooses a block */
+  blockFile: string | null;
+  /** The configuration comes from a file given on the command line: it cannot be saved */
+  external: boolean;
+  /** bindmd/header.* and bindmd/footer.* exist: used when logo / image are empty */
+  autoLogo: boolean;
+  autoFooterImage: boolean;
+  /** Language of the document when the settings leave it empty (the app's) */
+  defaultLang: string;
+  /** markdownlint warnings on in the app settings */
+  lintEnabled: boolean;
+  /** On / off of every rule without lint.rules of the project (.markdownlint file, app settings, defaults) */
+  lintInherited: Record<string, boolean>;
+  /** The project's .markdownlint file, if any */
+  lintFile: string | null;
+}
+
+/** Answer of "Save settings" */
+export type SaveSettingsOutcome =
+  | { status: 'saved'; ws: WorkspaceInfo; files: string[] }
+  | { status: 'needsTarget' }
+  | { status: 'error'; message: string };
+
+/** Answer of "Print preview": the PDF made from the settings shown in the panel */
+export type PrintPreviewOutcome =
+  | { status: 'ready'; pdf: Uint8Array; pages: number; seconds: number; warnings: WarningInfo[]; name: string }
+  | { status: 'error'; message: string; code?: 'busy' | 'pandoc' | 'blocked' };
 
 /** A text file as the editor sees it: "
 " line endings; the original ones and the BOM are restored on save. */
@@ -127,7 +202,7 @@ export type ExportStage = 'pandoc' | 'layout' | 'pages' | 'final' | 'overlay';
 export type ExportOutcome =
   | { status: 'saved'; path: string; pages: number; seconds: number; warnings: WarningInfo[] }
   | { status: 'canceled' }
-  | { status: 'error'; message: string; code?: 'busy' | 'pandoc' };
+  | { status: 'error'; message: string; code?: 'busy' | 'pandoc' | 'blocked' };
 
 export interface SystemInfo {
   /** Language of the operating system, already reduced to a supported one */
@@ -173,8 +248,18 @@ export interface BindmdApi {
   /** Writes the merged configuration into every source (bindmd.yaml, blocks), then reloads */
   alignConfig(): Promise<WorkspaceInfo | null>;
   close(): Promise<void>;
-  /** "Generate PDF…": save dialog in the project root, then export */
-  exportPdf(): Promise<ExportOutcome>;
+  /** "Generate PDF…": save dialog in the project root, then export (with `values`: the settings of the print panel) */
+  exportPdf(values?: PrintSettings): Promise<ExportOutcome>;
+  /** Print panel: writes the settings into the configuration ("needsTarget": choose where to create it) */
+  saveSettings(values: PrintSettings, create?: { kind: 'yaml' } | { kind: 'block'; file: string }): Promise<SaveSettingsOutcome>;
+  /** Print preview of the settings shown in the panel (not saved) */
+  printPreview(values: PrintSettings): Promise<PrintPreviewOutcome>;
+  /** "Save PDF…" of the print preview */
+  savePreview(): Promise<ExportOutcome>;
+  /** The print preview was closed: its PDF can go */
+  closePreview(): Promise<void>;
+  /** "PDF folder" of the print panel: a folder chosen in the system dialog, relative to the root when inside it */
+  pickOutputFolder(current: string): Promise<string | null>;
   revealFile(path: string): Promise<void>;
   openFile(path: string): Promise<void>;
   removeRecent(path: string): Promise<AppSettings>;

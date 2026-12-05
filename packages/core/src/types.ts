@@ -65,5 +65,9 @@ export interface Project {
   /** Resolved document title and version */
   title: string;
   version: string;
+  /** Language of the document: config.lang, else `defaultLang` */
+  lang: string;
+  /** Language used when the configuration has none (the app's) */
+  defaultLang: string;
   warnings: Warning[];
 }

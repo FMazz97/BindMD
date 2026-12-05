@@ -13,6 +13,8 @@ export interface LoadProjectOptions {
   externalConfig?: string;
   /** Open a Markdown file's folder as a project instead of the file alone */
   asProject?: boolean;
+  /** Language of the document when the configuration has none (default: en) */
+  lang?: string;
 }
 
 /** Removes HTML comments and fenced code blocks, which may contain lines that look like headings. */
@@ -24,8 +26,25 @@ function stripNonText(md: string): string {
 
 /** First level-1 ATX heading of a Markdown text ("# Title"), or ''. */
 export function firstHeading(md: string): string {
-  const m = /^#[ \t]+(.+?)[ \t]*#*[ \t]*$/m.exec(stripNonText(md));
+  const m = /^#[ \t]+(.+?)[ \t]*#*[ \t]*$/m.exec(stripNonText(md.replace(/^﻿/, '')));
   return m ? m[1].trim() : '';
+}
+
+/**
+ * Title: configuration, else first "# ..." of the main file (single file: of the file; a file opened as a project
+ * without main file: of that file), else the folder name. Version: configuration, else the latest Git tag (if
+ * versionFromGit).
+ */
+async function titleAndVersion(config: Config, root: string, singleFile: boolean, file?: string): Promise<{ title: string; version: string }> {
+  let title = config.title.trim();
+  if (!title) {
+    const titleFile = singleFile ? file : mainFiles(root)[0] ?? file;
+    if (titleFile && existsSync(titleFile)) title = firstHeading(await readFile(titleFile, 'utf8'));
+  }
+  if (!title) title = singleFile && file ? basename(file).replace(/\.(md|txt)$/i, '') : basename(root.replace(/[\\/]+$/, '')) || root;
+  let version = config.version.trim();
+  if (!version && config.versionFromGit) version = await latestGitTag(root);
+  return { title, version };
 }
 
 async function listFiles(root: string, config: Config, warnings: Warning[]): Promise<string[]> {
@@ -86,16 +105,7 @@ export async function loadProject(target: string, opts: LoadProjectOptions = {})
     });
   }
 
-  // Title: configuration, else first "# ..." of the main file (single file: of the file), else the folder name
-  let title = config.title.trim();
-  if (!title) {
-    const titleFile = singleFile ? abs : mainFiles(root)[0] ?? (isFile ? abs : undefined);
-    if (titleFile && existsSync(titleFile)) title = firstHeading(await readFile(titleFile, 'utf8'));
-  }
-  if (!title) title = singleFile ? basename(abs).replace(/\.(md|txt)$/i, '') : basename(root.replace(/[\\/]+$/, '')) || root;
-
-  let version = config.version.trim();
-  if (!version && config.versionFromGit) version = await latestGitTag(root);
+  const { title, version } = await titleAndVersion(config, root, singleFile, isFile ? abs : undefined);
 
   return {
     root: root.endsWith(sep) && root.length > 3 ? root.slice(0, -1) : root,
@@ -107,15 +117,65 @@ export async function loadProject(target: string, opts: LoadProjectOptions = {})
     files,
     title,
     version,
+    lang: config.lang.trim() || opts.lang || 'en',
+    defaultLang: opts.lang || 'en',
     warnings,
   };
 }
 
-/** Default PDF file name: "<Title>_<Version>.pdf", whitespace and characters invalid in file names become "_". */
-export function defaultPdfName(project: Project): string {
-  if (project.config.output.trim()) return basename(project.config.output.trim());
-  let name = project.title + (project.version ? `_${project.version}` : '');
+/**
+ * A name that every file system accepts: characters invalid on Windows (and so on the others) become "_", runs of
+ * spaces one space (or "_" with `underscore`), no dots or spaces at the ends, no reserved Windows names (CON, NUL, …).
+ * Same rule in the print panel (app/src/renderer/src/PrintPanel.tsx).
+ */
+export function safeFileName(name: string, underscore = false): string {
   // eslint-disable-next-line no-control-regex
-  name = name.replace(/[\x00-\x1f\\/:*?"<>|\s]+/g, '_').replace(/^[_.]+|[_.]+$/g, '');
-  return `${name || 'document'}.pdf`;
+  let s = name.replace(/\s*[\x00-\x1f\\/:*?"<>|]+\s*/g, '_').replace(/\s+/g, underscore ? '_' : ' ');
+  if (underscore) s = s.replace(/_{2,}/g, '_');
+  s = s.replace(/^[\s.]+|[\s.]+$/g, '');
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(s)) s = `_${s}`;
+  return s;
+}
+
+/** PDF file name: `output` of the configuration, else "<Title>_<Version>.pdf", made safe for every file system. */
+export function defaultPdfName(project: Project): string {
+  const custom = basename(project.config.output.trim().replace(/\\/g, '/')).replace(/\.pdf$/i, '');
+  const name = custom || project.title + (project.version ? `_${project.version}` : '');
+  return `${safeFileName(name, project.config.outputUnderscore) || 'document'}.pdf`;
+}
+
+/** Folder of the PDF: `outputDir` of the configuration (relative to the root, or absolute), else the root. */
+export function pdfFolder(project: Project): string {
+  return resolve(project.root, project.config.outputDir.trim() || '.');
+}
+
+/**
+ * The project with print settings that are not saved yet (print panel: preview and PDF of what it shows). `values` is
+ * the whole configuration as the panel holds it, image paths relative to the root. The sources are not touched.
+ */
+export async function withSettings(project: Project, values: Record<string, unknown>): Promise<Project> {
+  const warnings: Warning[] = [];
+  const where = project.configLayers[0] ? relative(project.root, project.configLayers[0].path).split(sep).join('/') : '';
+  const { config, warnings: configWarnings } = normalizeConfig(values, where);
+  let files = project.files;
+  if (!project.singleFile && !sameValues([project.config.files, project.config.exclude], [config.files, config.exclude])) {
+    files = await listFiles(project.root, config, warnings);
+    if (!files.length) warnings.push({ source: 'project', severity: 'error', code: 'noFiles', message: 'no Markdown files to export' });
+  }
+  // title and version change only when their settings do
+  const old = project.config;
+  const same = old.title.trim() === config.title.trim() && old.version.trim() === config.version.trim() && old.versionFromGit === config.versionFromGit;
+  const { title, version } = same ? project
+    : await titleAndVersion(config, project.root, project.singleFile, project.singleFile ? resolve(project.root, project.files[0]) : undefined);
+  // the warnings about the values are those of the new values; the others (reading the sources, files) stay
+  const oldValueWarnings = new Set(normalizeConfig(mergeLayers(project.configLayers), where).warnings.map((w) => w.message));
+  const kept = project.warnings.filter((w) => !(w.source === 'config' && oldValueWarnings.has(w.message)));
+  const lang = config.lang.trim() || project.defaultLang;
+  return { ...project, config, files, title, version, lang, warnings: [...kept, ...configWarnings, ...warnings] };
+}
+
+/** Title and version the project gets when the configuration leaves them empty (placeholders of the print panel). */
+export function automaticTitleAndVersion(project: Project): Promise<{ title: string; version: string }> {
+  return titleAndVersion({ ...project.config, title: '', version: '', versionFromGit: true }, project.root, project.singleFile,
+    project.singleFile ? resolve(project.root, project.files[0]) : undefined);
 }

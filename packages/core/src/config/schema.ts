@@ -17,6 +17,8 @@ export interface Config {
   showDate: boolean;
   lang: string;
   output: string;
+  outputDir: string;
+  outputUnderscore: boolean;
   cover: boolean;
   toc: boolean;
   tocTitle: string;
@@ -47,8 +49,11 @@ export const DEFAULTS: Config = {
   version: '',
   versionFromGit: true,
   showDate: true,
-  lang: 'en',
+  // empty = the language of the app (command line: of the app settings, else of the system)
+  lang: '',
   output: '',
+  outputDir: '',
+  outputUnderscore: false,
   cover: true,
   toc: true,
   tocTitle: '',

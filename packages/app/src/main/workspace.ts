@@ -2,9 +2,13 @@
 import { existsSync, statSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
-import { checkProject, computeGeometry, isDocument, loadProject, naturalCompare, opensAsProject, type Project } from '@bindmd/core';
+import {
+  automaticTitleAndVersion, checkProject, computeGeometry, DEFAULTS, findLetterheadImage, FOOTER_CLASHES, isDocument, lintConfig, loadProject,
+  mainFiles, naturalCompare, opensAsProject, readMarkdownlintFile, ruleOn, ALL_RULES, scanMarkdown, type Project, type Warning,
+} from '@bindmd/core';
 import { getSettings } from './settings.js';
-import type { TreeNode, WorkspaceInfo } from '../shared/types.js';
+import { uiLanguage } from './language.js';
+import type { PrintInfo, PrintSettings, TreeNode, WorkspaceInfo } from '../shared/types.js';
 
 // what the tree shows: Markdown, the images a document can use, YAML (bindmd.yaml, .markdownlint.yaml); folders
 // without any of them are left out
@@ -71,7 +75,11 @@ async function describe(c: Current): Promise<WorkspaceInfo> {
     ? { tree: [{ name: p.files[0], path: p.files[0], kind: 'md' as const, included: true }], truncated: false }
     : await scanTree(p.root, included);
   const cfg = p.configSource;
-  const geometry = await computeGeometry(p.config, p.root, []);
+  // overlaps in the footer: errors in the warnings panel (the export refuses to start until they are fixed)
+  const geometryWarnings: Warning[] = [];
+  const geometry = await computeGeometry(p.config, p.root, geometryWarnings);
+  const blocking = geometryWarnings.filter((w) => w.code && FOOTER_CLASHES.has(w.code))
+    .map((w) => ({ ...w, file: p.configLayers[0] ? relative(p.root, p.configLayers[0].path).split(sep).join('/') : undefined }));
   // warnings of the files (markdownlint, links), read from the disk: the editor checks the open file as it changes
   const fileWarnings = await checkProject(p, { markdownlint: getSettings().lint, appRules: getSettings().lintRules });
   return {
@@ -84,13 +92,49 @@ async function describe(c: Current): Promise<WorkspaceInfo> {
     config: cfg.kind === 'none' ? { kind: 'none' } : { kind: cfg.kind, path: cfg.path },
     configSources: p.configLayers.map((l) => relative(p.root, l.path).split(sep).join('/')),
     configMisaligned: p.configMisaligned,
-    warnings: [...p.warnings, ...fileWarnings].map((w) => ({ ...w })),
+    warnings: [...p.warnings, ...blocking, ...fileWarnings].map((w) => ({ ...w })),
     tree,
     treeTruncated: truncated,
     pageWidthPx: Math.round((geometry.contentWidthMm * 96) / 25.4),
     excludeZone: { ...p.config.excludeZone },
     lintMarkers: { start: p.config.lint.start, stop: p.config.lint.stop },
+    print: await printInfo(p),
   };
+}
+
+/** What the print panel shows: the settings in use, the defaults, the documents of the project, the placeholders. */
+async function printInfo(p: Project): Promise<PrintInfo> {
+  const auto = await automaticTitleAndVersion(p);
+  let documents = p.singleFile ? [...p.files] : await scanMarkdown(p.root, []);
+  // files listed by hand that the default list does not have (.txt, ...) stay visible
+  documents = [...documents, ...p.files.filter((f) => !documents.includes(f))];
+  const main = p.singleFile ? null : mainFiles(p.root)[0];
+  const fileRules = readMarkdownlintFile(p.root);
+  return {
+    values: structuredClone(p.config) as PrintSettings,
+    defaults: structuredClone(DEFAULTS) as PrintSettings,
+    documents,
+    autoTitle: auto.title,
+    autoVersion: auto.version,
+    blockFile: p.singleFile ? p.files[0] : main ? relative(p.root, main).split(sep).join('/') : p.files[0] ?? null,
+    external: p.configLayers.some((l) => l.level === 'external'),
+    autoLogo: !!findLetterheadImage(p.root, '', 'header', []),
+    autoFooterImage: !!findLetterheadImage(p.root, '', 'footer', []),
+    defaultLang: p.defaultLang,
+    lintEnabled: getSettings().lint,
+    lintInherited: inheritedRules(fileRules),
+    lintFile: fileRules ? lintFileName(p.root) : null,
+  };
+}
+
+/** On / off of every markdownlint rule before lint.rules of the project: its .markdownlint file, the app settings, the defaults */
+function inheritedRules(fileRules: Record<string, unknown> | undefined): Record<string, boolean> {
+  const c = lintConfig({ fileRules, appRules: getSettings().lintRules });
+  return Object.fromEntries(ALL_RULES.map((r) => [r, ruleOn(c, r)]));
+}
+
+function lintFileName(root: string): string | null {
+  return ['.markdownlint.json', '.markdownlint.jsonc', '.markdownlint.yaml', '.markdownlint.yml'].find((n) => existsSync(join(root, n))) ?? null;
 }
 
 /**
@@ -103,8 +147,8 @@ export async function openWorkspace(path: string, asProject?: boolean): Promise<
   const isFile = statSync(target).isFile();
   if (isFile && !isDocument(target)) throw new WorkspaceError('notMarkdown', target);
   const project = isFile && asProject === undefined
-    ? await loadProject(target, { asProject: await opensAsProject(target, dirname(target)) })
-    : await loadProject(target, { asProject: isFile && !!asProject });
+    ? await loadProject(target, { asProject: await opensAsProject(target, dirname(target)), lang: uiLanguage() })
+    : await loadProject(target, { asProject: isFile && !!asProject, lang: uiLanguage() });
   current = { target, asProject: isFile && !project.singleFile, project };
   return describe(current);
 }
@@ -113,7 +157,7 @@ export async function openWorkspace(path: string, asProject?: boolean): Promise<
 export async function reloadWorkspace(): Promise<WorkspaceInfo | null> {
   if (!current) return null;
   if (!existsSync(current.target)) throw new WorkspaceError('notFound', current.target);
-  current = { ...current, project: await loadProject(current.target, { asProject: current.asProject }) };
+  current = { ...current, project: await loadProject(current.target, { asProject: current.asProject, lang: uiLanguage() }) };
   return describe(current);
 }
 

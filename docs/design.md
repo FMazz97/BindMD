@@ -26,7 +26,7 @@ Editor Markdown con anteprima live ed esportazione in PDF di progetti di documen
 | Carta intestata | Logo al centro dell'intestazione, immagine in una posizione del piè di pagina; cartella fissa `bindmd/` o percorso in configurazione |
 | Versione da Git | isomorphic-git (Git non serve sui computer dei colleghi) |
 | Avvisi | Controllo dei link + markdownlint, disattivabili |
-| Salvataggio PDF | Finestra "Salva con nome" sempre nella radice del file/progetto, nome `<Titolo>_<Versione>.pdf` |
+| Salvataggio PDF | Sempre dal pannello Stampa (nessun "Genera PDF" diretto nella barra). Finestra "Salva con nome" nella cartella `outputDir` (vuota = radice del file/progetto), nome `<Titolo>_<Versione>.pdf`; spazi mantenuti (sostituiti da `_` solo con `outputUnderscore`), caratteri non ammessi dai file system sempre sostituiti da `_` |
 | Distribuzione | Installer NSIS per utente, aggiornamenti automatici da GitHub Releases (repository pubblico) |
 | Integrazione Windows | Associazione `.md` e `.txt` (chiesta all'installazione), comando `bindmd` nel PATH, "Apri con BindMD" nel menu del tasto destro |
 | Firma del codice | Alla fine, se non troppo complicata (SignPath Foundation, gratuita per progetti open source) |
@@ -115,7 +115,15 @@ Gerarchia (decisione dell'utente, fase 3), dalla fonte più alta:
 - Un file aperto da solo usa solo il proprio blocco. Il file di configurazione dato da riga di comando (`--config`) sostituisce tutte le fonti e non viene mai scritto.
 - **Percorsi delle immagini** (`header.logo`, `footer.image`) relativi al file che li contiene; internamente diventano relativi alla radice e, allineando, vengono riscritti relativi a ciascun file.
 
-Quando l'utente salva le impostazioni di stampa e la configurazione non esiste ancora, l'app chiede dove metterla, spiegando la differenza con il testo della tabella qui sopra.
+Quando l'utente salva le impostazioni di stampa e la configurazione non esiste ancora, l'app chiede dove metterla, spiegando la differenza con il testo della tabella qui sopra: `bindmd.yaml` nella radice oppure blocco in testa al file principale (in mancanza, al primo file dell'elenco). Un file aperto da solo scrive sempre nel proprio blocco.
+
+**Scrittura (fase 4, `core/src/config/save.ts`):**
+
+- Vengono scritte le impostazioni diverse dal predefinito e quelle già presenti in una fonte (anche se tornate al predefinito): una configurazione nuova contiene solo ciò che l'utente ha cambiato.
+- Con più fonti il valore viene scritto in tutte (come "allinea le copie"), con i percorsi delle immagini riscritti relativi a ciascun file; la fonte esterna (`--config`) non viene mai scritta e il pannello lo dice.
+- Stessa tecnica dell'allineamento: valori sostituiti sul posto, chiavi mancanti aggiunte; commenti scritti a mano, virgolette, ordine, BOM e fine riga restano.
+- Le chiavi **aggiunte** ricevono un commento nella lingua dell'app (testi in `app/src/shared/configComments.ts`), allineato alla colonna 25; un file nuovo inizia con una riga che spiega cos'è. Un blocco con `-->` nei valori viene rifiutato.
+- Dopo il salvataggio il progetto viene ricaricato dal disco: il pannello mostra quanto riletto.
 
 Formato del blocco nel `.md` (la prima riga è un commento YAML, quindi il contenuto si copia così com'è in `bindmd.yaml`). La riga di spiegazione non deve contenere la sequenza `-->`, che chiuderebbe il commento in anticipo (anche su GitHub): se i dati la contengono, il caricatore segnala un errore. Il blocco viene riconosciuto solo se `<!--bindmd` è la prima riga non vuota del file e la chiusura `-->` sta da sola su una riga.
 
@@ -140,8 +148,10 @@ author: ""               # autore in copertina; vuoto = non mostrato
 version: ""              # versione; vuoto = ultimo tag Git (se versionFromGit)
 versionFromGit: true     # usa l'ultimo tag Git quando version è vuota
 showDate: true           # data di generazione in copertina
-lang: en                 # lingua del documento: attributo lang, titoli predefiniti di indice e alert
-output: ""               # nome proposto per il PDF; vuoto = "<Titolo>_<Versione>.pdf"
+lang: ""                 # lingua del documento (it, en): attributo lang, titoli predefiniti di indice e alert; vuoto = lingua dell'app
+output: ""               # nome proposto per il PDF; vuoto = "<Titolo>_<Versione>.pdf"; i caratteri non ammessi diventano _
+outputDir: ""            # cartella del PDF, relativa alla radice; vuoto = radice del progetto
+outputUnderscore: false  # true = spazi del nome del PDF sostituiti da _
 
 # --- Struttura ---
 cover: true              # copertina
@@ -191,9 +201,15 @@ lint:
 
 Segnaposto nei testi di intestazione e piè di pagina: `{title}`, `{subtitle}`, `{author}`, `{version}`, `{date}`, `{section}`, `{page}`, `{pages}`.
 
+**Nome del PDF** (`safeFileName` in `core/src/project/project.ts`, stessa regola nel pannello): i caratteri non ammessi da Windows o da altri file system (`\ / : * ? " < > |` e i caratteri di controllo, con gli spazi attorno) diventano `_`; più spazi di fila diventano uno (o `_` con `outputUnderscore`); niente punti o spazi all'inizio e alla fine; ai nomi riservati di Windows (`CON`, `NUL`, `COM1`, …) viene messo `_` davanti. Vale anche per un nome scritto in `output`, di cui si tiene solo il nome del file (`.pdf` aggiunto se manca). Esempio: titolo "Guida: parte 1/2", versione 1.0 → `Guida_parte 1_2_1.0.pdf` (con `outputUnderscore`: `Guida_parte_1_2_1.0.pdf`).
+
+**Lingua del documento:** con `lang` vuoto vale la lingua dell'app (impostazioni; se "di sistema", quella del sistema); la riga di comando usa la stessa regola. Cambiando la lingua dell'app il progetto viene riletto.
+
+**Sovrapposizioni nel piè di pagina = errore che blocca la stampa** (numero di pagina e immagine nella stessa posizione, oppure un testo in una posizione occupata da uno dei due). Il pannello Stampa le impedisce; se arrivano dalla configurazione scritta a mano, l'app le mostra come errori nel pannello avvisi e nel pannello Stampa, disattiva "Anteprima di stampa" e "Genera PDF…" e rifiuta l'esportazione con un messaggio che le elenca; `bindmd --export` termina con codice 1 e lo stesso elenco. Il controllo avviene prima della finestra "Salva con nome".
+
 Regole di validazione (diventano avvisi):
 
-- numero di pagina e immagine del piè di pagina nella stessa posizione, o testo in una posizione occupata da uno dei due;
+- sovrapposizioni nel piè di pagina (errori, vedi sopra);
 - logo o immagine non trovati;
 - blocco `<!--bindmd` ignorato perché non è in testa al file;
 - fonti di configurazione disallineate (vedi 5.1);
@@ -248,8 +264,10 @@ All'apertura la finestra è larga quanto serve per albero (280 px), editor e ant
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Barra degli strumenti (fatto, fase 2):** Apri file (Ctrl+O), Apri cartella (Ctrl+Maiusc+O), Ricarica (Ctrl+R), Chiudi; a destra Genera PDF… (Ctrl+Maiusc+E) e Impostazioni (Ctrl+,). Niente barra dei menu. Senza nulla di aperto: schermata iniziale con i recenti. Un file Markdown aperto (dai recenti, da "Apri file", dalla riga di comando) si apre sempre nell'editor, anche quando apre la sua cartella come progetto; aprendo una cartella si apre il primo file del PDF. File e cartelle si possono trascinare sulla finestra.
-- **Genera PDF… (fatto):** rilegge il progetto, finestra "Salva con nome" nella radice, finestra di avanzamento con le cinque fasi (conversione, impaginazione, numeri dell'indice, stampa finale, intestazione e piè di pagina), poi messaggio con "Apri" e "Mostra nella cartella". Se il PDF è aperto in un altro programma l'errore lo dice.
+<!-- markdownlint-disable MD038-->
+
+- **Barra degli strumenti (fatto, fase 2):** Apri file (Ctrl+O), Apri cartella (Ctrl+Maiusc+O), Ricarica (Ctrl+R), Chiudi; a destra **Stampa…** (Ctrl+P, pulsante principale: unica strada per il PDF) e Impostazioni (Ctrl+,). Il pulsante X chiude il progetto ("Chiudi progetto (Ctrl+Q)"). Niente barra dei menu. Senza nulla di aperto: schermata iniziale con i recenti. Un file Markdown aperto (dai recenti, da "Apri file", dalla riga di comando) si apre sempre nell'editor, anche quando apre la sua cartella come progetto; aprendo una cartella si apre il primo file del PDF. File e cartelle si possono trascinare sulla finestra.
+- **Genera PDF… (fatto; dal pannello Stampa):** rilegge il progetto, controlla le sovrapposizioni del piè di pagina, finestra "Salva con nome" nella cartella del PDF (creata se manca, tolta di nuovo se si annulla e resta vuota), finestra di avanzamento con le cinque fasi (conversione, impaginazione, numeri dell'indice, stampa finale, intestazione e piè di pagina), poi messaggio con "Apri" e "Mostra nella cartella". Se il PDF è aperto in un altro programma l'errore lo dice.
 - **Albero:** linee verticali dei livelli come in VS Code; le cartelle hanno la freccia, i file l'icona al posto della freccia, così i file della radice stanno sulla linea verticale; solo `.md`, `.txt`, immagini utilizzabili nei documenti (`.png`, `.jpg`, `.jpeg`, `.svg`, `.gif`, `.webp`) e file YAML (`.yaml`, `.yml`: `bindmd.yaml`, `.markdownlint.yaml`) di tutte le sottocartelle; le cartelle che non ne contengono non compaiono, come cartelle e file nascosti e `node_modules`. I `.txt` sono trattati come Markdown (editor, anteprima, barra di formattazione, controllo dei link) ma senza markdownlint, perché un testo semplice non segue le sue regole di stile; non entrano nell'elenco predefinito dei file del PDF (compaiono in corsivo grigio) ma possono essere indicati per nome in `files`, e un `.txt` aperto da solo diventa il PDF. "Apri file" accetta `.md` e `.txt`. I file YAML si aprono nell'editor con i loro colori, a tutta larghezza, senza anteprima, barra di formattazione e avvisi Markdown; cartelle prima dei file, ordine naturale; i `.md` non inclusi nel PDF sono in corsivo grigio. Clic su un file = apertura in una scheda; frecce per muoversi, Invio per aprire. Menu del tasto destro (menu di sistema, fatto nella fase 3): nuovo file (`.md` aggiunto se manca), nuova cartella, rinomina, elimina (nel cestino, con conferma), mostra nella cartella. Nomi non validi per Windows o già esistenti vengono rifiutati con un messaggio; nessuna operazione può uscire dalla cartella aperta. Le immagini si aprono in una scheda di sola visualizzazione. Con un file singolo l'albero contiene solo quel file e in alto il pulsante "Apri la cartella come progetto".
 - **Schede** come in VS Code: pallino di modifica non salvata (anche nel titolo della finestra), conferma alla chiusura (Salva / Non salvare / Annulla). Le domande di conferma (modifiche non salvate, eliminazione) sono finestre dell'app che seguono il tema: la finestra di messaggio di Windows resta sempre chiara, mentre quelle di apertura file e cartella seguono già il tema di Windows; Ctrl+S salva, Ctrl+W chiude, Ctrl+Tab passa alla scheda successiva, clic centrale chiude. "Salva tutto" nella barra degli strumenti. Prima di aprire un altro progetto, chiudere, uscire o generare il PDF (che usa i file su disco) l'app chiede: Salva / Non salvare / Annulla. Anche un file aperto da fuori (seconda istanza) passa da questa domanda.
 - **Annulla / Rifai** nella barra in alto, accanto a "Salva tutto" (come Ctrl+Z / Ctrl+Y, anche Ctrl+Maiusc+Z): agiscono sul file aperto, ognuno con la sua cronologia; sono disattivati quando non c'è nulla da annullare o rifare.
@@ -286,6 +304,8 @@ All'apertura la finestra è larga quanto serve per albero (280 px), editor e ant
   - **Spegni**: scrive `<!--START_no_lint MD038-->` prima del blocco che contiene la riga (paragrafo, elenco, tabella, …) e `<!--STOP_no_lint MD038-->` dopo, con le righe vuote necessarie; i marcatori sono quelli di `lint.start` / `lint.stop`. Sostituisce l'idea iniziale di scrivere la regola in `lint.rules`, che l'avrebbe spenta in tutto il progetto. Una sezione `<details>` conta come un blocco solo: per il parser il suo HTML finisce alla prima riga vuota, ma lo STOP va dopo il `</details>` che la chiude (sezioni annidate comprese), non dentro. Se attorno al blocco ci sono già dei marcatori (uno "Spegni" precedente), la regola si aggiunge a quelli invece di scriverne un'altra coppia; se è già spenta lì non succede nulla. Correggi e Spegni agiscono sulla riga dove l'avviso si trova ora, anche se il testo sopra è cambiato dopo il controllo.
 - **Avvisi nell'editor:** sottolineatura ondulata e pallino a margine (stesso colore del pannello, sulla prima riga visiva) sugli avvisi del file aperto, controllati dal processo principale 600 ms dopo l'ultima modifica sul testo corrente (anche non salvato); passando sopra compaiono il testo e gli stessi pulsanti Correggi / Spegni. Gli avvisi del file aperto sostituiscono nel pannello quelli letti dal disco. All'apertura del progetto vengono controllati tutti i file (`checkProject`). L'impostazione "markdownlint" spegne solo le regole markdownlint: i link restano controllati se `links.check` è attivo. I pulsanti del suggerimento mostrano al passaggio del mouse la stessa spiegazione di quelli del pannello. Il pannello elenca gli avvisi nell'ordine di stampa (prima quelli generali, poi i file come nel PDF, poi per riga), con il numero di riga in evidenza a sinistra del pallino; i pulsanti stanno subito dopo il testo più lungo, in due colonne fisse (Correggi, Spegni). Cambiando le regole nelle impostazioni o la configurazione, il file aperto viene ricontrollato subito (sottolineature e segni a margine compresi), senza aspettare una modifica.
 
+<!-- markdownlint-enable MD038-->
+
 ### 6.2 Colori dell'editor
 
 | Elemento | Aspetto |
@@ -300,17 +320,50 @@ Stessi elementi con valori diversi per il tema chiaro e il tema scuro.
 
 ### 6.3 Pannello Stampa
 
-Pagine: **Documento** (titolo, sottotitolo, autore, versione, data, lingua), **File** (elenco in ordine, trascinamento, inclusi ed esclusi), **Pagina** (formato, orientamento, margini, copertina, indice), **Intestazione e piè di pagina** (testi, logo, immagine, numero di pagina), **Codice e avvisi**. Pulsanti: "Salva impostazioni", "Anteprima di stampa", "Genera PDF…".
+Pulsante **Stampa…** nella barra in alto (Ctrl+P). Finestra con le pagine a sinistra:
+
+- **Documento:** titolo, sottotitolo, autore, versione (con "usa l'ultimo tag Git"), data in copertina, lingua del documento (predefinita "Lingua dell'app (…)", oppure italiano o inglese), nome del PDF (con il nome risultante sotto), casella "Spazi del nome sostituiti da _" (spenta di default; nota: i caratteri non ammessi da Windows o da altri file system vengono sempre sostituiti con `_`), cartella del PDF con Sfoglia… (relativa alla radice; vuota = radice; creata se manca). Sotto i campi vuoti il valore automatico ("Vuoto = Readme").
+- **File:** albero delle cartelle nell'ordine di stampa. Una cartella è sempre un blocco unico: si trascina un file o una cartella intera (con tutto il contenuto) tra gli elementi della stessa cartella (limite accettato: i file di una cartella non si possono intercalare con quelli di un'altra), con la linea blu che indica sopra o sotto; si chiude e si apre con la freccia. Casella di un file = incluso o escluso; casella di una cartella = tutto il contenuto, con il trattino quando è incluso solo in parte e il conteggio "2 / 3". "Ordine predefinito" riporta tutto all'ordine naturale. Niente frecce su/giù. Se l'ordine è quello naturale si scrive solo `exclude` (i file esclusi), altrimenti `files` con l'elenco esplicito ed `exclude` vuoto. Se la configurazione contiene pattern scritti a mano, il pannello avvisa che verranno sostituiti. Assente per un file aperto da solo.
+- **Pagina:** formato, orientamento, margini, copertina, indice (titolo e livelli); sezione **Codice**: colori nel codice e marcatori delle zone escluse dalla stampa.
+- **Intestazione e piè di pagina:** testi dell'intestazione e logo; nel piè di pagina numero di pagina e formato, immagine e sua posizione (solo se c'è un'immagine, anche quella automatica `bindmd/footer.*`), testi sinistra/centro/destra. Le posizioni occupate non si possono scegliere: nell'elenco del numero di pagina è grigia quella dell'immagine e viceversa; spostando il numero sulla posizione dell'immagine, l'immagine passa a una posizione libera. Il campo di testo di una posizione occupata è grigio e non modificabile ("Occupato dal numero di pagina" / "dall'immagine"); se contiene già un testo (configurazione scritta a mano) resta modificabile con il bordo rosso, per poterlo togliere. Con sovrapposizioni: messaggi in rosso, pallino rosso sulla scheda, "Anteprima di stampa" e "Genera PDF…" disattivati.
+- **Avvisi:** si apre anche dal pulsante **Avvisi del progetto…** nell'intestazione del pannello avvisi in basso. Contiene avvisi su link e immagini, marcatori di markdownlint e l'elenco **Regole markdownlint del progetto** (lo stesso della pagina Regole delle impostazioni). Lo stato di partenza di ogni regola è quello ereditato (file `.markdownlint` del progetto, impostazioni dell'app, predefiniti); una regola cambiata viene scritta in `lint.rules` e porta l'etichetta "progetto"; rimettendola come quella ereditata la chiave viene tolta. "Come nelle impostazioni dell'app" toglie tutte le regole del progetto. Con markdownlint spento nelle impostazioni, una nota lo dice.
+
+Piede: fonte delle impostazioni ("Salvate in: bindmd.yaml", "Ancora nessuna configurazione…", fonte esterna) e i pulsanti "Chiudi", "Salva impostazioni" (attivo solo con modifiche), "Anteprima di stampa", "Genera PDF…". Anteprima e PDF usano i valori mostrati nel pannello, salvati o no. Chiudendo con modifiche non salvate (Esc, clic fuori, Chiudi) l'app chiede conferma. Prima di scrivere un blocco in un `.md` o di generare, le modifiche non salvate dei file aperti vengono salvate o annullate come per "Genera PDF…".
 
 ### 6.4 Anteprima di stampa
 
-PDF completo generato in una cartella temporanea e mostrato con pdfjs-dist; pulsante "Salva PDF…".
+PDF completo generato con la stessa pipeline di "Genera PDF…" (quindi uguale al PDF salvato), tenuto in memoria e mostrato con pdfjs-dist sopra tutta la finestra: pagine su fondo grigio, disegnate quando entrano in vista, contatore di pagina, zoom (adatta alla larghezza fino al 100%, pulsanti, Ctrl + rotella, Ctrl +/−/0). "Salva PDF…" scrive lo stesso PDF senza rigenerarlo (stesso messaggio di "Genera PDF…" con Apri / Mostra nella cartella); Esc o "Chiudi" tornano al pannello.
 
 ### 6.5 Impostazioni dell'app
 
-Lingua; tema (automatico, chiaro, scuro); carattere dell'editor (da 10 a 24 px, predefinito 13); salvataggio automatico (spento di default); scorrimento sincronizzato; colori del codice in anteprima; markdownlint acceso o spento, con la pagina **Regole…** (ogni regola accesa o spenta, con la sua descrizione, e "Ripristina predefiniti"; salvate in `lintRules` solo le scelte diverse dal predefinito); aprire il PDF dopo la generazione; aggiornamenti automatici. Salvate in `%APPDATA%\BindMD\settings.json`, insieme agli ultimi 10 file o cartelle aperti (mostrati nella schermata iniziale). Nessuna cartella di salvataggio ricordata: il PDF viene sempre proposto nella radice del progetto o del file.
+Lingua; tema (automatico, chiaro, scuro); carattere dell'editor (da 10 a 24 px, predefinito 13); salvataggio automatico (spento di default); scorrimento sincronizzato; colori del codice in anteprima; markdownlint acceso o spento, con la pagina **Regole…** (ogni regola accesa o spenta, con la sua descrizione, e "Ripristina predefiniti"; salvate in `lintRules` solo le scelte diverse dal predefinito); aprire il PDF dopo la generazione; aggiornamenti automatici. Salvate in `%APPDATA%\BindMD\settings.json`, insieme agli ultimi 10 file o cartelle aperti (mostrati nella schermata iniziale). Nessuna cartella di salvataggio ricordata dall'app: il PDF viene proposto nella cartella `outputDir` della configurazione (vuota = radice del progetto o del file).
 
-Ordine delle regole markdownlint, dal più forte: `lint.rules` della configurazione BindMD → file `.markdownlint.json`/`.yaml` del progetto → pagina Regole delle impostazioni → predefiniti di BindMD. Una regola riaccesa nelle impostazioni mantiene le opzioni predefinite (es. MD004 con "-"). Predefiniti spenti: MD013 (riga troppo lunga: nessuna correzione, il testo va a capo da solo), MD033 (HTML), MD041 (prima riga titolo, il blocco `<!--bindmd` sta in cima), MD051 (ancore controllate da BindMD anche tra file).
+Ordine delle regole markdownlint, dal più forte: `lint.rules` della configurazione BindMD → file `.markdownlint.json`/`.yaml` del progetto → pagina Regole delle impostazioni → predefiniti di BindMD. Una regola riaccesa nelle impostazioni mantiene le opzioni predefinite (es. MD004 con "-"). Predefiniti spenti: MD013 (riga troppo lunga: nessuna correzione, il testo va a capo da solo), MD033 (HTML), MD051 (ancore controllate da BindMD anche tra file). MD041 (la prima riga deve essere un titolo di primo livello) è accesa: markdownlint salta i commenti HTML in testa al file, quindi il blocco `<!--bindmd` non la fa scattare.
+
+### 6.6 Git integrato (idea, fase 8)
+
+Da fare solo dopo la prima release pubblicata. Pannello **nascosto di default**, attivabile dalle impostazioni; sempre con isomorphic-git, quindi Git non serve sui PC dei colleghi.
+
+- **Dove:** pannello "Modifiche" nella barra laterale, alternativo all'albero dei file (come il controllo del codice sorgente di VS Code). Il confronto si apre come scheda dell'editor. Una finestra separata resta possibile, ma costa di più:
+  - le schede aperte e le modifiche non salvate vivono nella finestra principale. La finestra Git non le vedrebbe: un confronto aperto lì mostrerebbe il file su disco, non il testo appena scritto. Un cambio di branch fatto lì deve far ricaricare i file all'editor e avvisare delle modifiche non salvate;
+  - lo stato Git cambia da entrambe le parti: dopo un commit nella finestra Git, l'editor deve aggiornare i segni nel margine; dopo un salvataggio nell'editor, la finestra Git deve aggiornare l'elenco dei file modificati;
+  - in una sola finestra queste informazioni sono condivise direttamente. Con due, ogni aggiornamento passa dal processo principale e deve arrivare all'altra finestra: più codice e più occasioni di vedere stati diversi;
+  - il confronto starebbe nell'altra finestra: per correggere una riga vista nel confronto bisognerebbe cambiare finestra invece di scheda.
+- **Confronto:** `@codemirror/merge` (stesso CodeMirror dell'editor), affiancato o in linea, con il ripristino del singolo blocco. Nell'editor, segni nel margine per le righe aggiunte, modificate e tolte rispetto all'ultimo commit.
+- **Fasi interne:**
+  1. sola lettura: segni nel margine, confronto con l'ultimo commit, cronologia del file con "ripristina questa versione";
+  2. locale: commit con messaggio, annulla modifiche, cambio e creazione di branch (nella barra in basso);
+  3. remoto: "Sincronizza" (pull e push) e risoluzione dei conflitti nell'editor, con i marcatori `<<<<<<<` evidenziati e "Accetta corrente / in arrivo / entrambe".
+- **Fuori:** staging parziale, rebase, cherry-pick, LFS, hook.
+- **Remoti:**
+  - **GitHub, via HTTPS:** token personale salvato cifrato con `safeStorage` di Electron. isomorphic-git non supporta SSH. Altri server (GitLab, Azure DevOps, …) solo se serviranno.
+  - **Repository bare su disco di rete** (`\\server\condivisa\progetto.git` o unità mappata): isomorphic-git non ha il trasporto locale (`file://`). Lo scriviamo noi con le sue funzioni:
+    - _pull:_ il bare è letto direttamente come cartella Git;
+    - _push:_ oggetti mancanti copiati in un packfile, poi riferimento aggiornato solo se il push è fast-forward;
+    - _blocco:_ durante l'aggiornamento, file `refs/heads/<branch>.lock` creato in modo esclusivo, come fa Git, così due push contemporanei non si sovrascrivono.
+    - Il formato resta quello standard: VS Code e Git usano lo stesso repository senza problemi.
+  - **Da verificare:** la velocità su SMB (molti file piccoli) e il comportamento quando la rete cade durante un push.
+  - **Ripiego:** includere Git vero (dugite, circa 50 MB).
 
 ## 7. Distribuzione
 
@@ -335,11 +388,12 @@ Ordine delle regole markdownlint, dal più forte: `lint.rules` della configurazi
 | 1 ✅ | `core` completo per la generazione: configurazione (file e blocco), scansione, Pandoc, sinonimi, HTML, geometria, stampa in due passaggi, livello intestazione/piè di pagina, carta intestata, codice monocromatico, segnalibri; `bindmd --export` | PDF del progetto di prova confrontato con quello di `md2pdf`: stesse voci d'indice, numeri di pagina corretti, stesse intestazioni; differenze solo dovute ai font. Rapporto in [confronto-md2pdf.md](confronto-md2pdf.md) |
 | 2 ✅ | Guscio: apertura di file e cartelle, istanza unica, albero, "Genera PDF…", impostazioni, lingue, temi | Apertura da argomento e da seconda istanza; PDF generato dall'interfaccia |
 | 3 ✅ | Editor: schede, colori, ricerca, salvataggio automatico, operazioni sui file, osservazione del disco, anteprima live, scorrimento sincronizzato | Modifica e salvataggio dei file del progetto di prova; anteprima uguale alla pagina corrispondente del PDF |
-| 4 | Pannello Stampa, scrittura della configurazione con commenti, scelta tra file e blocco, anteprima di stampa | Configurazione scritta e riletta senza perdite; anteprima uguale al PDF salvato |
+| 4 ✅ | Pannello Stampa, scrittura della configurazione con commenti, scelta tra file e blocco, anteprima di stampa | Configurazione scritta e riletta senza perdite; anteprima uguale al PDF salvato |
 | 5 ✅ | Avvisi: link, configurazione, markdownlint, marcatori START/STOP, avvisi tradotti, Correggi / Spegni nel pannello e nell'editor | Avvisi corretti sul progetto di prova; regole spente rispettate |
 | 6 | Installer, associazioni, PATH, menu del tasto destro, aggiornamenti, GitHub Actions | Installazione e disinstallazione pulite su un PC senza Node, Pandoc o Git; aggiornamento da una release di prova |
 | 7 | Estensione VS Code: anteprima in webview, comando di esportazione tramite `bindmd --export` | Anteprima e PDF dal progetto di prova in VS Code |
-| 8 | Firma del codice (se fattibile); poi Linux; poi valutazione dell'eliminazione di Pandoc | Secondo il caso |
+| 8 | Git integrato (6.6), solo dopo la prima release pubblicata: prima sola lettura, poi commit e branch, poi sincronizzazione con GitHub e con repository bare su disco di rete | Confronto e cronologia corretti sul progetto di prova; commit, pull e push verso GitHub e verso un repository bare in una cartella condivisa, letti poi senza errori da Git |
+| 9 | Firma del codice (se fattibile); poi Linux; poi valutazione dell'eliminazione di Pandoc | Secondo il caso |
 
 ## 9. Da verificare durante i lavori
 
@@ -351,7 +405,7 @@ Ordine delle regole markdownlint, dal più forte: `lint.rules` della configurazi
 - Il font delle emoji scaricato da Google Fonts contiene sia COLRv1 sia SVG (25 MB): togliere la tabella SVG prima di impacchettare (fase 6).
 - Pandoc 3.14 per Windows pesa 240 MB: valutare la compressione nel pacchetto (fase 6).
 - ✅ I messaggi degli avvisi prodotti da `core` restano in inglese (riga di comando); ogni avviso ha un codice e dei valori che l'interfaccia traduce (`shared/warnings.ts`).
-- ✅ **Resa del testo in Acrobat con zoom molto alto** (segnalata il 4/12/2026): Chromium scriveva i font *variabili* come Type 3 (contorni senza hinting), che Acrobat mostra più spessi e sfocati. Risolto con i font *statici* (Noto Sans Regular, Italic, SemiBold, SemiBoldItalic, Bold, BoldItalic dal repository notofonts, versione con hinting; JetBrains Mono Regular, Italic, Bold, BoldItalic dal repository JetBrains), ora incorporati come TrueType (CID). Restano Type 3 solo le emoji a colori, inevitabile. Impaginazione invariata (80 pagine). Arial nel PDF di prova viene da un'immagine SVG del progetto stesso. Controllo: `node scripts/pdf-fonts.mjs <file.pdf>`.
+- ✅ **Resa del testo in Acrobat con zoom molto alto** (segnalata il 4/12/2026): Chromium scriveva i font _variabili_ come Type 3 (contorni senza hinting), che Acrobat mostra più spessi e sfocati. Risolto con i font _statici_ (Noto Sans Regular, Italic, SemiBold, SemiBoldItalic, Bold, BoldItalic dal repository notofonts, versione con hinting; JetBrains Mono Regular, Italic, Bold, BoldItalic dal repository JetBrains), ora incorporati come TrueType (CID). Restano Type 3 solo le emoji a colori, inevitabile. Impaginazione invariata (80 pagine). Arial nel PDF di prova viene da un'immagine SVG del progetto stesso. Controllo: `node scripts/pdf-fonts.mjs <file.pdf>`.
 
 ## 10. Sviluppo
 
@@ -365,4 +419,4 @@ npx electron packages/app        # avvia l'interfaccia
 npx electron packages/app --export <cartella|file.md> [-o file.pdf] [--config file.yaml] [--as-project] [--keep] [--open]
 ```
 
-Strumenti di verifica in `scripts/`: `ui-shot.mjs` (avvia l'interfaccia con un profilo separato, esegue passi in JavaScript, apre seconde istanze e salva schermate: `node scripts/ui-shot.mjs <cartella> <passi.json> -- <argomenti>`), `compare-pdf.mjs` (controllo dell'indice e confronto con un PDF di riferimento) e `render-pages` (pagine del PDF in PNG con pdf.js dentro Electron: `npx electron scripts/render-pages <pdf> <cartella> 1,2,5-7`). Progetti di prova in `test/fixtures/` (nel repository) e in `test/external/` (scaricati, non in Git): [dual-framework-library-guide](https://github.com/FMazz97/dual-framework-library-guide), tag 1.1.0, con il PDF prodotto da [md2pdf](https://github.com/FMazz97/md2pdf) preso dalla release. Né i progetti di prova né gli script di verifica finiscono nell'installer.
+Strumenti di verifica in `scripts/`: `ui-shot.mjs` (avvia l'interfaccia con un profilo separato, esegue passi in JavaScript, tasti, clic e trascinamenti veri con il mouse (passo `drag`, tramite l'intercettazione dei trascinamenti di DevTools), apre seconde istanze e salva schermate: `node scripts/ui-shot.mjs <cartella> <passi.json> -- <argomenti>`), `compare-pdf.mjs` (controllo dell'indice e confronto con un PDF di riferimento) e `render-pages` (pagine del PDF in PNG con pdf.js dentro Electron: `npx electron scripts/render-pages <pdf> <cartella> 1,2,5-7`). Progetti di prova in `test/fixtures/` (nel repository) e in `test/external/` (scaricati, non in Git): [dual-framework-library-guide](https://github.com/FMazz97/dual-framework-library-guide), tag 1.1.0, con il PDF prodotto da [md2pdf](https://github.com/FMazz97/md2pdf) preso dalla release. Né i progetti di prova né gli script di verifica finiscono nell'installer.

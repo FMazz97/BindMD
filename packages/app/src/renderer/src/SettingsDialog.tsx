@@ -1,9 +1,9 @@
 // Application settings (saved in the user's profile, never in the project).
-import { useContext, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FONT_SIZES, type AppSettings, type LanguageSetting, type ThemeSetting } from '../../shared/types';
-import { ruleDescription } from '../../shared/warnings';
 import { IconClose } from './icons';
-import { LanguageContext, useT } from './i18n';
+import { useT } from './i18n';
+import { RuleList } from './RuleList';
 
 interface Props {
   settings: AppSettings;
@@ -18,7 +18,6 @@ const FLAGS: Flag[] = ['autosave', 'scrollSync', 'previewCodeColors', 'lint', 'o
 /** markdownlint rules on or off: the user's choices are kept only where they differ from the defaults. */
 function LintRules({ settings, onChange }: Pick<Props, 'settings' | 'onChange'>) {
   const t = useT();
-  const lang = useContext(LanguageContext);
   const [defaults, setDefaults] = useState<Record<string, boolean> | null>(null);
   useEffect(() => { void window.bindmd.lintDefaults().then(setDefaults); }, []);
   if (!defaults) return null;
@@ -30,15 +29,7 @@ function LintRules({ settings, onChange }: Pick<Props, 'settings' | 'onChange'>)
   return (
     <>
       <div className="hint">{t('lintRulesHint')}</div>
-      <div className="rules">
-        {Object.keys(defaults).map((rule) => (
-          <label key={rule} className="check rule">
-            <input type="checkbox" checked={settings.lintRules[rule] ?? defaults[rule]} onChange={(e) => set(rule, e.target.checked)} />
-            <span className="code">{rule}</span>
-            <span>{ruleDescription(lang, rule)}</span>
-          </label>
-        ))}
-      </div>
+      <RuleList rules={Object.keys(defaults)} checked={(rule) => settings.lintRules[rule] ?? defaults[rule]} onToggle={set} />
     </>
   );
 }

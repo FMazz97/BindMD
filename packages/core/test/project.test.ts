@@ -2,7 +2,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { defaultPdfName, firstHeading, loadProject } from '../src/project/project.js';
+import { defaultPdfName, firstHeading, loadProject, safeFileName, withSettings } from '../src/project/project.js';
+import { normalizeConfig } from '../src/config/schema.js';
+import { blockingProblems } from '../src/build/geometry.js';
 import { expandFiles, makeExcluder, scanMarkdown } from '../src/project/scan.js';
 import { opensAsProject } from '../src/config/load.js';
 import { alignConfig } from '../src/config/align.js';
@@ -92,6 +94,22 @@ describe('loadProject', () => {
     expect(p.singleFile).toBe(false);
     expect(p.files[0]).toBe('README.md');
   });
+  it('takes the language of the document from the app when the configuration has none', async () => {
+    expect((await loadProject(root, { lang: 'it' })).lang).toBe('it');
+    expect((await loadProject(root)).lang).toBe('en');
+    const p = await withSettings(await loadProject(root, { lang: 'it' }), { lang: 'en' });
+    expect(p.lang).toBe('en');
+    expect((await withSettings(p, { lang: '' })).lang).toBe('it');
+  });
+});
+
+describe('blockingProblems', () => {
+  it('stops the export when the page number takes a position with text', async () => {
+    const c = normalizeConfig({ footer: { pageNumber: 'right', right: 'Draft' } }, '').config;
+    const problems = await blockingProblems(c, root);
+    expect(problems.map((w) => [w.code, w.severity])).toEqual([['footerNumberHidesText', 'error']]);
+    expect(await blockingProblems(normalizeConfig({}, '').config, root)).toEqual([]);
+  });
 });
 
 describe('firstHeading', () => {
@@ -99,12 +117,32 @@ describe('firstHeading', () => {
     const md = '<!--bindmd\n# not a title\n-->\n```md\n# not a title either\n```\n# Real title #\n';
     expect(firstHeading(md)).toBe('Real title');
   });
+  it('reads a heading on the first line of a file with BOM', () => {
+    expect(firstHeading('﻿# Readme\n\nText.\n')).toBe('Readme');
+  });
 });
 
 describe('defaultPdfName', () => {
   it('builds <Title>_<Version>.pdf with safe characters', () => {
-    const p = { title: 'My Guide: part 1/2', version: 'v1.0', config: { output: '' } } as never;
+    const p = { title: 'My Guide: part 1/2', version: 'v1.0', config: { output: '', outputUnderscore: false } } as never;
+    expect(defaultPdfName(p)).toBe('My Guide_part 1_2_v1.0.pdf');
+  });
+  it('turns spaces into "_" when asked', () => {
+    const p = { title: 'My  Guide: part 1/2', version: 'v1.0', config: { output: '', outputUnderscore: true } } as never;
     expect(defaultPdfName(p)).toBe('My_Guide_part_1_2_v1.0.pdf');
+  });
+  it('makes the name of "output" safe as well, and adds .pdf', () => {
+    const p = { title: 'T', version: '', config: { output: 'sub\\Rapporto "finale".', outputUnderscore: false } } as never;
+    expect(defaultPdfName(p)).toBe('Rapporto_finale_.pdf');
+    const q = { title: 'T', version: '', config: { output: 'con.pdf', outputUnderscore: false } } as never;
+    expect(defaultPdfName(q)).toBe('_con.pdf');
+  });
+});
+
+describe('safeFileName', () => {
+  it('removes dots and spaces at the ends and characters invalid on Windows', () => {
+    expect(safeFileName('  a<b>c|d?.  ')).toBe('a_b_c_d_');
+    expect(safeFileName('a  b\tc')).toBe('a b_c');
   });
 });
 

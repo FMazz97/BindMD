@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PDFDocument } from 'pdf-lib';
-import { BANDS, computeGeometry, PX_PER_MM, type Geometry } from '../build/geometry.js';
+import { BANDS, computeGeometry, ExportBlocked, FOOTER_CLASHES, PX_PER_MM, type Geometry } from '../build/geometry.js';
 import { assembleHtml, esc, fontFaceCss, today, tocTitleFor } from '../build/html.js';
 import { convertAll } from '../pandoc/pandoc.js';
 import type { Project, Resources, Warning } from '../types.js';
@@ -206,7 +206,10 @@ export async function exportPdf(project: Project, printer: Printer, res: Resourc
   const dir = await mkdtemp(join(tmpdir(), 'bindmd-'));
   try {
     // image paths of the configuration are already relative to the root (config/load.ts)
+    const before = warnings.length;
     const g = await computeGeometry(project.config, project.root, warnings);
+    const blocking = warnings.slice(before).filter((w) => w.code && FOOTER_CLASHES.has(w.code));
+    if (blocking.length) throw new ExportBlocked(blocking);
 
     progress(`Pandoc: ${project.files.length} files`, 'pandoc');
     const fragments = await convertAll(project, res, warnings);

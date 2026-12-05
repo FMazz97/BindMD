@@ -1,9 +1,10 @@
 // Command line: bindmd --export <folder|file.md> [-o <file.pdf>] [--config <file.yaml>] [--as-project] [--keep] [--open]
 // Generates the PDF without showing any window. Exit code 0 on success, 1 on error.
 import { shell } from 'electron';
-import { writeFile } from 'node:fs/promises';
-import { isAbsolute, join, resolve } from 'node:path';
-import { defaultPdfName, exportPdf, loadProject, type Warning } from '@bindmd/core';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { defaultPdfName, ExportBlocked, exportPdf, loadProject, pdfFolder, type Warning } from '@bindmd/core';
+import { uiLanguage } from './language.js';
 import { ElectronPrinter } from './printer.js';
 import { resolveResources } from './resources.js';
 
@@ -42,13 +43,14 @@ export async function runExport(args: CliArgs): Promise<number> {
   try {
     const res = resolveResources();
     const t0 = Date.now();
-    const project = await loadProject(resolve(args.export!), { externalConfig: args.config, asProject: args.asProject });
+    const project = await loadProject(resolve(args.export!), { externalConfig: args.config, asProject: args.asProject, lang: uiLanguage() });
     log(`Project: ${project.root}`);
     log(`Title: ${project.title}${project.version ? `  Version: ${project.version}` : ''}  Files: ${project.files.length}`);
     const result = await exportPdf(project, new ElectronPrinter(), res, { keepBuild: args.keep, onProgress: log });
     const out = args.output
       ? (isAbsolute(args.output) ? args.output : resolve(args.output))
-      : join(project.root, defaultPdfName(project));
+      : join(pdfFolder(project), defaultPdfName(project));
+    await mkdir(dirname(out), { recursive: true });
     await writeFile(out, result.pdf);
     for (const w of result.warnings) log(formatWarning(w));
     if (result.buildDir) log(`Intermediate files: ${result.buildDir}`);
@@ -56,6 +58,11 @@ export async function runExport(args: CliArgs): Promise<number> {
     if (args.open) await shell.openPath(out);
     return 0;
   } catch (e) {
+    if (e instanceof ExportBlocked) {
+      process.stderr.write('ERROR: the print settings overlap in the footer; fix them and export again:\n');
+      for (const p of e.problems) process.stderr.write(`  - ${p.message}\n`);
+      return 1;
+    }
     process.stderr.write(`ERROR: ${(e as Error).stack ?? e}\n`);
     return 1;
   }

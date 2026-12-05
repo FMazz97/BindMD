@@ -13,7 +13,6 @@ export const FORMAT_RULES: Configuration = {
   MD010: { code_blocks: false },            // tabs in code blocks are content
   MD013: false,                             // line length: no fix
   MD033: false,                             // inline HTML is allowed (the <!--bindmd block, <br>, ...)
-  MD041: false,                             // the first line may be the <!--bindmd block
   MD049: { style: 'underscore' },           // _italic_, as the toolbar writes it
   MD050: { style: 'asterisk' },             // **bold**, as the toolbar writes it
   MD060: { style: 'compact' },              // | a | b | and | --- | --- |
