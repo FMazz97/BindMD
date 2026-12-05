@@ -166,6 +166,7 @@ async function twoPassPrint(page: PrintPage, project: Project, g: Geometry, warn
   progress('  code colors', 'layout');
   await page.evaluate(call('codeColors'));
   await page.evaluate(call('partialTasks'));
+  await page.evaluate(call('openDetails'));
 
   // Blocks taller than 40% of the text area may split across pages; smaller ones stay whole.
   await page.evaluate(call('markBreakable', 0.4 * g.contentHeightMm * PX_PER_MM));

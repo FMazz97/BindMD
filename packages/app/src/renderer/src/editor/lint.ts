@@ -4,7 +4,7 @@
 import { linter, lintGutter, type Action, type Diagnostic } from '@codemirror/lint';
 import { ViewPlugin } from '@codemirror/view';
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
-import { StateEffect, type Extension } from '@codemirror/state';
+import { StateEffect, type EditorState, type Extension } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { WarningInfo } from '../../../shared/types';
 
@@ -35,6 +35,25 @@ export function applyLineFix(view: EditorView, fix: NonNullable<WarningInfo['fix
 }
 
 /**
+ * Number of the line with the </details> that closes a section open in lines `from`..`to` (nested sections counted),
+ * when that is past `to`; null if the lines open no section or it closes within them.
+ */
+export function detailsEnd(state: EditorState, from: number, to: number): number | null {
+  const doc = state.doc;
+  let depth = 0;
+  let opened = false;
+  for (let n = from; n <= doc.lines; n++) {
+    const text = doc.line(n).text;
+    for (const m of text.matchAll(/<(\/?)details\b[^>]*>/gi)) {
+      if (m[1]) depth--;
+      else { depth++; opened = true; }
+    }
+    if (n >= to && (!opened || depth <= 0)) return opened && n > to ? n : null;
+  }
+  return null;
+}
+
+/**
  * Turns a markdownlint rule off around one line: "<!--START_no_lint MD038-->" before the block that holds it (paragraph,
  * list, table, heading, ...) and "<!--STOP_no_lint MD038-->" after it, each on its own line with a blank line, so the
  * Markdown around them does not change.
@@ -49,7 +68,11 @@ export function disableRuleAt(view: EditorView, lineNo: number, rule: string, ma
   while (node.parent && node.parent.name !== 'Document') node = node.parent;
   const isBlock = node.parent?.name === 'Document';
   const first = isBlock ? doc.lineAt(node.from) : line;
-  const last = isBlock ? doc.lineAt(Math.max(node.from, node.to - 1)) : line;
+  let last = isBlock ? doc.lineAt(Math.max(node.from, node.to - 1)) : line;
+  // a <details> section is one block for the reader, but for the parser its HTML ends at the first blank line:
+  // the markers go around the whole section, after its </details>
+  const section = detailsEnd(state, first.number, last.number);
+  if (section) last = doc.line(section);
   // markers already around the block (an earlier "Turn off"): the rule joins them, never a second pair
   const near = (from: number, step: 1 | -1) => {
     for (let n = from; n >= 1 && n <= doc.lines; n += step) {

@@ -2,7 +2,7 @@
  * Live preview page. Talks to the host (the app window) with postMessage.
  * Host → page:
  *   { type: 'options', dark, mono, pageWidth, zoom }   theme, code without colors, width of the PDF text area (px),
- *                                                  zoom (0 = fit to the width, never below MIN_FIT)
+ *                                                  zoom (0 = fit to the width, between MIN_FIT and MAX_FIT)
  *   { type: 'render', html, scrollTop? }           new HTML of the file
  *   { type: 'scrollTo', top }                      scroll position (synchronized scrolling)
  *   { type: 'reveal', frag }                       scrolls to the heading with this anchor
@@ -13,6 +13,8 @@
  *   { type: 'open', file, frag }                   link to another file of the project
  *   { type: 'external', url }                      web or mail link
  *   { type: 'zoom', value }                        zoom in use (after fitting)
+ *   { type: 'zoomStep', dir }                      Ctrl + wheel or Ctrl + +/-/0 on the page: 1 bigger, -1 smaller,
+ *                                                  0 back to fitting
  *   { type: 'task', index, checked }               task box clicked: index among the task boxes, new state
  */
 (function () {
@@ -21,6 +23,7 @@
   var pageWidth = 0;
   var zoom = 0;                 // 0 = fit to the width
   var MIN_FIT = 0.5;            // fitting never shrinks below this: the page scrolls sideways instead
+  var MAX_FIT = 1.25;           // nor grows above this, when there is room
   var programmatic = 0;   // time of the last scroll made by the host: its scroll events are not reported
   var pendingReveal = '';
 
@@ -30,7 +33,8 @@
   function fit() {
     if (!pageWidth) return;
     var z = zoom;
-    if (!z) z = Math.max(MIN_FIT, Math.min(1, document.documentElement.clientWidth / (pageWidth + 64)));
+    // fitted to the room, rounded down to whole percents (no blurry fractions, a stable number in the zoom bar)
+    if (!z) z = Math.floor(100 * Math.max(MIN_FIT, Math.min(MAX_FIT, document.documentElement.clientWidth / (pageWidth + 64)))) / 100;
     main.style.zoom = z === 1 ? '' : String(z);
     if (z !== lastZoom) { lastZoom = z; post({ type: 'zoom', value: z }); }
   }
@@ -102,6 +106,25 @@
     doc = document.getElementById('doc');
     main = document.querySelector('main');
     window.addEventListener('resize', function () { fit(); layout(); });
+    // Ctrl + wheel, Ctrl + +/-/0 on the preview: zoom steps, chosen by the host (it keeps the zoom)
+    // (a touchpad sends many small deltas: one step for each notch's worth)
+    var wheelSum = 0;
+    window.addEventListener('wheel', function (e) {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      wheelSum += e.deltaY;
+      if (Math.abs(wheelSum) < 50) return;
+      post({ type: 'zoomStep', dir: wheelSum < 0 ? 1 : -1 });
+      wheelSum = 0;
+    }, { passive: false });
+    document.addEventListener('keydown', function (e) {
+      if (!e.ctrlKey || e.altKey) return;
+      var dir = e.key === '+' || e.key === '=' || e.code === 'NumpadAdd' ? 1
+        : e.key === '-' || e.code === 'NumpadSubtract' ? -1 : e.key === '0' || e.code === 'Numpad0' ? 0 : null;
+      if (dir === null) return;
+      e.preventDefault();
+      post({ type: 'zoomStep', dir: dir });
+    });
     window.addEventListener('scroll', function () {
       if (Date.now() - programmatic < 150) return;
       post({ type: 'scroll', top: window.scrollY });

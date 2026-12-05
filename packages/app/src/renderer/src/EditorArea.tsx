@@ -1,8 +1,9 @@
 // Tabs, Markdown editor and live preview of the open workspace.
 import { EditorState } from '@codemirror/state';
+import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import type { AppSettings, Language, UnsavedChoice, WarningInfo, WorkspaceInfo } from '../../shared/types';
+import { DEFAULT_SETTINGS, FONT_SIZES, type AppSettings, type Language, type UnsavedChoice, type WarningInfo, type WorkspaceInfo } from '../../shared/types';
 import type { ConfirmRequest } from './ConfirmDialog';
 import { t as translate } from '../../shared/i18n';
 import { warningText } from '../../shared/warnings';
@@ -14,6 +15,8 @@ import { Preview, type PreviewHandle } from './Preview';
 import { FormatBar } from './FormatBar';
 import { replaceText, toggleTask } from './editor/formatting';
 import { applyLineFix, disableRuleAt, lintExtension, relint } from './editor/lint';
+import { imageAt, insertImage, type ImageTarget } from './editor/images';
+import { ImageDialog, type ImageRequest } from './ImageDialog';
 
 const api = window.bindmd;
 const PREVIEW_DELAY = 300;
@@ -52,6 +55,9 @@ export interface EditorAreaHandle {
   fixWarning(w: WarningInfo): Promise<boolean>;
   /** "Turn off" of a markdownlint warning: START/STOP markers around its block */
   disableWarning(w: WarningInfo): Promise<boolean>;
+  /** Undo / Redo in the open file (toolbar buttons, as Ctrl+Z / Ctrl+Y) */
+  undo(): void;
+  redo(): void;
 }
 
 interface Props {
@@ -62,7 +68,13 @@ interface Props {
   toast: (t: Toast) => void;
   onActiveChange: (rel: string | null) => void;
   onDirtyChange: (dirty: boolean) => void;
+  /** What Undo / Redo can do in the open file (buttons of the toolbar) */
+  onHistoryChange?: (h: { undo: boolean; redo: boolean }) => void;
+  /** Zoom of the preview: 0 = fit to the room (50%–125%), otherwise the factor chosen in this session */
+  previewZoom: number;
   onZoomChange: (zoom: number) => void;
+  /** New font size of the editor (Ctrl + wheel, Ctrl + +/-/0 in the editor) */
+  onFontSize: (px: number) => void;
   /** Warnings of the open file checked from its current text (they replace those read from the disk) */
   onLiveWarnings?: (rel: string, warnings: WarningInfo[]) => void;
   /** Asks a question in a dialog of the app; resolves with the value of the chosen button */
@@ -113,6 +125,8 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   const activeRef = useRef<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [split, setSplit] = useState(0.5);
+  // "Image" dialog: the request and the image of the text being edited (null: a new one at the cursor)
+  const [imageReq, setImageReq] = useState<(ImageRequest & { target: ImageTarget | null }) | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const panes = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -219,11 +233,31 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   }, [t]);
   formatRef.current = () => void formatDocument();
 
+  /** "Image" button: on an image, edits it; else a new one at the cursor (the selected text as its description). */
+  const openImageDialog = useCallback(() => {
+    const v = view.current;
+    const path = activeRef.current;
+    if (!v || !path) return;
+    const target = imageAt(v.state);
+    const sel = v.state.selection.main;
+    const selected = sel.empty ? '' : v.state.sliceDoc(sel.from, sel.to);
+    setImageReq({
+      file: path, target, editing: !!target,
+      initial: target?.spec ?? { src: '', alt: selected.includes('\n') ? '' : selected.trim(), align: 'left', width: '', height: '', caption: '' },
+    });
+  }, []);
+
+  /** Tells the toolbar whether Undo / Redo have something to do in the open file. */
+  const reportHistory = (state: EditorState | null) => {
+    propsRef.current.onHistoryChange?.({ undo: !!state && undoDepth(state) > 0, redo: !!state && redoDepth(state) > 0 });
+  };
+
   const onDocChanged = (v: EditorView) => {
     const path = activeRef.current;
     const d = path ? docs.current.get(path) : undefined;
     if (!d) return;
     d.state = v.state;
+    reportHistory(v.state);
     anchorCache.current = null;
     refreshTabs();
     if (d.kind === 'md') schedulePreview(d.path);
@@ -280,6 +314,33 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     return () => { ro.disconnect(); v.destroy(); view.current = null; };
   }, [extensions, syncPreviewToEditor]);
 
+  /** One font size bigger (1) or smaller (-1) in the editor; 0 = back to the default size */
+  const fontStep = (dir: 1 | -1 | 0) => {
+    const cur = propsRef.current.settings.editorFontSize;
+    const next = dir === 0 ? DEFAULT_SETTINGS.editorFontSize
+      : dir > 0 ? FONT_SIZES.find((s) => s > cur) : [...FONT_SIZES].reverse().find((s) => s < cur);
+    if (next && next !== cur) propsRef.current.onFontSize(next);
+  };
+  const fontStepRef = useRef(fontStep);
+  fontStepRef.current = fontStep;
+
+  // Ctrl + wheel over the editor: font size (a touchpad sends many small deltas: one step for each notch's worth)
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    let sum = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      sum += e.deltaY;
+      if (Math.abs(sum) < 50) return;
+      fontStepRef.current(sum < 0 ? 1 : -1);
+      sum = 0;
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
   // a new font size changes the height of every line: CodeMirror measures them again
   useEffect(() => {
     const v = view.current;
@@ -306,6 +367,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     setActive(path);
     propsRef.current.onActiveChange(path);
     const d = path ? docs.current.get(path) : undefined;
+    reportHistory(d && d.kind !== 'image' && d.state ? d.state : null);
     if (v && d && d.kind !== 'image' && d.state) {
       v.setState(d.state);
       v.dispatch({ effects: phrasesCompartment.reconfigure(phrasesFor(propsRef.current.lang)) });
@@ -422,6 +484,8 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
       v.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'center' }) });
       setTimeout(() => v.focus(), 0);
     },
+    undo: () => { const v = view.current; if (v && activeRef.current) { undo(v); v.focus(); } },
+    redo: () => { const v = view.current; if (v && activeRef.current) { redo(v); v.focus(); } },
     fixWarning: async (w) => {
       const v = await editorOf(w.file);
       if (!v || !w.fix) return false;
@@ -576,13 +640,21 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
       )}
       <div ref={panes} className="panes" style={{ gridTemplateColumns: isMd ? `${split}fr 4px ${1 - split}fr` : '1fr 0 0', display: isText ? 'grid' : 'none' }}>
         <div className="editor-col">
-          {isMd && <FormatBar view={() => view.current} onFormat={formatDocument} />}
-          <div ref={host} className="editor-host" style={{ ['--editor-font-size' as string]: `${settings.editorFontSize}px` }} />
+          {isMd && <FormatBar view={() => view.current} onFormat={formatDocument} onImage={openImageDialog} markers={() => propsRef.current.ws.lintMarkers} />}
+          <div ref={host} className="editor-host" style={{ ['--editor-font-size' as string]: `${settings.editorFontSize}px` }}
+            onKeyDown={(e) => {
+              if (!e.ctrlKey || e.altKey) return;
+              const dir = e.key === '+' || e.key === '=' || e.code === 'NumpadAdd' ? 1
+                : e.key === '-' || e.code === 'NumpadSubtract' ? -1 : e.key === '0' || e.code === 'Numpad0' ? 0 : null;
+              if (dir === null) return;
+              e.preventDefault();
+              fontStep(dir);
+            }} />
         </div>
         <div className="splitter" onMouseDown={startResize} style={isMd ? undefined : { display: 'none' }} />
         <div className="preview-host" style={isMd ? undefined : { display: 'none' }}>
           <Preview ref={preview} dark={dark} mono={!settings.previewCodeColors} pageWidth={ws.pageWidthPx}
-            zoom={settings.previewZoom} onZoom={props.onZoomChange}
+            zoom={props.previewZoom} onZoom={props.onZoomChange}
             onLayout={(headings, height) => {
               previewLayout.current = { headings, height };
               anchorCache.current = null;
@@ -608,6 +680,11 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
         </div>
       )}
       {!activeDoc && <div className="empty">{t('selectFile')}</div>}
+      {imageReq && (
+        <ImageDialog req={imageReq}
+          onSubmit={(spec) => { if (view.current && activeRef.current === imageReq.file) insertImage(view.current, spec, imageReq.target, propsRef.current.ws.lintMarkers); }}
+          onClose={() => { setImageReq(null); view.current?.focus(); }} />
+      )}
     </div>
   );
 });

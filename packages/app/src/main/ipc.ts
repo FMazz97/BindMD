@@ -1,10 +1,11 @@
 // Handlers for the calls of the interface (window.bindmd, see src/preload).
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, type MenuItemConstructorOptions } from 'electron';
-import { writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell, type MenuItemConstructorOptions } from 'electron';
+import { constants as fsConstants } from 'node:fs';
+import { copyFile, writeFile } from 'node:fs/promises';
+import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
 import { alignConfig, checkFile, defaultLintRules, defaultPdfName, exportPdf, formatMarkdown, readMarkdownlintFile, renderPreview } from '@bindmd/core';
 import type {
-  AppSettings, ExportOutcome, FileText, Language, SystemInfo, TreeAction, WorkspaceInfo,
+  AppSettings, ExportOutcome, FileText, ImagePick, Language, SystemInfo, TreeAction, WorkspaceInfo,
 } from '../shared/types.js';
 import { create, FileError, readText, renameEntry, trash, Watcher, writeText } from './files.js';
 import { ElectronPrinter } from './printer.js';
@@ -145,6 +146,18 @@ export function guardClose(win: BrowserWindow) {
   });
 }
 
+/** An image chosen for the document `rel`: its path from the document, whether it is in the project, its size. */
+function imagePick(root: string, rel: string, abs: string): ImagePick {
+  const fromRoot = relative(root, abs);
+  const size = nativeImage.createFromPath(abs).getSize();   // 0 x 0 for SVG
+  return {
+    src: relative(join(root, dirname(rel)), abs).split(sep).join('/'),
+    abs,
+    inside: !!fromRoot && !fromRoot.startsWith('..') && !isAbsolute(fromRoot),
+    ...(size.width && size.height ? { width: size.width, height: size.height } : {}),
+  };
+}
+
 export function registerIpc(getWindow: () => BrowserWindow | null) {
   windowRef = getWindow;
   const win = () => {
@@ -213,6 +226,35 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     return checkFile(project, rel, text, { markdownlint: s.lint, appRules: s.lintRules }).map((w) => ({ ...w }));
   });
   ipcMain.handle('lint:defaults', () => defaultLintRules());
+  // "Image" dialog: choose an image file (from the folder of the document), copy it next to the document
+  ipcMain.handle('image:pick', async (_e, rel: string) => {
+    const project = currentProject();
+    if (!project) return null;
+    const lang = uiLanguage();
+    const r = await dialog.showOpenDialog(win(), {
+      title: t(lang, 'imgPickTitle'), defaultPath: join(project.root, dirname(rel)),
+      filters: [{ name: t(lang, 'imgFilter'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp'] }], properties: ['openFile'],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    return imagePick(project.root, rel, r.filePaths[0]);
+  });
+  ipcMain.handle('image:copy', async (_e, rel: string, abs: string) => {
+    const project = currentProject();
+    if (!project) throw new Error(t(uiLanguage(), 'noWorkspace'));
+    const dir = join(project.root, dirname(rel));
+    const ext = extname(abs);
+    const stem = basename(abs, ext);
+    // never over an existing file: name-1.png, name-2.png, ...
+    for (let i = 0; ; i++) {
+      const dest = join(dir, i ? `${stem}-${i}${ext}` : `${stem}${ext}`);
+      try {
+        await copyFile(abs, dest, fsConstants.COPYFILE_EXCL);
+        return imagePick(project.root, rel, dest);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST' || i > 999) throw e;
+      }
+    }
+  });
   ipcMain.handle('preview', async (_e, rel: string, text: string) => {
     const project = currentProject();
     if (!project) throw new Error(t(uiLanguage(), 'noWorkspace'));

@@ -37,6 +37,8 @@ export const IconPdf = () => (
 export const IconReload = () => (
   <Svg><path d="M13.5 8A5.5 5.5 0 1 1 11.8 4" /><path d="M12 1.5V4.5H9" /></Svg>
 );
+export const IconUndo = () => <Svg><path d="M5.5 3 2.5 6l3 3" /><path d="M2.5 6h7a4 4 0 0 1 0 8H7" /></Svg>;
+export const IconRedo = () => <Svg><path d="m10.5 3 3 3-3 3" /><path d="M13.5 6h-7a4 4 0 0 0 0 8H9" /></Svg>;
 export const IconClose = () => <Svg><path d="m4 4 8 8M12 4l-8 8" /></Svg>;
 export const IconAlert = () => (
   <Svg><path d="M8 1.8 14.6 13.5H1.4Z" /><path d="M8 6v3.5M8 11.4v.1" /></Svg>

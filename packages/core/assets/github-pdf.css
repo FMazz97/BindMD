@@ -28,7 +28,7 @@ section.doc > :first-child { margin-top: 0; }
 h1, h2, h3, h4, h5, h6 { break-after: avoid; break-inside: avoid; }   /* a heading is never left alone at the bottom of a page */
 p { orphans: 3; widows: 3; }
 p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), p:has(+ blockquote) { break-after: avoid; }
-pre, table, tr, blockquote, ul, ol, li, figure, img, .cover,
+pre, table, tr, blockquote, ul, ol, li, figure, img, .img-block,
 div.note, div.tip, div.important, div.warning, div.caution { break-inside: avoid; }
 thead { display: table-header-group; }
 /* Very tall blocks (class added by page.js) may split across pages; otherwise they would jump to the next page and leave gaps */
@@ -57,8 +57,11 @@ hr { height: 0; border: 0; border-bottom: 1px solid var(--border); margin: 1.5em
 
 /* ---- Images ---- */
 img { max-width: 100%; height: auto; }
-.cover { text-align: center; margin: 0 0 1.5em; }
-.cover p { margin: 0; }
+.img-block { margin: 0 0 16px; }
+.img-block.align-center { text-align: center; }
+.img-block.align-right { text-align: right; }
+.img-block p { margin: 0; }
+.img-block .img-caption { margin-top: 4px; font-size: 85%; color: var(--muted); }
 
 /* ---- Code ---- */
 code, pre, tt { font-family: var(--font-mono); }
@@ -80,6 +83,9 @@ colgroup { display: none; }
 /* ---- Quotes ---- */
 blockquote { padding: 0 1em; color: var(--muted); border-left: .25em solid var(--border); }
 blockquote > :last-child { margin-bottom: 0; }
+details { margin: 0 0 16px; }
+details > summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+details > :last-child { margin-bottom: 0; }
 
 /* ---- GitHub alerts: > [!NOTE] / TIP / IMPORTANT / WARNING / CAUTION ---- */
 div.note, div.tip, div.important, div.warning, div.caution {

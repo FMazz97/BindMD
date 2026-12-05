@@ -8,7 +8,7 @@ import { ConfirmDialog, type ConfirmRequest } from './ConfirmDialog';
 import { t as translate } from '../../shared/i18n';
 import { warningText } from '../../shared/warnings';
 import {
-  IconAlert, IconCheck, IconClose, IconFolder, IconGear, IconMarkdown, IconPdf, IconReload, IconSave,
+  IconAlert, IconCheck, IconClose, IconFolder, IconGear, IconMarkdown, IconPdf, IconRedo, IconReload, IconSave, IconUndo,
 } from './icons';
 import { LanguageContext } from './i18n';
 import { SettingsDialog } from './SettingsDialog';
@@ -38,6 +38,9 @@ export function App() {
   /** Asks a question in a dialog of the app (it follows the theme, the Windows message box does not) */
   const ask = useCallback((req: ConfirmRequest) => new Promise<string>((resolve) => setQuestion({ ...req, resolve })), []);
   const [dirty, setDirty] = useState(false);
+  const [history, setHistory] = useState({ undo: false, redo: false });
+  // zoom of the preview: automatic at every start, changed by hand only for this session
+  const [previewZoom, setPreviewZoom] = useState(0);
   const editor = useRef<EditorAreaHandle>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [exportStage, setExportStage] = useState<ExportStage | 'start' | null>(null);
@@ -365,7 +368,14 @@ export function App() {
     const isCheck = (w: WarningInfo) => w.source === 'lint' || w.source === 'links';
     const general = (exportWarnings ?? ws?.warnings ?? []).filter((w) => !isCheck(w));
     const checks = (ws?.warnings ?? []).filter((w) => isCheck(w) && !(w.file && liveWarnings.has(w.file)));
-    return [...general, ...checks, ...[...liveWarnings.values()].flat()];
+    // print order: general warnings first, then the files as in the PDF (the others after, by name), then the lines
+    const order = new Map((ws?.files ?? []).map((f, i) => [f, i]));
+    const rank = (w: WarningInfo) => (!w.file ? -1 : order.get(w.file) ?? order.size);
+    return [...general, ...checks, ...[...liveWarnings.values()].flat()]
+      .map((w, i) => ({ w, i }))
+      .sort((a, b) => rank(a.w) - rank(b.w) || (a.w.file && b.w.file && rank(a.w) === order.size ? a.w.file.localeCompare(b.w.file) : 0)
+        || (a.w.line ?? 0) - (b.w.line ?? 0) || (a.w.column ?? 0) - (b.w.column ?? 0) || a.i - b.i)
+      .map((x) => x.w);
   }, [exportWarnings, ws, liveWarnings]);
   const errors = warnings.filter((w) => w.severity === 'error').length;
 
@@ -396,6 +406,9 @@ export function App() {
             <button className="btn" onClick={() => void editor.current?.saveAll()} disabled={!dirty} title={`${t('saveAll')} (Ctrl+S: ${t('save').toLowerCase()})`}>
               <IconSave />{t('saveAll')}
             </button>
+            <button className="btn icon" onClick={() => editor.current?.undo()} disabled={!history.undo} title={`${t('undo')} (Ctrl+Z)`}><IconUndo /></button>
+            <button className="btn icon" onClick={() => editor.current?.redo()} disabled={!history.redo} title={`${t('redo')} (Ctrl+Y)`}><IconRedo /></button>
+            <span className="sep" />
             <button className="btn icon" onClick={reload} title={`${t('reload')} (Ctrl+R)`}><IconReload /></button>
             <button className="btn icon" onClick={close} title={t('closeWorkspace')}><IconClose /></button>
           </>}
@@ -463,7 +476,9 @@ export function App() {
                 dark={theme === 'dark'} toast={toast}
                 onActiveChange={(p) => { setActivePath(p); setCursor(null); }}
                 onDirtyChange={(d) => { setDirty(d); api.setDirty(d); }}
-                onZoomChange={(z) => changeSettings({ previewZoom: z })}
+                onHistoryChange={(h) => setHistory((o) => (o.undo === h.undo && o.redo === h.redo ? o : h))}
+                previewZoom={previewZoom} onZoomChange={setPreviewZoom}
+                onFontSize={(px) => changeSettings({ editorFontSize: px })}
                 ask={ask}
                 onLiveWarnings={(rel, found) => setLiveWarnings((m) => new Map(m).set(rel, found))} />
             )}
@@ -482,13 +497,14 @@ export function App() {
               <div className="warnings-list">
                 {warnings.map((w, i) => (
                   <div key={i} className={`warning ${w.severity}`}>
+                    <span className="line-no">{w.line ?? ''}</span>
                     <span className="sev">●</span>
                     {w.file && /\.(md|txt)$/i.test(w.file)
                       ? <button className="where link" title={t('lintGoTo')}
                         onClick={() => void editor.current?.reveal(w.file!, w.line, w.column)}>
-                        {w.file}{w.line ? `:${w.line}` : ''}{w.rule ? ` ${w.rule}` : ''}
+                        {w.file}{w.rule ? ` ${w.rule}` : ''}
                       </button>
-                      : <span className="where">{w.file ?? ''}{w.file && w.line ? `:${w.line}` : ''}</span>}
+                      : <span className="where">{w.file ?? ''}</span>}
                     <span className="text">{warningText(lang, w)}</span>
                     {/* one column per button: "Turn off" stays in its column when there is no "Fix" */}
                     <span className="action">

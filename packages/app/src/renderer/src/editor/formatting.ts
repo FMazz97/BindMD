@@ -3,6 +3,7 @@
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import { EditorSelection, type ChangeSpec, type EditorState, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import type { LintMarkers } from './lint';
 
 // ---------- Inline marks: **bold**, _italic_, `code` ----------
 
@@ -203,6 +204,38 @@ export function insertCodeBlock(view: EditorView, lang: string): boolean {
     selection: text.trim()
       ? { anchor: from + open.length, head: from + open.length + text.length }
       : { anchor: from + open.length + text.length },
+    scrollIntoView: true, userEvent: 'input.format',
+  });
+  view.focus();
+  return true;
+}
+
+/**
+ * Puts the selected lines in a collapsible section: <details>, <summary> with the title, the lines as its content
+ * (blank lines around them, so Pandoc reads them as Markdown), between the markers that turn MD033 off. The title
+ * stays selected: typing replaces it.
+ * The PDF prints every section open (page.js openDetails).
+ */
+export function insertDetails(view: EditorView, title: string, body: string, markers: LintMarkers): boolean {
+  const { state } = view;
+  const lines = selectedLines(state);
+  const from = lines[0].from;
+  const to = lines[lines.length - 1].to;
+  const text = state.sliceDoc(from, to);
+  const blank = (n: number) => n < 1 || n > state.doc.lines || !state.doc.line(n).text.trim();
+  const firstNo = state.doc.lineAt(from).number;
+  const lastNo = state.doc.lineAt(to).number;
+  // an HTML block goes on until a blank line: one before and one after keep the text around out of it
+  const lead = blank(firstNo - 1) ? '' : '\n';
+  // at the end of the file the final newline stays
+  const tail = lastNo === state.doc.lines || !blank(lastNo + 1) ? '\n' : '';
+  // between the markers that turn MD033 (HTML in the text) off: the STOP marker after </details>
+  const head = `${lead}<!--${markers.start} MD033-->\n<details>\n<summary>`;
+  // no selection: a line of text to write over (empty, it would leave three blank lines in a row)
+  const insert = `${head}${title}</summary>\n\n${text.trim() ? text : body}\n\n</details>\n<!--${markers.stop} MD033-->${tail}`;
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: from + head.length, head: from + head.length + title.length },
     scrollIntoView: true, userEvent: 'input.format',
   });
   view.focus();

@@ -1,8 +1,9 @@
-// Warnings of the files of a project (design 5.5, phase 5): markdownlint (when enabled in the app) and links (when
-// links.check is on in the configuration).
+// Warnings of the files of a project (design 5.5, phase 5): markdownlint (when enabled in the app), blank lines of the
+// <details> sections, and links (when links.check is on in the configuration).
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Project, Warning } from '../types.js';
+import { checkDetails } from './details.js';
 import { checkLinks } from './links.js';
 import { lintMarkdown, readMarkdownlintFile } from './lint.js';
 import { isPlainText } from '../project/scan.js';
@@ -24,6 +25,8 @@ export function checkFile(project: Project, rel: string, text: string, opts: Che
   if (opts.markdownlint && !isPlainText(rel)) {
     out.push(...lintMarkdown(text, rel, { rules: c.lint.rules, fileRules, appRules: opts.appRules, markers: { start: c.lint.start, stop: c.lint.stop } }));
   }
+  // blank lines of the <details> sections: they change what the PDF shows, so they are checked even without markdownlint
+  out.push(...checkDetails(text, rel));
   if (c.links.check) {
     out.push(...checkLinks(text, {
       root: project.root, file: rel, exported: project.singleFile ? null : new Set(project.files), readText: opts.readText,

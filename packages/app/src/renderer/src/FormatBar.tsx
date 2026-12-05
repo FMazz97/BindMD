@@ -2,10 +2,13 @@
 // colors of the preview), lists and task lists, automatic formatting of the document.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EditorView } from '@codemirror/view';
+import { indentLess, indentMore } from '@codemirror/commands';
+import { insertTable } from './editor/tables';
 import {
-  ALERTS, insertAlert, insertCodeBlock, toggleInline, toggleList, toggleQuote, type AlertKind,
+  ALERTS, insertAlert, insertCodeBlock, insertDetails, toggleInline, toggleList, toggleQuote, type AlertKind,
 } from './editor/formatting';
 import { useT } from './i18n';
+import type { LintMarkers } from './editor/lint';
 import type { TextKey } from '../../shared/i18n';
 
 /** Languages of the code block menu: names understood by Pandoc's highlighter ('text' = plain text) */
@@ -31,6 +34,11 @@ const I = {
   bullet: svg(<><path d="M6 4h8M6 8h8M6 12h8" /><circle cx="2.75" cy="4" r=".6" fill="currentColor" /><circle cx="2.75" cy="8" r=".6" fill="currentColor" /><circle cx="2.75" cy="12" r=".6" fill="currentColor" /></>),
   ordered: svg(<><path d="M6.5 4h7.5M6.5 8h7.5M6.5 12h7.5" /><path d="M2 2.75h1v3M2 5.75h2" strokeWidth="1.1" /><path d="M2 9.5c0-.6.5-1 1-1s1 .4 1 .9c0 .9-2 1.3-2 2.6h2" strokeWidth="1.1" /></>),
   task: svg(<><rect x="1.75" y="2.75" width="4.5" height="4.5" rx="1" /><path d="m2.75 5 1 1 1.75-2" /><rect x="1.75" y="9" width="4.5" height="4.5" rx="1" /><path d="M8.5 5h5.5M8.5 11.25h5.5" /></>),
+  table: svg(<><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5" /><path d="M1.75 6.25h12.5M1.75 9.75h12.5M8 2.75v10.5" /></>),
+  image: svg(<><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5" /><circle cx="5.5" cy="6.25" r="1.1" /><path d="m2.5 12 3.75-3.5 2.5 2.25L11 8.5l3 3" /></>),
+  details: svg(<><path d="m2.5 3.5 2 1.75-2 1.75" /><path d="M7 5.25h7M5 9.25h9M5 12.25h6" /></>),
+  indent: svg(<><path d="M7 4h7M7 8h7M7 12h7" /><path d="m2 5.5 2.5 2.5L2 10.5" /></>),
+  outdent: svg(<><path d="M7 4h7M7 8h7M7 12h7" /><path d="M4.5 5.5 2 8l2.5 2.5" /></>),
   format: svg(<><path d="M2 3.5h12M2 6.5h8M2 9.5h12M2 12.5h8" /><path d="m12.5 11 1.5 1.5-1.5 1.5" strokeWidth="1.2" /></>),
   caret: <svg width="8" height="8" viewBox="0 0 8 8"><path d="M1 2.5 4 5.5 7 2.5" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>,
 };
@@ -60,9 +68,13 @@ function Menu({ icon, title, children }: { icon: ReactNode; title: string; child
 interface Props {
   view: () => EditorView | null;
   onFormat: () => void;
+  /** "Image" button: opens the image dialog */
+  onImage: () => void;
+  /** START/STOP_no_lint markers of the project (HTML blocks are written between them, MD033 off) */
+  markers: () => LintMarkers;
 }
 
-export function FormatBar({ view, onFormat }: Props) {
+export function FormatBar({ view, onFormat, onImage, markers }: Props) {
   const t = useT();
   // the editor keeps its selection: buttons never take the focus
   const run = (f: (v: EditorView) => boolean) => { const v = view(); if (v) f(v); };
@@ -99,6 +111,12 @@ export function FormatBar({ view, onFormat }: Props) {
       <B icon={I.bullet} title={t('fmtBullet')} act={(v) => toggleList(v, 'bullet')} />
       <B icon={I.ordered} title={t('fmtOrdered')} act={(v) => toggleList(v, 'ordered')} />
       <B icon={I.task} title={t('fmtTask')} act={(v) => toggleList(v, 'task')} />
+      <B icon={I.table} title={t('fmtTable')} act={(v) => insertTable(v)} />
+      <button className="btn icon small" title={t('fmtImage')} onMouseDown={(e) => e.preventDefault()} onClick={onImage}>{I.image}</button>
+      <B icon={I.details} title={t('fmtDetails')} act={(v) => insertDetails(v, t('detailsTitle'), t('detailsBody'), markers())} />
+      <span className="fmt-sep" />
+      <B icon={I.outdent} title={t('fmtOutdent')} act={(v) => indentLess(v)} />
+      <B icon={I.indent} title={t('fmtIndent')} act={(v) => indentMore(v)} />
       <span className="spacer" />
       <button className="btn small" title={t('fmtDocumentTip')} onMouseDown={(e) => e.preventDefault()} onClick={onFormat}>
         {I.format}<span>{t('fmtDocument')}</span>

@@ -13,6 +13,7 @@ import {
 import { tags } from '@lezer/highlight';
 import type { Language } from '../../../shared/types';
 import { toggleInline, wrapOnType } from './formatting';
+import { tableEditing } from './tables';
 
 /** Colors of the Markdown elements; the values are CSS variables defined for both themes in styles.css. */
 const markdownStyle = HighlightStyle.define([
@@ -71,6 +72,14 @@ const editorTheme = EditorView.theme({
   },
   '.cm-diagnosticAction:hover': { backgroundColor: 'var(--btn-hover)' },
   '.cm-diagnosticText': { display: 'block' },
+  // warning marks next to the line numbers: a dot with the color of the warnings panel
+  '.cm-gutter-lint': { width: '14px' },
+  '.cm-gutter-lint .cm-gutterElement': { padding: 'calc(0.8em - 4px) 0 0', display: 'flex', alignItems: 'flex-start', justifyContent: 'center' },
+  '.cm-lint-marker': { width: '8px', height: '8px', borderRadius: '50%', content: 'normal' },
+  '.cm-lint-marker.cm-lint-marker-warning': { content: 'normal', backgroundColor: 'var(--attention)' },
+  '.cm-lint-marker.cm-lint-marker-error': { content: 'normal', backgroundColor: 'var(--danger)' },
+  '.cm-lint-marker.cm-lint-marker-info': { content: 'normal', backgroundColor: 'var(--accent)' },
+  '.cm-cell-placeholder': { color: 'var(--fg-muted)', opacity: '0.6', fontStyle: 'italic', pointerEvents: 'none', paddingRight: '1ch' },
   '.cm-link-tooltip': { padding: '3px 8px', fontFamily: 'system-ui, "Segoe UI", sans-serif', fontSize: '12px', color: 'var(--fg-muted)' },
   '.cm-link-tooltip button': { background: 'none', border: 'none', padding: '0', font: 'inherit', color: 'var(--accent)', cursor: 'pointer' },
   '.cm-link-tooltip button:hover': { textDecoration: 'underline' },
@@ -109,6 +118,38 @@ const codeBlockLines = ViewPlugin.fromClass(class {
           return false;
         },
       });
+    }
+    return b.finish();
+  }
+}, { decorations: (v) => v.decorations });
+
+/** Start of a line that its wrapped parts line up with: indentation, quote marks, list marker and task box */
+const HANG_RE = /^[ \t]*(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX-]\][ \t]+)?)*/;
+
+/** Width in columns of the start of a line (tabs to the next multiple of the tab size). */
+function hangWidth(text: string, tabSize: number): number {
+  const lead = HANG_RE.exec(text)![0];
+  if (lead.length === text.length) return 0;   // a line of spaces only: nothing to line up with
+  let col = 0;
+  for (const ch of lead) col = ch === '\t' ? col + tabSize - (col % tabSize) : col + 1;
+  return col;
+}
+
+/** Wrapped lines continue under their text, not at the left edge: indented lines, list items, quotes. */
+const hangingIndent = ViewPlugin.fromClass(class {
+  decorations: DecorationSet;
+  constructor(view: EditorView) { this.decorations = this.build(view); }
+  update(u: ViewUpdate) { if (u.docChanged || u.viewportChanged) this.decorations = this.build(u.view); }
+  build(view: EditorView): DecorationSet {
+    const b = new RangeSetBuilder<Decoration>();
+    const tab = view.state.tabSize;
+    for (const { from, to } of view.visibleRanges) {
+      for (let pos = from; pos <= to;) {
+        const line = view.state.doc.lineAt(pos);
+        const n = hangWidth(line.text, tab);
+        if (n) b.add(line.from, line.from, Decoration.line({ attributes: { style: `padding-left: calc(${n}ch + 8px); text-indent: -${n}ch` } }));
+        pos = line.to + 1;
+      }
     }
     return b.finish();
   }
@@ -181,7 +222,7 @@ const ITALIAN: Record<string, string> = {
   replace: 'sostituisci', 'replace all': 'sostituisci tutto', close: 'chiudi', 'current match': 'risultato corrente',
   'replaced $ matches': 'sostituiti $ risultati', 'replaced match on line $': 'sostituito il risultato alla riga $',
   'on line': 'alla riga', 'Go to line': 'Vai alla riga', go: 'vai',
-  'Follow link': 'Apri il link', 'Ctrl + click': 'Ctrl + clic',
+  'Follow link': 'Apri il link', 'Ctrl + click': 'Ctrl + clic', 'Title $': 'Titolo $', Text: 'Testo',
 };
 
 export const phrasesCompartment = new Compartment();
@@ -215,6 +256,8 @@ export function editorExtensions(cb: EditorCallbacks, lang: Language): Extension
     markdown({ base: markdownLanguage, addKeymap: true }),
     syntaxHighlighting(markdownStyle),
     codeBlockLines,
+    hangingIndent,
+    tableEditing,
     search({ top: true }),
     phrasesCompartment.of(phrasesFor(lang)),
     wrapOnType,

@@ -100,6 +100,12 @@
     return true;
   }
 
+  /** On paper a closed <details> would hide its content: every one is printed open. */
+  function openDetails() {
+    Array.prototype.forEach.call(document.querySelectorAll('details'), function (d) { d.open = true; });
+    return true;
+  }
+
   /** Applies the GitHub code colors (code-colors.js must be loaded). */
   function codeColors() {
     if (window.githubCodeColors) window.githubCodeColors(document);
@@ -191,6 +197,6 @@
 
   window.__bindmd = {
     ready: ready, markBreakable: markBreakable, prepareHeadings: prepareHeadings, fillDots: fillDots,
-    setPageNumbers: setPageNumbers, codeColors: codeColors, partialTasks: partialTasks, buildOverlay: buildOverlay, PX_PER_MM: PX_PER_MM,
+    setPageNumbers: setPageNumbers, codeColors: codeColors, partialTasks: partialTasks, openDetails: openDetails, buildOverlay: buildOverlay, PX_PER_MM: PX_PER_MM,
   };
 })();

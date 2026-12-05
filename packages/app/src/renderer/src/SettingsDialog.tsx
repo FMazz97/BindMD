@@ -1,6 +1,6 @@
 // Application settings (saved in the user's profile, never in the project).
 import { useContext, useEffect, useState } from 'react';
-import type { AppSettings, LanguageSetting, ThemeSetting } from '../../shared/types';
+import { FONT_SIZES, type AppSettings, type LanguageSetting, type ThemeSetting } from '../../shared/types';
 import { ruleDescription } from '../../shared/warnings';
 import { IconClose } from './icons';
 import { LanguageContext, useT } from './i18n';
@@ -84,7 +84,7 @@ export function SettingsDialog({ settings, version, onChange, onClose }: Props) 
             <label className="field">
               {t('editorFontSize')}
               <select value={settings.editorFontSize} onChange={(e) => onChange({ editorFontSize: Number(e.target.value) })}>
-                {[10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24].map((n) => <option key={n} value={n}>{n} px</option>)}
+                {FONT_SIZES.map((n) => <option key={n} value={n}>{n} px</option>)}
               </select>
             </label>
             {FLAGS.map((k) => (

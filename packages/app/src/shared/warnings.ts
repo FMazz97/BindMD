@@ -35,6 +35,9 @@ const en: Texts = {
   linkAnchorMissing: 'Link to "#{0}": no heading with this anchor in {1}',
   linkNotExported: 'Link to {0}, which is not in the PDF: it becomes plain text',
   imageMissing: 'Image not found: {0}',
+  detailsBlankAfterOpen: 'Collapsible section: a blank line is needed above this line, otherwise it is not read as Markdown (asterisks, lists, … are printed as they are)',
+  detailsBlankAfterClose: 'A blank line is needed after </details>, otherwise this line is not read as Markdown',
+  detailsNotClosed: '<details> without </details>: the section goes on to the end of the file',
   markdownlintFile: '{0} not read: {1}',
   'slot.left': 'left', 'slot.center': 'center', 'slot.right': 'right', 'image.header': 'Logo', 'image.footer': 'Footer',
 };
@@ -70,6 +73,9 @@ const it: Texts = {
   linkAnchorMissing: 'Link a "#{0}": nessun titolo con questa ancora in {1}',
   linkNotExported: 'Link a {0}, che non è nel PDF: lì diventa testo semplice',
   imageMissing: 'Immagine non trovata: {0}',
+  detailsBlankAfterOpen: 'Sezione comprimibile: serve una riga vuota sopra questa riga, altrimenti non è letta come Markdown (asterischi, elenchi, … sono stampati così come sono)',
+  detailsBlankAfterClose: 'Serve una riga vuota dopo </details>, altrimenti questa riga non è letta come Markdown',
+  detailsNotClosed: '<details> senza </details>: la sezione continua fino alla fine del file',
   markdownlintFile: '{0} non letto: {1}',
   'slot.left': 'sinistra', 'slot.center': 'centro', 'slot.right': 'destra', 'image.header': 'del logo', 'image.footer': 'del piè di pagina',
 };

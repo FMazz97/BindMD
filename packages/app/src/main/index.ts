@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain, Menu, shell, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, screen, shell, type MenuItemConstructorOptions } from 'electron';
+import { computeGeometry, DEFAULTS } from '@bindmd/core';
 import { join, resolve } from 'node:path';
 import { parseArgs, runExport } from './cli.js';
 import { applyTheme, guardClose, open, registerIpc, uiLanguage } from './ipc.js';
@@ -48,10 +49,27 @@ function startInterface() {
   }
   ipcMain.handle('startup', () => startup);
 
-  const createWindow = () => {
+  /**
+   * First size of the window: room for the tree, the editor and the preview at 100% side by side (default page,
+   * A4 with the default margins; the preview needs the text width plus its margins), within the screen; on a
+   * smaller screen the window opens maximized and the preview fits itself (down to 50%).
+   */
+  const initialSize = async (): Promise<{ width: number; height: number; maximize: boolean }> => {
+    const area = screen.getPrimaryDisplay().workAreaSize;
+    let pageWidth = 643;
+    try { pageWidth = Math.round(((await computeGeometry(DEFAULTS, app.getPath('userData'), [])).contentWidthMm * 96) / 25.4); } catch { /* default */ }
+    // tree 280 + splitters, then editor and preview with the same width: the page, its margins (64), the scroll bar and the window frame
+    const pane = pageWidth + 64 + 40;
+    const want = 280 + 4 + 4 + 2 * pane;
+    const height = Math.min(area.height, Math.max(900, Math.round(area.height * 0.9)));
+    return { width: Math.min(want, area.width), height, maximize: want > area.width };
+  };
+
+  const createWindow = async () => {
+    const size = await initialSize();
     main = new BrowserWindow({
-      width: 1400,
-      height: 900,
+      width: size.width,
+      height: size.height,
       minWidth: 720,
       minHeight: 480,
       show: false,
@@ -64,7 +82,7 @@ function startInterface() {
         nodeIntegration: false,
       },
     });
-    main.once('ready-to-show', () => main?.show());
+    main.once('ready-to-show', () => { if (size.maximize) main?.maximize(); main?.show(); });
     // Links never replace the interface: web addresses open in the browser
     main.webContents.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
@@ -114,7 +132,7 @@ function startInterface() {
   app.whenReady().then(() => {
     handleProtocol();
     applyTheme();
-    createWindow();
+    void createWindow();
   });
   app.on('window-all-closed', () => app.quit());
 }

@@ -33,6 +33,7 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview(props, 
   const t = useT();
   const frame = useRef<HTMLIFrameElement>(null);
   const [shown, setShown] = useState(1);   // zoom in use, reported by the page
+  const shownRef = useRef(1);
   const ready = useRef(false);
   const queue = useRef<unknown[]>([]);
   const cb = useRef(props);
@@ -67,7 +68,9 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview(props, 
       else if (m.type === 'open') cb.current.onOpen(m.file, m.frag);
       else if (m.type === 'external') cb.current.onExternal(m.url);
       else if (m.type === 'task') cb.current.onTask(m.index, m.checked);
-      else if (m.type === 'zoom') setShown(m.value);
+      else if (m.type === 'zoom') { shownRef.current = m.value; setShown(m.value); }
+      // Ctrl + wheel, Ctrl + +/-/0 on the page
+      else if (m.type === 'zoomStep') stepRef.current(m.dir);
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
@@ -77,11 +80,15 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview(props, 
     if (ready.current) post({ type: 'options', dark: props.dark, mono: props.mono, pageWidth: props.pageWidth, zoom: props.zoom });
   }, [props.dark, props.mono, props.pageWidth, props.zoom]);
 
-  const step = (dir: 1 | -1) => {
-    const cur = props.zoom || shown;
+  /** One zoom step bigger (1) or smaller (-1) from the zoom in use; 0 = back to fitting the room */
+  const step = (dir: 1 | -1 | 0) => {
+    if (dir === 0) { cb.current.onZoom(0); return; }
+    const cur = cb.current.zoom || shownRef.current;
     const next = dir > 0 ? STEPS.find((s) => s > cur + 0.001) : [...STEPS].reverse().find((s) => s < cur - 0.001);
-    if (next) props.onZoom(next);
+    if (next) cb.current.onZoom(next);
   };
+  const stepRef = useRef(step);
+  stepRef.current = step;
 
   return (
     <>

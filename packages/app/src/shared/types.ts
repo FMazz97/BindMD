@@ -28,10 +28,11 @@ export interface AppSettings {
   autoUpdate: boolean;
   /** Font size of the editor, in pixels */
   editorFontSize: number;
-  /** Zoom of the live preview: 0 = fit to the width (never below 50%), otherwise the fixed factor */
-  previewZoom: number;
   recent: RecentItem[];
 }
+
+/** Font sizes of the editor (settings, Ctrl + wheel, Ctrl + +/-) */
+export const FONT_SIZES = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24];
 
 export const DEFAULT_SETTINGS: AppSettings = {
   language: 'system',
@@ -44,7 +45,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   openPdfAfterExport: true,
   autoUpdate: true,
   editorFontSize: 13,
-  previewZoom: 0,
   recent: [],
 };
 
@@ -145,6 +145,19 @@ export interface StartupInfo {
 }
 
 /** API exposed to the interface as window.bindmd */
+/** An image chosen in the "Image" dialog */
+export interface ImagePick {
+  /** Path from the document, "/" separators */
+  src: string;
+  /** Absolute path */
+  abs: string;
+  /** Inside the project folder (outside, the preview cannot show it) */
+  inside: boolean;
+  /** Size in pixels, when known (not for SVG) */
+  width?: number;
+  height?: number;
+}
+
 export interface BindmdApi {
   system(): Promise<SystemInfo>;
   startup(): Promise<StartupInfo>;
@@ -184,6 +197,10 @@ export interface BindmdApi {
   lintText(rel: string, text: string): Promise<WarningInfo[]>;
   /** Default on / off of every markdownlint rule */
   lintDefaults(): Promise<Record<string, boolean>>;
+  /** "Image" dialog: system dialog to choose an image for the document `rel`; null if canceled */
+  pickImage(rel: string): Promise<ImagePick | null>;
+  /** Copies an image (outside the project) next to the document `rel`, never over a file */
+  copyImage(rel: string, abs: string): Promise<ImagePick>;
   /** Automatic formatting of a Markdown text with the lint rules of the project */
   formatText(rel: string, text: string): Promise<string>;
   /** HTML of the live preview for the current text of a file */

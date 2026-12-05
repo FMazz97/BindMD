@@ -193,7 +193,9 @@ return {
       return img
     end,
 
-    -- <p align="center"><img ...></p> (raw HTML) -> plain image without links; HTML comments removed
+    -- <p align="center"><img src alt width height></p> (raw HTML, also what the Image button writes) -> image with
+    -- its size (300 = pixels, 50% = of the text width) in a block aligned left / center / right (left without align,
+    -- as on GitHub); HTML comments removed
     RawBlock = function(b)
       if b.format ~= 'html' then return nil end
       local t = b.text
@@ -201,10 +203,30 @@ return {
         local src = t:match('<img[^>]-src="([^"]*)"')
         if src then
           local alt = unescape(t:match('<img[^>]-alt="([^"]*)"') or '')
-          local width = t:match('<img[^>]-width="?(%d+)')
-          local attrs = width and { width = width } or {}
+          -- plain numbers become pixels: as attributes the stylesheet (height: auto) would win over them
+          local function size(name)
+            local v = t:match('<img[^>]-' .. name .. '="?(%d+%%?)')
+            if not v then return nil end
+            return v:match('%%$') and v or (v .. 'px')
+          end
+          -- as a style: Pandoc writes "300px" back as an attribute, which the stylesheet would override
+          local style = {}
+          local w, h = size('width'), size('height')
+          if w then table.insert(style, 'width:' .. w) end
+          if h then table.insert(style, 'height:' .. h) end
+          local attrs = #style > 0 and { style = table.concat(style, ';') } or {}
+          local align = (t:match('align="?(%a+)') or 'left'):lower()
+          if align ~= 'center' and align ~= 'right' then align = 'left' end
           local img = pandoc.Image({ pandoc.Str(alt) }, resolve_src(src), '', pandoc.Attr('', {}, attrs))
-          return pandoc.Div({ pandoc.Para({ img }) }, pandoc.Attr('', { 'cover' }))
+          local blocks = { pandoc.Para({ img }) }
+          -- caption under the image: <sub>…</sub> (its HTML read as such: <b>, <a>, … keep their meaning)
+          local caption = t:match('<sub>(.-)</sub>')
+          if caption and caption:match('%S') then
+            local doc = pandoc.read(caption, 'html')
+            local inl = (doc.blocks[1] and doc.blocks[1].content) or {}
+            table.insert(blocks, pandoc.Div({ pandoc.Plain(inl) }, pandoc.Attr('', { 'img-caption' })))
+          end
+          return pandoc.Div(blocks, pandoc.Attr('', { 'img-block', 'align-' .. align }))
         end
       end
       local stripped = t:gsub('<!%-%-.-%-%->', '')

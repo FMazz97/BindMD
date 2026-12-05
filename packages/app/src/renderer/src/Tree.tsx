@@ -71,10 +71,16 @@ export function Tree({ nodes, selected, expanded, onSelect, onActivate, onToggle
             onClick={() => { onSelect(node); if (node.kind === 'dir') onToggle(node.path); else onActivate(node); }}
             onContextMenu={(e) => { if (onContextMenu) { e.preventDefault(); e.stopPropagation(); onContextMenu(node); } }}
           >
-            <span className="chev">{node.kind === 'dir' && <IconChevron open={expanded.has(node.path)} />}</span>
-            {node.kind === 'md' && (/\.txt$/i.test(node.name) ? <IconFile /> : <IconMarkdown />)}
-            {node.kind === 'image' && <IconImage />}
-            {node.kind === 'yaml' && <IconFile />}
+            {/* vertical guides of the levels, as in VS Code */}
+            {Array.from({ length: depth }, (_, i) => <span key={i} className="guide" style={{ left: 6 + i * 14 + 8 }} />)}
+            {/* folders: chevron, then the name; files: their icon in the place of the chevron, on the guide line */}
+            {node.kind === 'dir'
+              ? <span className="chev"><IconChevron open={expanded.has(node.path)} /></span>
+              : <span className="chev">
+                {node.kind === 'md' && (/\.txt$/i.test(node.name) ? <IconFile /> : <IconMarkdown />)}
+                {node.kind === 'image' && <IconImage />}
+                {node.kind === 'yaml' && <IconFile />}
+              </span>}
             <span className="name">{node.name}</span>
           </div>
         );
