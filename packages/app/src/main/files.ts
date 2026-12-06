@@ -9,7 +9,7 @@ import type { FileText } from '../shared/types.js';
 const BOM = String.fromCharCode(0xfeff);
 
 export class FileError extends Error {
-  constructor(readonly code: 'exists' | 'invalidName' | 'outside' | 'notFound', detail: string) {
+  constructor(readonly code: 'exists' | 'invalidName' | 'badExtension' | 'outside' | 'notFound', detail: string) {
     super(`${code}: ${detail}`);
   }
 }
@@ -47,10 +47,17 @@ function checkName(name: string) {
   if (!name || INVALID.test(name)) throw new FileError('invalidName', name);
 }
 
-/** Creates an empty file (".md" added when missing) or a folder in `dirRel`; returns its relative path. */
+/** Extensions of the files that can be created: documents and YAML */
+const NEW_FILE = /\.(md|markdown|txt|ya?ml)$/i;
+
+/** Creates an empty file (".md" added when the name has no extension; only documents and YAML) or a folder in
+ *  `dirRel`; returns its relative path. */
 export async function create(root: string, dirRel: string, name: string, kind: 'file' | 'folder'): Promise<string> {
   name = name.trim();
-  if (kind === 'file' && !/\.md$/i.test(name)) name += '.md';
+  if (kind === 'file' && !NEW_FILE.test(name)) {
+    if (/\.[a-z][a-z0-9]{0,7}$/i.test(name)) throw new FileError('badExtension', name);
+    name += '.md';
+  }
   checkName(name);
   const abs = inside(root, join(dirRel, name));
   if (existsSync(abs)) throw new FileError('exists', name);

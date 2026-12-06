@@ -50,3 +50,16 @@ export const IconCheck = () => <Svg><path d="m3 8.5 3 3 7-7" /></Svg>;
 export const IconSave = () => (
   <Svg><path d="M2.5 2.5h9l2 2v9h-11Z" /><path d="M5 2.5v3.5h5V2.5M5 13.5V9.5h6v4" /></Svg>
 );
+export const IconNewFile = () => (
+  <Svg><path d="M8.5 14.5H4a.5.5 0 0 1-.5-.5V2a.5.5 0 0 1 .5-.5h5l3.5 3.5v3.5" /><path d="M9 1.5V5h3.5" /><path d="M12 10.5v4M10 12.5h4" /></Svg>
+);
+export const IconNewFolder = () => (
+  <Svg><path d="M8 13.5H2.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3.6l1.4 1.5h6a1 1 0 0 1 1 1V8" /><path d="M12 9.5v4.5M9.75 11.75h4.5" /></Svg>
+);
+export const IconRename = () => (
+  <Svg><path d="M10.5 2.5 13.5 5.5 6 13H3v-3Z" /><path d="m9 4 3 3" /></Svg>
+);
+/** Small arrow pointing left or right (tabs, panes) */
+export const IconArrow = ({ dir }: { dir: 'left' | 'right' }) => (
+  <Svg><path d={dir === 'left' ? 'M10 3.5 5.5 8l4.5 4.5' : 'M6 3.5 10.5 8 6 12.5'} /></Svg>
+);

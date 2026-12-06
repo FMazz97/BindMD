@@ -6,7 +6,7 @@ import { fileLayers, layersMisaligned, loadConfigLayers, mainFiles, mergeLayers,
 import { normalizeConfig, type Config } from '../config/schema.js';
 import type { Project, Warning } from '../types.js';
 import { expandFiles, scanMarkdown } from './scan.js';
-import { latestGitTag, latestTagAuthors } from './version.js';
+import { latestGitTag, latestTagAuthors, latestTagInfo } from './version.js';
 
 export interface LoadProjectOptions {
   /** Configuration file outside the project, replaces every other source (command line, tests) */
@@ -36,18 +36,28 @@ export function firstHeading(md: string): string {
  * versionFromGit). Author: configuration, else who made the latest Git tag, or every author up to it (authorFromGit,
  * authorFromGitAll).
  */
-async function titleAndVersion(config: Config, root: string, singleFile: boolean, file?: string): Promise<{ title: string; version: string; author: string }> {
+/** Where an automatic title comes from: the first heading of a file (path from the root), the file name, the folder name */
+export type TitleSource = { kind: 'heading'; file: string } | { kind: 'file' } | { kind: 'folder' };
+
+async function titleAndVersion(config: Config, root: string, singleFile: boolean, file?: string): Promise<{ title: string; version: string; author: string; titleSource: TitleSource }> {
   let title = config.title.trim();
+  let titleSource: TitleSource = { kind: 'folder' };
   if (!title) {
     const titleFile = singleFile ? file : mainFiles(root)[0] ?? file;
-    if (titleFile && existsSync(titleFile)) title = firstHeading(await readFile(titleFile, 'utf8'));
+    if (titleFile && existsSync(titleFile)) {
+      title = firstHeading(await readFile(titleFile, 'utf8'));
+      if (title) titleSource = { kind: 'heading', file: relative(root, titleFile).split(sep).join('/') };
+    }
   }
-  if (!title) title = singleFile && file ? basename(file).replace(/\.(md|txt)$/i, '') : basename(root.replace(/[\\/]+$/, '')) || root;
+  if (!title) {
+    titleSource = { kind: singleFile && file ? 'file' : 'folder' };
+    title = singleFile && file ? basename(file).replace(/\.(md|txt)$/i, '') : basename(root.replace(/[\\/]+$/, '')) || root;
+  }
   let version = config.version.trim();
   if (!version && config.versionFromGit) version = await latestGitTag(root);
   let author = config.author.trim();
   if (!author && config.authorFromGit) author = await latestTagAuthors(root, config.authorFromGitAll);
-  return { title, version, author };
+  return { title, version, author, titleSource };
 }
 
 async function listFiles(root: string, config: Config, warnings: Warning[]): Promise<string[]> {
@@ -183,8 +193,10 @@ export async function withSettings(project: Project, values: Record<string, unkn
  * Title, version and author the project gets when the configuration leaves them empty (placeholders of the print
  * panel): author = who made the latest tag, authors = every author up to it.
  */
-export async function automaticTitleAndVersion(project: Project): Promise<{ title: string; version: string; author: string; authors: string }> {
+export async function automaticTitleAndVersion(project: Project): Promise<{
+  title: string; version: string; author: string; authors: string; titleSource: TitleSource; tag: { tag: string; tagger: boolean } | null;
+}> {
   const auto = await titleAndVersion({ ...project.config, title: '', version: '', versionFromGit: true, author: '', authorFromGit: true, authorFromGitAll: false },
     project.root, project.singleFile, project.singleFile ? resolve(project.root, project.files[0]) : undefined);
-  return { ...auto, authors: await latestTagAuthors(project.root, true) };
+  return { ...auto, authors: await latestTagAuthors(project.root, true), tag: await latestTagInfo(project.root) };
 }

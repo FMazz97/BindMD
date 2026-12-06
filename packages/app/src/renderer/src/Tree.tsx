@@ -1,7 +1,8 @@
-// File tree of the workspace: folders, Markdown files (dimmed when not in the PDF) and images.
+// File tree of the workspace: folders, Markdown files (dimmed when not in the PDF), images and YAML. Other files and the
+// folders without any of those are dimmed: other files never open, those folders open only if the setting says so.
 import { useMemo } from 'react';
 import type { TreeNode } from '../../shared/types';
-import { IconChevron, IconFile, IconImage, IconMarkdown } from './icons';
+import { IconChevron, IconFile, IconImage, IconMarkdown, IconNewFile, IconNewFolder, IconRename } from './icons';
 import { useT } from './i18n';
 
 interface Props {
@@ -10,26 +11,38 @@ interface Props {
   expanded: Set<string>;
   /** Moves the highlighted row (click, arrow keys) */
   onSelect: (node: TreeNode) => void;
-  /** Opens a file (click, Enter) */
-  onActivate: (node: TreeNode) => void;
+  /** Opens a file: click (the keyboard stays in the tree, focus false), Enter or double click (to the editor) */
+  onActivate: (node: TreeNode, focus: boolean) => void;
   onToggle: (path: string) => void;
   /** Right click on a row, or on the empty area (null) */
   onContextMenu?: (node: TreeNode | null) => void;
+  /** Buttons of a folder row (hover) and F2: new file, new folder, rename */
+  onAction?: (node: TreeNode, action: TreeRowAction) => void;
+  /** Folders without documents, YAML or images open too (app setting) */
+  openMuted: boolean;
+  /** Files BindMD does not open are listed (app setting) */
+  showOther: boolean;
 }
+
+export type TreeRowAction = 'newFile' | 'newFolder' | 'rename';
+
+/** The folder can be opened in the tree */
+export const canOpen = (node: TreeNode, openMuted: boolean) => node.kind === 'dir' && (!node.muted || openMuted);
 
 interface Row { node: TreeNode; depth: number }
 
-function flatten(nodes: TreeNode[], expanded: Set<string>, depth = 0, out: Row[] = []): Row[] {
+function flatten(nodes: TreeNode[], expanded: Set<string>, openMuted: boolean, showOther: boolean, depth = 0, out: Row[] = []): Row[] {
   for (const node of nodes) {
+    if (node.kind === 'other' && !showOther) continue;
     out.push({ node, depth });
-    if (node.kind === 'dir' && expanded.has(node.path)) flatten(node.children ?? [], expanded, depth + 1, out);
+    if (canOpen(node, openMuted) && expanded.has(node.path)) flatten(node.children ?? [], expanded, openMuted, showOther, depth + 1, out);
   }
   return out;
 }
 
-/** All folder paths, to expand a small tree completely when it opens. */
+/** All folder paths with something to open, to expand a small tree completely when it opens. */
 export function allDirs(nodes: TreeNode[], out: string[] = []): string[] {
-  for (const n of nodes) if (n.kind === 'dir') { out.push(n.path); allDirs(n.children ?? [], out); }
+  for (const n of nodes) if (n.kind === 'dir' && !n.muted) { out.push(n.path); allDirs(n.children ?? [], out); }
   return out;
 }
 
@@ -37,51 +50,79 @@ export function countNodes(nodes: TreeNode[]): number {
   return nodes.reduce((sum, n) => sum + 1 + countNodes(n.children ?? []), 0);
 }
 
-export function Tree({ nodes, selected, expanded, onSelect, onActivate, onToggle, onContextMenu }: Props) {
+export function Tree({ nodes, selected, expanded, onSelect, onActivate, onToggle, onContextMenu, onAction, openMuted, showOther }: Props) {
   const t = useT();
-  const rows = useMemo(() => flatten(nodes, expanded), [nodes, expanded]);
+  const rows = useMemo(() => flatten(nodes, expanded, openMuted, showOther), [nodes, expanded, openMuted, showOther]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const i = rows.findIndex((r) => r.node.path === selected);
     const row = rows[i];
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      const next = rows[Math.min(rows.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))];
-      if (next) onSelect(next.node);
+      // other files cannot be chosen: the arrows skip them
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      let j = i < 0 ? (step > 0 ? 0 : rows.length - 1) : i + step;
+      while (rows[j] && rows[j].node.kind === 'other') j += step;
+      if (rows[j]) onSelect(rows[j].node);
+    } else if (row && row.node.kind !== 'other' && e.key === 'F2' && onAction) {
+      e.preventDefault();
+      onAction(row.node, 'rename');
     } else if (row?.node.kind === 'dir' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Enter')) {
+      if (!canOpen(row.node, openMuted)) return;
       const open = expanded.has(row.node.path);
       if (e.key === 'Enter' || (e.key === 'ArrowRight') !== open) onToggle(row.node.path);
-    } else if (row && e.key === 'Enter') {
-      onActivate(row.node);
+    } else if (row && row.node.kind !== 'other' && e.key === 'Enter') {
+      onActivate(row.node, true);
     }
   };
+  const button = (node: TreeNode, action: TreeRowAction, title: string, icon: React.ReactNode) => (
+    <button className="row-btn" title={title} tabIndex={-1}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => { e.stopPropagation(); onSelect(node); onAction?.(node, action); }}>{icon}</button>
+  );
 
   return (
     <div className="tree" tabIndex={0} onKeyDown={onKeyDown} role="tree"
       onContextMenu={(e) => { if (onContextMenu) { e.preventDefault(); onContextMenu(null); } }}>
       {rows.map(({ node, depth }) => {
         const excluded = node.kind === 'md' && !node.included;
+        const other = node.kind === 'other';
+        const muted = node.kind === 'dir' && !!node.muted;
+        const openable = canOpen(node, openMuted);
         return (
           <div
             key={node.path}
             role="treeitem"
-            className={`tree-row${node.path === selected ? ' selected' : ''}${excluded ? ' excluded' : ''}`}
+            className={`tree-row${node.path === selected ? ' selected' : ''}${excluded ? ' excluded' : ''}${other ? ' other' : ''}${muted ? ' muted' : ''}`}
             style={{ paddingLeft: 6 + depth * 14 }}
-            title={node.kind === 'md' ? `${node.path}\n${t(node.included ? 'includedInPdf' : 'notIncludedInPdf')}` : node.path}
-            onClick={() => { onSelect(node); if (node.kind === 'dir') onToggle(node.path); else onActivate(node); }}
+            title={node.kind === 'md' ? `${node.path}\n${t(node.included ? 'includedInPdf' : 'notIncludedInPdf')}`
+              : other ? `${node.path}\n${t('treeOtherFile')}` : muted ? `${node.path}\n${t('treeMutedFolder')}` : node.path}
+            onClick={() => {
+              if (other) return;
+              onSelect(node);
+              if (node.kind === 'dir') { if (openable) onToggle(node.path); } else onActivate(node, false);
+            }}
+            onDoubleClick={() => { if (node.kind !== 'dir' && !other) onActivate(node, true); }}
             onContextMenu={(e) => { if (onContextMenu) { e.preventDefault(); e.stopPropagation(); onContextMenu(node); } }}
           >
             {/* vertical guides of the levels, as in VS Code */}
             {Array.from({ length: depth }, (_, i) => <span key={i} className="guide" style={{ left: 6 + i * 14 + 8 }} />)}
             {/* folders: chevron, then the name; files: their icon in the place of the chevron, on the guide line */}
             {node.kind === 'dir'
-              ? <span className="chev"><IconChevron open={expanded.has(node.path)} /></span>
+              ? <span className="chev">{openable && <IconChevron open={expanded.has(node.path)} />}</span>
               : <span className="chev">
                 {node.kind === 'md' && (/\.txt$/i.test(node.name) ? <IconFile /> : <IconMarkdown />)}
                 {node.kind === 'image' && <IconImage />}
-                {node.kind === 'yaml' && <IconFile />}
+                {(node.kind === 'yaml' || other) && <IconFile />}
               </span>}
             <span className="name">{node.name}</span>
+            {onAction && !other && (
+              <span className="row-actions">
+                {node.kind === 'dir' && button(node, 'newFile', t('treeNewFile'), <IconNewFile />)}
+                {node.kind === 'dir' && button(node, 'newFolder', t('treeNewFolder'), <IconNewFolder />)}
+                {button(node, 'rename', t('treeRename'), <IconRename />)}
+              </span>
+            )}
           </div>
         );
       })}

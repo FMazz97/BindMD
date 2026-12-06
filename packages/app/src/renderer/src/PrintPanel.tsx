@@ -323,18 +323,23 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
   const problems = useMemo(() => footerProblems(values.footer, hasImage), [values.footer, hasImage]);
   const docLang = v.lang.trim() || info.defaultLang;
   const autoAuthor = v.authorFromGit ? (v.authorFromGitAll ? info.autoAuthors : info.autoAuthor) : '';
+  // "Empty = value (where it comes from)"
+  const titleFrom = info.autoTitleSource.kind === 'heading' ? t('srcHeading', info.autoTitleSource.file)
+    : t(info.autoTitleSource.kind === 'file' ? 'srcFileName' : 'srcFolderName');
+  const tag = info.autoTag?.tag ?? '';
+  const authorFrom = v.authorFromGitAll ? t('srcTagAuthors', tag) : t(info.autoTag?.tagger ? 'srcTagger' : 'srcTagCommit', tag);
 
   // ---------- pages ----------
   const docPage = (
     <>
-      <Text label={t('ppDocTitle')} value={v.title} onChange={(s) => set('title', s)} placeholder={info.autoTitle} hint={t('ppEmptyHint', info.autoTitle)} />
+      <Text label={t('ppDocTitle')} value={v.title} onChange={(s) => set('title', s)} placeholder={info.autoTitle} hint={t('ppEmptyFrom', info.autoTitle, titleFrom)} />
       <Text label={t('ppSubtitle')} value={v.subtitle} onChange={(s) => set('subtitle', s)} />
       <Text label={t('ppAuthor')} value={v.author} onChange={(s) => set('author', s)} placeholder={autoAuthor}
-        hint={t('ppEmptyHint', autoAuthor || t('ppNone'))} />
+        hint={autoAuthor ? t('ppEmptyFrom', autoAuthor, authorFrom) : t('ppEmptyHint', t('ppNone'))} />
       <Check label={t('ppAuthorFromGit')} checked={v.authorFromGit} onChange={(b) => set('authorFromGit', b)} />
       <Check label={t('ppAuthorFromGitAll')} checked={v.authorFromGitAll} disabled={!v.authorFromGit} sub onChange={(b) => set('authorFromGitAll', b)} />
       <Text label={t('ppVersion')} value={v.version} onChange={(s) => set('version', s)} placeholder={v.versionFromGit ? info.autoVersion : ''}
-        hint={t('ppEmptyHint', v.versionFromGit && info.autoVersion ? info.autoVersion : t('ppNone'))} />
+        hint={v.versionFromGit && info.autoVersion ? t('ppEmptyFrom', info.autoVersion, t('srcTag')) : t('ppEmptyHint', t('ppNone'))} />
       <Check label={t('ppVersionFromGit')} checked={v.versionFromGit} onChange={(b) => set('versionFromGit', b)} />
       <Check label={t('ppShowDate')} checked={v.showDate} onChange={(b) => set('showDate', b)} />
       <Select label={t('ppLang')} value={v.lang} hint={t('ppLangHint')}

@@ -11,6 +11,8 @@ interface NearestTag {
   author: string;
   /** Commit the tag points to */
   commit: string;
+  /** The author is the tagger of an annotated tag (false: the author of the commit) */
+  tagger: boolean;
 }
 
 async function nearestTag(dir: string): Promise<NearestTag | null> {
@@ -45,7 +47,7 @@ async function nearestTag(dir: string): Promise<NearestTag | null> {
         const hit = byCommit.get(oid);
         if (hit) {
           const last = hit.sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0)).at(-1)!;
-          return { gitdir, tag: last.tag, author: last.tagger || commit.author.name.trim(), commit: oid };
+          return { gitdir, tag: last.tag, author: last.tagger || commit.author.name.trim(), commit: oid, tagger: !!last.tagger };
         }
         for (const p of commit.parent) if (!seen.has(p)) { seen.add(p); next.push(p); }
       }
@@ -59,6 +61,12 @@ async function nearestTag(dir: string): Promise<NearestTag | null> {
 
 export async function latestGitTag(dir: string): Promise<string> {
   return (await nearestTag(dir))?.tag ?? '';
+}
+
+/** The latest Git tag and whether its author is the tagger (annotated tag) or the author of its commit; null without tags. */
+export async function latestTagInfo(dir: string): Promise<{ tag: string; tagger: boolean } | null> {
+  const found = await nearestTag(dir);
+  return found ? { tag: found.tag, tagger: found.tagger } : null;
 }
 
 /** The history up to a commit never changes: its authors are read once */

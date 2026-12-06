@@ -3,6 +3,7 @@ import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { yaml } from '@codemirror/lang-yaml';
+import { html } from '@codemirror/lang-html';
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
 import { Compartment, EditorState, RangeSetBuilder, type Extension } from '@codemirror/state';
@@ -40,6 +41,11 @@ const yamlStyle = HighlightStyle.define([
   { tag: [tags.string, tags.special(tags.string)], color: 'var(--md-code)' },
   { tag: [tags.number, tags.bool, tags.null, tags.keyword], color: 'var(--md-link)' },
   { tag: [tags.punctuation, tags.separator, tags.meta], color: 'var(--md-mark)' },
+  // SVG (XML read by the HTML parser)
+  { tag: tags.tagName, color: 'var(--md-heading)', fontWeight: '600' },
+  { tag: tags.attributeName, color: 'var(--md-link)' },
+  { tag: tags.attributeValue, color: 'var(--md-code)' },
+  { tag: [tags.angleBracket, tags.processingInstruction, tags.documentMeta], color: 'var(--md-mark)' },
 ]);
 
 const editorTheme = EditorView.theme({
@@ -279,7 +285,8 @@ export function editorExtensions(cb: EditorCallbacks, lang: Language): Extension
 }
 
 /** Extensions of the YAML files: plain editing with colors, no preview, no Markdown commands or warnings. */
-export function yamlExtensions(cb: Pick<EditorCallbacks, 'onDocChanged'>, lang: Language): Extension[] {
+/** YAML files, and SVG files (`language` 'xml'): the editor without the Markdown commands */
+export function yamlExtensions(cb: Pick<EditorCallbacks, 'onDocChanged'>, lang: Language, language: 'yaml' | 'xml' = 'yaml'): Extension[] {
   return [
     lineNumbers(),
     highlightActiveLineGutter(),
@@ -288,12 +295,12 @@ export function yamlExtensions(cb: Pick<EditorCallbacks, 'onDocChanged'>, lang: 
     highlightActiveLine(),
     highlightSelectionMatches(),
     EditorState.tabSize.of(2),
-    yaml(),
+    language === 'xml' ? html({ autoCloseTags: false }) : yaml(),
     syntaxHighlighting(yamlStyle),
     search({ top: true }),
     phrasesCompartment.of(phrasesFor(lang)),
     closeBrackets(),
-    EditorState.languageData.of(() => [{ closeBrackets: { brackets: ['(', '[', '{', '"'] } }]),
+    EditorState.languageData.of(() => [{ closeBrackets: { brackets: language === 'xml' ? ['(', '[', '{', '"', "'"] : ['(', '[', '{', '"'] } }]),
     keymap.of([...closeBracketsKeymap, { key: 'Mod-h', run: openReplace }, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab]),
     EditorView.updateListener.of((u) => { if (u.docChanged) cb.onDocChanged(u.view); }),
     editorTheme,

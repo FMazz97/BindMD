@@ -24,6 +24,8 @@ export function getSettings(): AppSettings {
   if (!current.lintRules || Array.isArray(current.lintRules)) current.lintRules = {};
   if (current.lintMarkerStyle !== 'markdownlint' && current.lintMarkerStyle !== 'bindmd') current.lintMarkerStyle = 'markdownlint';
   if (typeof current.linkCheck !== 'boolean') current.linkCheck = true;
+  if (typeof current.treeOpenOtherFolders !== 'boolean') current.treeOpenOtherFolders = false;
+  if (typeof current.treeShowOtherFiles !== 'boolean') current.treeShowOtherFiles = true;
   return current;
 }
 

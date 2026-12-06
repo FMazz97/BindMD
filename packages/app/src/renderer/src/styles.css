@@ -117,8 +117,11 @@ button, select, input { font: inherit; color: inherit; }
 
 .body { display: grid; grid-template-columns: var(--sidebar-width, 280px) 4px 1fr; min-height: 0; }
 
-.splitter { cursor: col-resize; background: var(--border); width: 1px; margin-left: 1px; }
-.splitter:hover, .splitter.dragging { background: var(--accent); width: 3px; margin-left: 0; }
+/* splitters: a thin line in a 4 px column; the mouse takes them 3 px further on each side */
+.splitter { position: relative; z-index: 3; cursor: col-resize; }
+.splitter::before { content: ''; position: absolute; top: 0; bottom: 0; left: -3px; right: -3px; }
+.splitter::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; transform: translateX(-50%); background: var(--border); }
+.splitter:hover::after, .splitter.dragging::after { width: 3px; background: var(--accent); }
 
 .sidebar { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-subtle); }
 .main { min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); display: flex; flex-direction: column; }
@@ -166,7 +169,23 @@ button, select, input { font: inherit; color: inherit; }
 .tree-row { position: relative; }
 .tree-row .guide { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border-muted); pointer-events: none; }
 .tree:hover .tree-row .guide { background: var(--border); }
-.tree-row .chev { width: 16px; display: inline-flex; justify-content: center; }
+.tree-row .chev { width: 16px; display: inline-flex; justify-content: center; flex: none; }
+.tree-row .name { min-width: 0; }
+/* files BindMD does not open, folders without anything it opens */
+.tree-row.other, .tree-row.muted .name { color: var(--fg-muted); }
+.tree-row.other { cursor: default; opacity: 0.65; }
+.tree-row.other:hover { background: none; }
+/* buttons of a folder (hover) and of the project head: new file, new folder, rename */
+.row-actions { display: none; gap: 1px; margin-left: auto; flex: none; }
+.tree-row:hover .row-actions { display: inline-flex; }
+.row-btn { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0;
+  border: none; border-radius: 4px; background: none; color: var(--fg-muted); cursor: pointer; }
+.row-btn:hover { background: var(--row-selected); }
+.row-btn:hover svg { color: var(--fg); }
+.ws-kind { display: flex; align-items: center; justify-content: space-between; min-height: 20px; }
+.ws-actions { display: inline-flex; gap: 1px; opacity: 0; transition: opacity 0.1s; }
+.sidebar:hover .ws-actions, .ws-actions:focus-within { opacity: 1; }
+.ws-actions svg { color: var(--fg-muted); }
 .tree-note { padding: 6px 12px; color: var(--attention); font-size: 12px; }
 
 /* ---------- Main area ---------- */
@@ -260,14 +279,28 @@ button, select, input { font: inherit; color: inherit; }
 /* ---------- Editor area: tabs, editor, preview ---------- */
 
 .editor-area { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.tabs { display: flex; overflow-x: auto; background: var(--bg-subtle); border-bottom: 1px solid var(--border); flex: none; scrollbar-width: thin; }
+/* tab strip: no scroll bars; with many tabs, arrows on the right and a thin position bar above the tabs (only a sign) */
+.tabs-bar { display: flex; flex: none; background: var(--bg-subtle); box-shadow: inset 0 -1px var(--border); }
+.tabs-wrap { position: relative; display: flex; flex: 1; min-width: 0; }
+.tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs-track { position: absolute; left: 0; right: 0; top: 0; height: 2px; pointer-events: none; }
+.tabs-thumb { position: absolute; top: 0; bottom: 0; border-radius: 1px; background: var(--fg-muted); opacity: 0.5; }
+.tabs-arrows { display: flex; align-items: center; gap: 2px; padding: 0 4px; flex: none; border-left: 1px solid var(--border-muted); box-shadow: inset 0 -1px var(--border); }
+.tabs-arrows .btn.icon { width: 24px; padding: 0; justify-content: center; }
+body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; }
 .tab {
   display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 10px;
   border-right: 1px solid var(--border-muted); cursor: pointer; white-space: nowrap; color: var(--fg-muted);
   border-top: 2px solid transparent;
 }
 .tab:hover { background: var(--row-hover); }
-.tab.active { background: var(--bg); color: var(--fg); border-top-color: var(--accent); margin-bottom: -1px; }
+.tab.active { background: var(--bg); color: var(--fg); border-top-color: var(--accent); }
+/* dragging a tab: the tab stays dimmed in its place, a copy follows the pointer, a line marks where it will go */
+.tab.drag-source { opacity: 0.4; }
+.tab-ghost { position: fixed; z-index: 50; height: 28px; pointer-events: none; background: var(--bg); color: var(--fg);
+  border: 1px solid var(--accent); border-radius: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); opacity: 0.92; padding-right: 12px; }
+.tab-drop-mark { position: absolute; top: 3px; bottom: 3px; width: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 2; }
 .tab svg { flex: none; }
 .tab-close { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; border: none; background: none; border-radius: 4px; cursor: pointer; padding: 0; color: inherit; }
 .tab-close:hover { background: var(--row-selected); }
@@ -281,13 +314,43 @@ button, select, input { font: inherit; color: inherit; }
 
 .panes { flex: 1; min-height: 0; }
 .editor-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* a hidden side: a thin bar that opens it again; the splitter keeps two small buttons always at hand */
+.editor-col.collapsed > :not(.pane-bar), .preview-host.collapsed > :not(.pane-bar) { display: none !important; }
+.pane-bar { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 8px 0;
+  border: none; background: var(--bg-subtle); color: var(--fg-muted); font: inherit; font-size: 12px; cursor: pointer; }
+.pane-bar:hover { background: var(--row-hover); color: var(--fg); }
+.pane-bar span { writing-mode: vertical-rl; }
+.pane-toggles { position: absolute; top: 5px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; z-index: 4;
+  opacity: 0.7; transition: opacity 0.15s; }
+.pane-toggles:hover, .splitter:hover .pane-toggles { opacity: 1; }
+.pane-toggles button { display: flex; align-items: center; justify-content: center; width: 16px; height: 20px; padding: 0; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg-muted); }
+.pane-toggles button:hover { color: var(--fg); border-color: var(--accent); }
+.pane-toggles svg { width: 12px; height: 12px; }
+/* SVG: a bar with only the pane buttons, the picture in the preview on a chessboard (transparent parts) */
+.svg-bar { min-height: 31px; }
+.svg-label { flex: 1; padding-left: 4px; font-size: 11px; color: var(--fg-muted); letter-spacing: 0.04em; }
+.preview-host.svg > :not(.svg-preview):not(.pane-bar) { display: none !important; }
+.svg-preview { position: absolute; inset: 0; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 24px;
+  background: repeating-conic-gradient(var(--bg-subtle) 0 25%, var(--bg) 0 50%) 0 0 / 16px 16px; }
+.svg-preview img { max-width: 100%; max-height: 100%; }
 .editor-host { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
-.format-bar { display: flex; align-items: center; gap: 2px; padding: 3px 6px; border-bottom: 1px solid var(--border); background: var(--bg-subtle); }
-.format-bar .btn.icon { min-width: 26px; justify-content: center; }
+.format-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 3px 2px; padding: 3px 6px; border-bottom: 1px solid var(--border); background: var(--bg-subtle); }
+/* first row never breaks (its buttons get narrower); indentation, Format and the pane buttons go together to a
+   second row, starting under the first one, when the bar does not fit in one row */
+.fmt-main, .fmt-tail { display: flex; align-items: center; gap: 2px; }
+.fmt-main { flex: 0 1 auto; }
+.fmt-tail { flex: 1 0 auto; }
+.format-bar.two-rows { flex-wrap: wrap; }
+.format-bar.two-rows .fmt-tail { flex-basis: 100%; }
+.format-bar.two-rows .fmt-tail > .fmt-sep:first-child { display: none; }
+.fmt-format { flex: none; }
+.format-bar .btn.icon { flex: 0 1 28px; min-width: 20px; padding: 0; justify-content: center; }
+.format-bar .fmt-menu .btn.icon { flex: none; padding: 0 3px; }
 .format-bar .btn.pressed { background: var(--btn-hover, var(--btn-bg)); }
 .format-bar .spacer { flex: 1; }
 .fmt-glyph { display: inline-block; width: 16px; text-align: center; font-size: 14px; line-height: 16px; }
-.fmt-sep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
+.fmt-sep { flex: none; width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
 .fmt-menu { position: relative; display: flex; }
 .fmt-menu .btn { gap: 2px; }
 .fmt-list { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; min-width: 170px; max-height: 60vh; overflow: auto;

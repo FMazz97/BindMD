@@ -5,6 +5,8 @@
 //            | { "write": ["file", "text"] } (changes a file as another program would)
 //            | { "type": "text" } | { "key": "f", "code": "KeyF", "mods": 9 } | { "click": [x, y] } (real input events)
 //            | { "drag": [x1, y1, x2, y2] } (real drag and drop with the mouse, through every point in between)
+//            | { "mouse": [x1, y1, x2, y2], "hold": true? } (press, move, release: drags made with mouse events; with
+//              "hold" the button stays down until a step { "release": [x, y] }, to take a screenshot in the middle)
 // Steps "-" = only a screenshot named "start". Requires `npm run build` first.
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -101,6 +103,18 @@ for (const s of steps) {
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x2, y: y2, button: 'left', clickCount: 1 });
     await send('Input.setInterceptDrags', { enabled: false });
   }
+  if (s.mouse) {
+    // press, move in steps, release: dragging handled with mouse events (splitters, tabs)
+    const [x1, y1, x2, y2] = s.mouse;
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x1, y: y1, button: 'left', buttons: 1, clickCount: 1 });
+    const n = 15;
+    for (let i = 1; i <= n; i++) {
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x1 + ((x2 - x1) * i) / n, y: y1 + ((y2 - y1) * i) / n, button: 'left', buttons: 1 });
+      await sleep(20);
+    }
+    if (!s.hold) await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x2, y: y2, button: 'left', buttons: 0, clickCount: 1 });
+  }
+  if (s.release) await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: s.release[0], y: s.release[1], button: 'left', buttons: 0, clickCount: 1 });
   if (s.write) { writeFileSync(s.write[0], s.write[1]); console.log('[write]', s.write[0]); }
   if (s.wait) await sleep(s.wait);
   if (s.waitFor) {

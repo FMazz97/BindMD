@@ -13,8 +13,8 @@ interface Props {
   onClose: () => void;
 }
 
-type Flag = 'autosave' | 'scrollSync' | 'previewCodeColors' | 'lint' | 'linkCheck' | 'openPdfAfterExport' | 'autoUpdate';
-const FLAGS: Flag[] = ['autosave', 'scrollSync', 'previewCodeColors', 'lint', 'linkCheck', 'openPdfAfterExport', 'autoUpdate'];
+type Flag = 'autosave' | 'scrollSync' | 'previewCodeColors' | 'lint' | 'linkCheck' | 'treeShowOtherFiles' | 'treeOpenOtherFolders' | 'openPdfAfterExport' | 'autoUpdate';
+const FLAGS: Flag[] = ['autosave', 'scrollSync', 'previewCodeColors', 'lint', 'linkCheck', 'treeShowOtherFiles', 'treeOpenOtherFolders', 'openPdfAfterExport', 'autoUpdate'];
 
 /** markdownlint rules on or off: the user's choices are kept only where they differ from the defaults. */
 function LintRules({ settings, onChange }: Pick<Props, 'settings' | 'onChange'>) {

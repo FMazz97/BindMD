@@ -9,7 +9,7 @@ import {
 } from '@bindmd/core';
 import { configComments, configIntro } from '../shared/configComments.js';
 import type {
-  AppSettings, ExportOutcome, FileText, FixAllOutcome, ImagePick, Language, PrintPreviewOutcome, PrintSettings, SaveSettingsOutcome, SystemInfo, TreeAction,
+  AppSettings, ExportOutcome, FileText, FixAllOutcome, ImagePick, Language, PrintPreviewOutcome, PrintSettings, SaveSettingsOutcome, SystemInfo, TabAction, TreeAction, TreeNode,
   WorkspaceInfo,
 } from '../shared/types.js';
 import { create, FileError, readText, renameEntry, trash, Watcher, writeText } from './files.js';
@@ -142,15 +142,20 @@ async function exportFromInterface(win: BrowserWindow, values?: PrintSettings): 
   }
 }
 
-async function treeMenu(win: BrowserWindow, rel: string, kind: 'dir' | 'md' | 'yaml' | 'image' | 'root'): Promise<TreeAction | null> {
+async function treeMenu(win: BrowserWindow, rel: string, kind: TreeNode['kind'] | 'root'): Promise<TreeAction | null> {
   const lang = uiLanguage();
   const action = await new Promise<TreeAction | null>((done) => {
     let chosen: TreeAction | null = null;
     const item = (label: Parameters<typeof t>[1], a: TreeAction): MenuItemConstructorOptions =>
       ({ label: t(lang, label), click: () => { chosen = a; } });
-    const items: MenuItemConstructorOptions[] = [item('menuNewFile', 'newFile'), item('menuNewFolder', 'newFolder')];
-    if (kind !== 'root') items.push({ type: 'separator' }, item('menuRename', 'rename'), item('menuDelete', 'delete'));
-    items.push({ type: 'separator' }, item('menuReveal', 'reveal'));
+    // files BindMD does not open cannot be changed from here: only shown in their folder
+    const items: MenuItemConstructorOptions[] = [];
+    if (kind !== 'other') {
+      items.push(item('menuNewFile', 'newFile'), item('menuNewFolder', 'newFolder'));
+      if (kind !== 'root') items.push({ type: 'separator' }, item('menuRename', 'rename'), item('menuDelete', 'delete'));
+      items.push({ type: 'separator' });
+    }
+    items.push(item('menuReveal', 'reveal'));
     Menu.buildFromTemplate(items).popup({ window: win, callback: () => setTimeout(() => done(chosen), 0) });
   });
   if (action === 'reveal') {
@@ -159,6 +164,22 @@ async function treeMenu(win: BrowserWindow, rel: string, kind: 'dir' | 'md' | 'y
   }
   // the interface asks for the confirmation of a delete (its dialog follows the theme)
   return action;
+}
+
+/** Right click on a tab: close it, the others, all. */
+function tabMenu(win: BrowserWindow, _index: number, count: number): Promise<TabAction | null> {
+  const lang = uiLanguage();
+  return new Promise((done) => {
+    let chosen: TabAction | null = null;
+    const item = (label: Parameters<typeof t>[1], a: TabAction, enabled = true): MenuItemConstructorOptions =>
+      ({ label: t(lang, label), enabled, click: () => { chosen = a; } });
+    Menu.buildFromTemplate([
+      item('tabClose', 'close'),
+      item('tabCloseOthers', 'closeOthers', count > 1),
+      { type: 'separator' },
+      item('tabCloseAll', 'closeAll'),
+    ]).popup({ window: win, callback: () => setTimeout(() => done(chosen), 0) });
+  });
 }
 
 let dirty = false;
@@ -237,7 +258,8 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
   ipcMain.handle('file:create', (_e, dirRel: string, name: string, kind: 'file' | 'folder') => localized(create(root(), dirRel, name, kind)));
   ipcMain.handle('file:rename', (_e, rel: string, name: string) => localized(renameEntry(root(), rel, name)));
   ipcMain.handle('file:trash', (_e, rel: string) => localized(trash(root(), rel)));
-  ipcMain.handle('tree:menu', (_e, rel: string, kind: 'dir' | 'md' | 'yaml' | 'image' | 'root') => treeMenu(win(), rel, kind));
+  ipcMain.handle('tree:menu', (_e, rel: string, kind: TreeNode['kind'] | 'root') => treeMenu(win(), rel, kind));
+  ipcMain.handle('tab:menu', (_e, index: number, count: number) => tabMenu(win(), index, count));
   ipcMain.handle('format', (_e, _rel: string, text: string) => {
     const project = currentProject();
     // the marker comments take the form chosen (project, else app settings)

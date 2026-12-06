@@ -23,6 +23,10 @@ export interface AppSettings {
   lint: boolean;
   /** Warnings about links and images (file left out or missing, missing anchor) */
   linkCheck: boolean;
+  /** Folders without documents, YAML or images (shown dimmed) can be opened in the tree */
+  treeOpenOtherFolders: boolean;
+  /** Files BindMD does not open are listed in the tree (dimmed, not clickable) */
+  treeShowOtherFiles: boolean;
   /** markdownlint rules turned on or off by the user, only those that differ from the defaults (the project's
    *  .markdownlint file and lint.rules come first) */
   lintRules: Record<string, boolean>;
@@ -49,6 +53,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   previewCodeColors: true,
   lint: true,
   linkCheck: true,
+  treeOpenOtherFolders: false,
+  treeShowOtherFiles: true,
   lintRules: {},
   lintMarkerStyle: 'markdownlint',
   printSaveAll: true,
@@ -81,8 +87,11 @@ export interface TreeNode {
   name: string;
   /** Path relative to the workspace root, "/" separators */
   path: string;
-  kind: 'dir' | 'md' | 'yaml' | 'image';
+  /** 'other': a file BindMD does not open (shown dimmed, not clickable) */
+  kind: 'dir' | 'md' | 'yaml' | 'image' | 'other';
   children?: TreeNode[];
+  /** Folder without documents, YAML or images anywhere inside (shown dimmed) */
+  muted?: boolean;
   /** Markdown file included in the PDF */
   included?: boolean;
 }
@@ -164,6 +173,10 @@ export interface PrintInfo {
   autoVersion: string;
   autoAuthor: string;
   autoAuthors: string;
+  /** Where the automatic title comes from (first heading of a file, file name, folder name) */
+  autoTitleSource: { kind: 'heading'; file: string } | { kind: 'file' } | { kind: 'folder' };
+  /** Latest Git tag and whether its author is the tagger (annotated tag) or the author of its commit */
+  autoTag: { tag: string; tagger: boolean } | null;
   /** Where the configuration can be moved ("Move to …"): bindmd.yaml <-> block of the main file; null = cannot */
   moveTo: { kind: 'yaml' } | { kind: 'block'; file: string } | null;
   /** File that gets the <!--bindmd block when the project has no configuration and the user chooses a block */
@@ -210,6 +223,7 @@ export interface PreviewResult {
 }
 
 export type TreeAction = 'newFile' | 'newFolder' | 'rename' | 'delete' | 'reveal';
+export type TabAction = 'close' | 'closeOthers' | 'closeAll';
 export type UnsavedChoice = 'save' | 'discard' | 'cancel';
 
 /** URL of the live preview page (served by the main process) */
@@ -304,7 +318,9 @@ export interface BindmdApi {
   renameEntry(rel: string, newName: string): Promise<string>;
   trashEntry(rel: string): Promise<void>;
   /** Context menu of the tree (native); resolves with the chosen action */
-  treeMenu(rel: string, kind: 'dir' | 'md' | 'yaml' | 'image' | 'root'): Promise<TreeAction | null>;
+  treeMenu(rel: string, kind: TreeNode['kind'] | 'root'): Promise<TreeAction | null>;
+  /** Right click on a tab: index of the tab and number of tabs */
+  tabMenu(index: number, count: number): Promise<TabAction | null>;
   /** Warnings of a file of the workspace from its current text (markdownlint, links) */
   lintText(rel: string, text: string): Promise<WarningInfo[]>;
   /** Default on / off of every markdownlint rule */

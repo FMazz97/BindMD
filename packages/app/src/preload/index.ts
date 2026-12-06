@@ -45,6 +45,7 @@ const api: BindmdApi = {
   renameEntry: (rel, name) => ipcRenderer.invoke('file:rename', rel, name),
   trashEntry: (rel) => ipcRenderer.invoke('file:trash', rel),
   treeMenu: (rel, kind) => ipcRenderer.invoke('tree:menu', rel, kind),
+  tabMenu: (index, count) => ipcRenderer.invoke('tab:menu', index, count),
   preview: (rel, text) => ipcRenderer.invoke('preview', rel, text),
   openExternal: (url) => ipcRenderer.invoke('shell:external', url),
   setDirty: (dirty) => ipcRenderer.send('dirty', dirty),

@@ -1,6 +1,6 @@
 // Formatting toolbar above the editor: bold, italic, code, code block (language menu), quote, alert (kind menu, in the
 // colors of the preview), lists and task lists, automatic formatting of the document.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { indentLess, indentMore } from '@codemirror/commands';
 import { insertTable } from './editor/tables';
@@ -72,17 +72,74 @@ interface Props {
   onImage: () => void;
   /** START/STOP_no_lint markers of the project (HTML blocks are written between them, MD033 off) */
   markers: () => LintMarkers;
+  /** Smallest width of the bar: the first row of buttons (up to "Details") at their smallest */
+  onMinWidth?: (px: number) => void;
+  /** Room kept free at the right end of the first row, for the pane buttons across the splitter (0 when they are
+   *  hidden); the second row and a bar without them reach the edge */
+  endSpace?: number;
 }
 
-export function FormatBar({ view, onFormat, onImage, markers }: Props) {
+/** Padding of the bar (styles.css) and the room the pane buttons need at the right end */
+const PAD = 6;
+const END_SPACE = 24;
+
+// Layout: the first row (inline, quote/alert, lists up to "Details") never breaks. When the whole bar does not fit in
+// one row, the indentation group and "Format" go together to a second row, starting under the
+// first one; only then the buttons of the first row get narrower. The separators stay.
+export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, endSpace = 0 }: Props) {
   const t = useT();
+  const bar = useRef<HTMLDivElement>(null);
+  const main = useRef<HTMLDivElement>(null);
+  const tail = useRef<HTMLDivElement>(null);
+  const [wrapped, setWrapped] = useState(false);
+  const minWidth = useRef(onMinWidth);
+  minWidth.current = onMinWidth;
+  const end = Math.max(PAD, endSpace);
+  const endRef = useRef(end);
+  endRef.current = end;
+  const checkRef = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    const b = bar.current, m = main.current, tl = tail.current;
+    if (!b || !m || !tl) return;
+    const cs = getComputedStyle(b);
+    m.style.width = 'min-content';
+    // the smallest editor always keeps the room of the pane buttons, so its width does not jump when they hide
+    const min = m.getBoundingClientRect().width + parseFloat(cs.paddingLeft) + END_SPACE + parseFloat(cs.borderRightWidth);
+    m.style.width = '';
+    minWidth.current?.(Math.ceil(min) + 1);
+    // one row while both parts fit at their natural width (measured, so the choice does not depend on itself)
+    // (flex: none, else the second row's flex-basis 100% would count; the separator hidden on two rows counts too)
+    const natural = (el: HTMLElement) => {
+      const css = el.style.cssText;
+      const sep = el === tl ? (tl.firstElementChild as HTMLElement) : null;
+      const sepCss = sep?.style.cssText ?? '';
+      el.style.flex = 'none';
+      el.style.width = 'max-content';
+      if (sep) sep.style.display = 'block';
+      const px = el.getBoundingClientRect().width;
+      el.style.cssText = css;
+      if (sep) sep.style.cssText = sepCss;
+      return px;
+    };
+    const check = () => {
+      const room = b.clientWidth - parseFloat(cs.paddingLeft) - endRef.current;
+      setWrapped(natural(m) + natural(tl) + 2 > room);
+    };
+    checkRef.current = check;
+    const ro = new ResizeObserver(check);
+    ro.observe(b);
+    check();
+    return () => ro.disconnect();
+  }, []);
+  useLayoutEffect(() => checkRef.current(), [end]);
   // the editor keeps its selection: buttons never take the focus
   const run = (f: (v: EditorView) => boolean) => { const v = view(); if (v) f(v); };
   const B = ({ icon, title, act }: { icon: ReactNode; title: string; act: (v: EditorView) => boolean }) => (
     <button className="btn icon small" title={title} onMouseDown={(e) => e.preventDefault()} onClick={() => run(act)}>{icon}</button>
   );
   return (
-    <div className="format-bar">
+    <div className={`format-bar${wrapped ? ' two-rows' : ''}`} ref={bar} style={{ paddingRight: wrapped ? PAD : end }}>
+      <div className="fmt-main" ref={main} style={wrapped && end > PAD ? { maxWidth: `calc(100% - ${end - PAD}px)` } : undefined}>
       <B icon={I.bold} title={t('fmtBold')} act={(v) => toggleInline(v, '**')} />
       <B icon={I.italic} title={t('fmtItalic')} act={(v) => toggleInline(v, '_')} />
       <B icon={I.code} title={t('fmtCode')} act={(v) => toggleInline(v, '`')} />
@@ -114,13 +171,16 @@ export function FormatBar({ view, onFormat, onImage, markers }: Props) {
       <B icon={I.table} title={t('fmtTable')} act={(v) => insertTable(v)} />
       <button className="btn icon small" title={t('fmtImage')} onMouseDown={(e) => e.preventDefault()} onClick={onImage}>{I.image}</button>
       <B icon={I.details} title={t('fmtDetails')} act={(v) => insertDetails(v, t('detailsTitle'), t('detailsBody'), markers())} />
-      <span className="fmt-sep" />
-      <B icon={I.outdent} title={t('fmtOutdent')} act={(v) => indentLess(v)} />
-      <B icon={I.indent} title={t('fmtIndent')} act={(v) => indentMore(v)} />
-      <span className="spacer" />
-      <button className="btn small" title={t('fmtDocumentTip')} onMouseDown={(e) => e.preventDefault()} onClick={onFormat}>
-        {I.format}<span>{t('fmtDocument')}</span>
-      </button>
+      </div>
+      <div className="fmt-tail" ref={tail}>
+        <span className="fmt-sep" />
+        <B icon={I.outdent} title={t('fmtOutdent')} act={(v) => indentLess(v)} />
+        <B icon={I.indent} title={t('fmtIndent')} act={(v) => indentMore(v)} />
+        <span className="spacer" />
+        <button className="btn small fmt-format" title={t('fmtDocumentTip')} onMouseDown={(e) => e.preventDefault()} onClick={onFormat}>
+          {I.format}<span>{t('fmtDocument')}</span>
+        </button>
+      </div>
     </div>
   );
 }

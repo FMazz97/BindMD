@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  AppSettings, ExportOutcome, ExportStage, Language, PrintSettings, SystemInfo, TreeNode, WarningInfo, WorkspaceInfo,
+  AppSettings, ExportOutcome, ExportStage, Language, PrintSettings, SystemInfo, TreeAction, TreeNode, WarningInfo, WorkspaceInfo,
 } from '../../shared/types';
 import { EditorArea, type EditorAreaHandle, type Toast as ToastInput } from './EditorArea';
 import { PromptDialog, type PromptRequest } from './PromptDialog';
@@ -8,7 +8,7 @@ import { ConfirmDialog, type ConfirmRequest } from './ConfirmDialog';
 import { t as translate } from '../../shared/i18n';
 import { warningText } from '../../shared/warnings';
 import {
-  IconAlert, IconCheck, IconClose, IconFolder, IconGear, IconMarkdown, IconPrint, IconRedo, IconReload, IconSave, IconUndo,
+  IconAlert, IconCheck, IconClose, IconFolder, IconGear, IconMarkdown, IconNewFile, IconNewFolder, IconPrint, IconRedo, IconReload, IconSave, IconUndo,
 } from './icons';
 import { LanguageContext } from './i18n';
 import { SettingsDialog } from './SettingsDialog';
@@ -185,16 +185,14 @@ export function App() {
 
   // ---------- Tree: open, context menu (new file, new folder, rename, delete) ----------
 
-  const openInEditor = useCallback((rel: string) => {
-    editor.current?.open(rel).catch((e) => toast({ kind: 'error', title: errorText(e) }));
+  const openInEditor = useCallback((rel: string, focus = true) => {
+    editor.current?.open(rel, '', focus).catch((e) => toast({ kind: 'error', title: errorText(e) }));
   }, [toast]);
 
-  const treeMenu = useCallback(async (node: TreeNode | null) => {
+  /** New file, new folder (in the folder of `node`, or in the root), rename, delete. */
+  const treeAction = useCallback(async (node: TreeNode | null, action: TreeAction) => {
     const current = wsRef.current;
     if (!current || current.singleFile) return;
-    const rel = node?.path ?? '';
-    const action = await api.treeMenu(rel, node ? node.kind : 'root');
-    if (!action) return;
     const dir = !node ? '' : node.kind === 'dir' ? node.path : dirOf(node.path);
     const refresh = async () => { const next = await api.reload(); if (next) showWorkspace(next); };
     if (action === 'newFile' || action === 'newFolder') {
@@ -249,6 +247,12 @@ export function App() {
       }
     }
   }, [lang, showWorkspace, openInEditor, toast, ask]);
+
+  const treeMenu = useCallback(async (node: TreeNode | null) => {
+    if (!wsRef.current || wsRef.current.singleFile) return;
+    const action = await api.treeMenu(node?.path ?? '', node ? node.kind : 'root');
+    if (action) void treeAction(node, action);
+  }, [treeAction]);
 
   const changeSettings = useCallback((patch: Partial<AppSettings>) => {
     void api.setSettings(patch).then(setSettings);
@@ -559,8 +563,20 @@ export function App() {
         <div className="body" style={{ ['--sidebar-width' as string]: `${ws ? sidebarWidth : 0}px` }}>
           {ws ? (
             <aside className="sidebar">
-              <div className="ws-head">
-                <div className="ws-kind">{t(ws.singleFile ? 'singleFile' : 'project')}</div>
+              <div className="ws-head" title={ws.singleFile ? undefined : t('wsHeadTip')}
+                onDoubleClick={(e) => {
+                  if ((e.target as HTMLElement).closest('button')) return;
+                  setPrintPage('document'); setShowPrint(true);
+                }}>
+                <div className="ws-kind">
+                  <span>{t(ws.singleFile ? 'singleFile' : 'project')}</span>
+                  {!ws.singleFile && (
+                    <span className="ws-actions">
+                      <button className="row-btn" title={t('treeNewFileRoot')} onClick={() => void treeAction(null, 'newFile')}><IconNewFile /></button>
+                      <button className="row-btn" title={t('treeNewFolderRoot')} onClick={() => void treeAction(null, 'newFolder')}><IconNewFolder /></button>
+                    </span>
+                  )}
+                </div>
                 <div className="ws-title" title={ws.root}>{ws.title}</div>
                 <div className="ws-meta">
                   {[ws.version, ws.files.length === 1 ? t('fileInPdf') : t('filesInPdf', ws.files.length)].filter(Boolean).join(' · ')}
@@ -573,8 +589,10 @@ export function App() {
                 )}
               </div>
               <Tree nodes={ws.tree} selected={cursor ?? activePath} expanded={expanded}
-                onSelect={(n) => setCursor(n.path)} onActivate={(n) => { if (n.kind !== 'dir') openInEditor(n.path); }}
-                onToggle={toggle} onContextMenu={ws.singleFile ? undefined : treeMenu} />
+                onSelect={(n) => setCursor(n.path)} onActivate={(n, focus) => { if (n.kind !== 'dir') openInEditor(n.path, focus); }}
+                onToggle={toggle} onContextMenu={ws.singleFile ? undefined : treeMenu}
+                onAction={ws.singleFile ? undefined : (n, a) => void treeAction(n, a)} openMuted={settings.treeOpenOtherFolders}
+                showOther={settings.treeShowOtherFiles} />
               {ws.treeTruncated && <div className="tree-note">{t('treeTruncated')}</div>}
             </aside>
           ) : <div />}

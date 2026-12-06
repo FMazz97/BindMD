@@ -11,8 +11,8 @@ import { getSettings } from './settings.js';
 import { uiLanguage } from './language.js';
 import type { PrintInfo, PrintSettings, TreeNode, WorkspaceInfo } from '../shared/types.js';
 
-// what the tree shows: Markdown, the images a document can use, YAML (bindmd.yaml, .markdownlint.yaml); folders
-// without any of them are left out
+// what the tree opens: Markdown and text, the images a document can use, YAML (bindmd.yaml, .markdownlint.yaml);
+// every other file and the folders without any of them are shown dimmed ('other', muted)
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp']);
 const YAML_EXT = new Set(['.yaml', '.yml']);
 /** Beyond this many entries the tree stops growing (someone opened a whole disk) */
@@ -53,13 +53,15 @@ async function scanTree(root: string, included: Set<string>): Promise<{ tree: Tr
       if (e.name.startsWith('.') || e.name === 'node_modules') continue;
       const path = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) {
+        count++;
         const children = await walk(join(dir, e.name), path);
-        if (children.length) dirs.push({ name: e.name, path, kind: 'dir', children });
+        const useful = children.some((c) => c.kind === 'dir' ? !c.muted : c.kind !== 'other');
+        dirs.push({ name: e.name, path, kind: 'dir', children, ...(useful ? {} : { muted: true }) });
       } else if (e.isFile()) {
         if (isDocument(e.name)) files.push({ name: e.name, path, kind: 'md', included: included.has(path) });
         else if (IMAGE_EXT.has(extname(e.name).toLowerCase())) files.push({ name: e.name, path, kind: 'image' });
         else if (YAML_EXT.has(extname(e.name).toLowerCase())) files.push({ name: e.name, path, kind: 'yaml' });
-        else continue;
+        else files.push({ name: e.name, path, kind: 'other' });
         count++;
       }
     }
@@ -119,6 +121,8 @@ async function printInfo(p: Project): Promise<PrintInfo> {
     autoVersion: auto.version,
     autoAuthor: auto.author,
     autoAuthors: auto.authors,
+    autoTitleSource: auto.titleSource,
+    autoTag: auto.tag,
     moveTo: moveTarget(p, main ?? undefined),
     blockFile: p.singleFile ? p.files[0] : main ? relative(p.root, main).split(sep).join('/') : p.files[0] ?? null,
     external: p.configLayers.some((l) => l.level === 'external'),

@@ -9,7 +9,7 @@ import { t as translate } from '../../shared/i18n';
 import { warningText } from '../../shared/warnings';
 import { editorExtensions, phrasesCompartment, phrasesFor, yamlExtensions } from './editor/extensions';
 import { anchors, editorHeadings, mapPosition, normalize, type Anchor, type PreviewHeading } from './editor/sync';
-import { IconClose, IconFile, IconImage, IconMarkdown } from './icons';
+import { IconArrow, IconClose, IconFile, IconImage, IconMarkdown } from './icons';
 import { useT } from './i18n';
 import { Preview, type PreviewHandle } from './Preview';
 import { FormatBar } from './FormatBar';
@@ -24,8 +24,10 @@ const AUTOSAVE_DELAY = 1000;
 const IMAGE_EXT = /\.(png|jpe?g|gif|svg|webp)$/i;
 const YAML_EXT = /\.ya?ml$/i;
 
-type DocKind = 'md' | 'yaml' | 'image';
-const kindOf = (path: string): DocKind => (IMAGE_EXT.test(path) ? 'image' : YAML_EXT.test(path) ? 'yaml' : 'md');
+// SVG: its text in the editor, the picture in the preview
+type DocKind = 'md' | 'yaml' | 'svg' | 'image';
+const kindOf = (path: string): DocKind => (/\.svg$/i.test(path) ? 'svg' : IMAGE_EXT.test(path) ? 'image' : YAML_EXT.test(path) ? 'yaml' : 'md');
+const svgUrl = (text: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`;
 
 export interface Toast {
   kind: 'success' | 'error' | 'info';
@@ -41,7 +43,8 @@ export interface Toast {
 }
 
 export interface EditorAreaHandle {
-  open(rel: string, frag?: string): Promise<void>;
+  /** Opens a file in a tab; focus: false leaves the keyboard where it is (a click in the tree) */
+  open(rel: string, frag?: string, focus?: boolean): Promise<void>;
   /** Saves every modified file; false if one could not be saved */
   saveAll(): Promise<boolean>;
   /** Handles unsaved changes before closing everything: false if the user cancels */
@@ -118,6 +121,14 @@ function resolveLink(file: string, url: string): { path: string; frag: string } 
   return { path: out.join('/'), frag };
 }
 
+/** Panes: width of the splitter, of the bar of a hidden side; smallest preview (part of the width); a side hides when
+ *  the drag would make it this part of its smallest width */
+const SPLITTER_PX = 4;
+const BAR_PX = 26;
+const PREVIEW_MIN = 0.2;
+const COLLAPSE_AT = 0.5;
+const SVG_EDITOR_MIN = 200;
+
 const isDirty = (d: Doc) => d.kind !== 'image' && !!d.state && (d.missing || d.state.doc.toString() !== d.saved);
 
 export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorArea(props, ref) {
@@ -129,6 +140,16 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   const activeRef = useRef<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [split, setSplit] = useState(0.5);
+  // the next activation gives the keyboard to the editor (not after a click in the tree)
+  const focusNext = useRef(true);
+  // SVG shown in the preview, from the text being edited
+  const [svgText, setSvgText] = useState('');
+  const svgTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // a side hidden in a thin bar; the split to go back to when it opens again (the one before the drag or the button)
+  const [collapsed, setCollapsed] = useState<'editor' | 'preview' | null>(null);
+  const restoreSplit = useRef(0.5);
+  // smallest width of the editor: its first row of buttons, up to "Details" (FormatBar measures it)
+  const [editorMin, setEditorMin] = useState(360);
   // "Image" dialog: the request and the image of the text being edited (null: a new one at the cursor)
   const [imageReq, setImageReq] = useState<(ImageRequest & { target: ImageTarget | null }) | null>(null);
   const host = useRef<HTMLDivElement>(null);
@@ -265,6 +286,10 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     anchorCache.current = null;
     refreshTabs();
     if (d.kind === 'md') schedulePreview(d.path);
+    if (d.kind === 'svg') {
+      if (svgTimer.current) clearTimeout(svgTimer.current);
+      svgTimer.current = setTimeout(() => setSvgText(v.state.doc.toString()), PREVIEW_DELAY);
+    }
     if (propsRef.current.settings.autosave) {
       if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
       autosaveTimer.current = setTimeout(() => { if (isDirty(d)) void save(d.path); }, AUTOSAVE_DELAY);
@@ -274,7 +299,8 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   onDocChangedRef.current = onDocChanged;
   // YAML files: same editor, without preview, Markdown commands and warnings
   const yamlExt = useMemo(() => yamlExtensions({ onDocChanged: (v) => onDocChangedRef.current(v) }, propsRef.current.lang), []);
-  const extFor = (kind: DocKind) => (kind === 'yaml' ? yamlExt : extensions);
+  const svgExt = useMemo(() => yamlExtensions({ onDocChanged: (v) => onDocChangedRef.current(v) }, propsRef.current.lang, 'xml'), []);
+  const extFor = (kind: DocKind) => (kind === 'yaml' ? yamlExt : kind === 'svg' ? svgExt : extensions);
 
   const extensions = useMemo(() => [...editorExtensions({
     onDocChanged: (v) => onDocChangedRef.current(v),
@@ -382,7 +408,10 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
       requestAnimationFrame(() => { ignoreEditorScroll.current = Date.now() + 100; v.scrollDOM.scrollTop = top; });
       setPreviewError(null);
       if (d.kind === 'md') void renderPreview(d.path, true);
-      setTimeout(() => v.focus(), 0);
+      if (d.kind === 'svg') setSvgText(d.state.doc.toString());
+      const focus = focusNext.current;
+      focusNext.current = true;
+      if (focus) setTimeout(() => v.focus(), 0);
     }
   }, [renderPreview]);
 
@@ -395,7 +424,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     v.dispatch({ selection: { anchor: h.pos }, effects: EditorView.scrollIntoView(h.pos, { y: 'start', yMargin: 8 }) });
   };
 
-  const open = useCallback(async (path: string, frag = '') => {
+  const open = useCallback(async (path: string, frag = '', focus = true) => {
     const kind = kindOf(path);
     if (!docs.current.has(path)) {
       if (kind !== 'image') {
@@ -410,10 +439,10 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
       setTabs((prev) => [...prev, { path, kind, dirty: false }]);
     }
     if (frag) pendingReveal.current = frag;
-    if (activeRef.current !== path) activate(path);
+    if (activeRef.current !== path) { focusNext.current = focus; activate(path); }
     else if (frag) { preview.current?.reveal(frag); pendingReveal.current = ''; }
     if (frag && kind === 'md') setTimeout(() => scrollEditorToFrag(frag), 50);
-  }, [activate, extensions, yamlExt]);
+  }, [activate, extensions, yamlExt, svgExt]);
 
   openLinkRef.current = (url: string) => {
     if (/^(https?:|mailto:)/i.test(url)) { void api.openExternal(url); return; }
@@ -461,6 +490,27 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
         setTimeout(() => activate(n ? n.path : null), 0);
       }
       return next;
+    });
+  }, [activate, save, confirmUnsaved]);
+
+  /** Closes several tabs, asking once about those with unsaved changes. */
+  const closeMany = useCallback(async (paths: string[]) => {
+    const dirty = paths.map((p) => docs.current.get(p)).filter((d): d is Doc => !!d && isDirty(d));
+    if (dirty.length) {
+      const choice = await confirmUnsaved(dirty.map((d) => d.path));
+      if (choice === 'cancel') return;
+      if (choice === 'save') for (const d of dirty) if (!(await save(d.path))) return;
+    }
+    const gone = new Set(paths);
+    for (const p of paths) docs.current.delete(p);
+    setTabs((prev) => {
+      const cur = activeRef.current;
+      if (cur && gone.has(cur)) {
+        const i = prev.findIndex((x) => x.path === cur);
+        const n = prev.slice(i + 1).find((x) => !gone.has(x.path)) ?? prev.slice(0, i).reverse().find((x) => !gone.has(x.path));
+        setTimeout(() => activate(n ? n.path : null), 0);
+      }
+      return prev.filter((x) => !gone.has(x.path));
     });
   }, [activate, save, confirmUnsaved]);
 
@@ -622,47 +672,176 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
         e.preventDefault();
         const list = tabsRef.current;
         if (list.length < 2) return;
+        // stops at the first and at the last tab
         const i = list.findIndex((x) => x.path === activeRef.current);
-        activate(list[(i + (e.shiftKey ? -1 : 1) + list.length) % list.length].path);
+        const next = list[i + (e.shiftKey ? -1 : 1)];
+        if (next) activate(next.path);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [save, closeTab, activate]);
 
-  // Splitter between editor and preview
+  // Splitter between editor and preview. Each side stops at its smallest width (editor: its first row of buttons;
+  // preview: 20%); dragging on until the side would be 10% of that width hides it in a thin bar. The split of the
+  // start of the drag comes back when the side opens again.
   const startResize = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
     e.preventDefault();
     const box = panes.current!.getBoundingClientRect();
     const target = e.currentTarget as HTMLElement;
+    const startSplit = split;
+    const startCollapsed = collapsed;
+    let state = collapsed;
     target.classList.add('dragging');
     document.body.classList.add('resizing');
-    const move = (ev: MouseEvent) => setSplit(Math.min(0.8, Math.max(0.2, (ev.clientX - box.left) / box.width)));
+    const move = (ev: MouseEvent) => {
+      const w = box.width - SPLITTER_PX;
+      const x = ev.clientX - box.left;
+      const minP = w * PREVIEW_MIN;
+      const minE = Math.min(editorMin, w - minP);
+      state = x <= minE * COLLAPSE_AT ? 'editor' : w - x <= minP * COLLAPSE_AT ? 'preview' : null;
+      setCollapsed(state);
+      if (!state) setSplit(Math.min(w - minP, Math.max(minE, x)) / w);
+    };
     const up = () => {
       target.classList.remove('dragging');
       document.body.classList.remove('resizing');
+      if (state && !startCollapsed) restoreSplit.current = startSplit;
       window.removeEventListener('mousemove', move);
       window.removeEventListener('mouseup', up);
     };
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   };
+  /** Buttons of the splitter and of the bars: hide a side, or open the hidden one again */
+  const collapse = (side: 'editor' | 'preview') => { restoreSplit.current = split; setCollapsed(side); };
+  const expand = () => { setSplit(restoreSplit.current); setCollapsed(null); };
+  // an editor shown again measures itself
+  useEffect(() => { if (collapsed !== 'editor') view.current?.requestMeasure(); }, [collapsed]);
+
+  // ---------- tab strip: scrolling (arrows, wheel, position bar), reordering by dragging, menu ----------
+  const tabsBox = useRef<HTMLDivElement>(null);
+  const [tabScroll, setTabScroll] = useState({ over: false, left: 0, width: 1 });
+  const measureTabs = useCallback(() => {
+    const el = tabsBox.current;
+    if (!el) return;
+    const next = { over: el.scrollWidth > el.clientWidth + 1, left: el.scrollLeft / el.scrollWidth, width: el.clientWidth / el.scrollWidth };
+    setTabScroll((prev) => (prev.over === next.over && Math.abs(prev.left - next.left) < 1e-4 && Math.abs(prev.width - next.width) < 1e-4 ? prev : next));
+  }, []);
+  useEffect(() => {
+    const el = tabsBox.current;
+    if (!el) return;
+    const ro = new ResizeObserver(measureTabs);
+    ro.observe(el);
+    for (const c of el.children) ro.observe(c);
+    measureTabs();
+    return () => ro.disconnect();
+  }, [tabs, measureTabs]);
+  // the active tab is always in sight
+  useEffect(() => {
+    tabsBox.current?.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [active, tabs.length]);
+  // the arrows activate the previous / next tab, one at a time
+  const activeIndex = tabs.findIndex((x) => x.path === active);
+  const stepTab = (dir: 1 | -1) => {
+    const next = tabs[activeIndex + dir];
+    if (next) activate(next.path);
+  };
+  const dragged = useRef(false);
+  // dragging a tab: a copy follows the pointer, a line shows where it will go, the order changes on release
+  const [tabDrag, setTabDrag] = useState<{ path: string; x: number; y: number; mark: number | null } | null>(null);
+  const startTabDrag = (e: React.MouseEvent, path: string) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('.tab-close')) return;
+    const box = tabsBox.current;
+    if (!box) return;
+    const x0 = e.clientX;
+    let moving = false;
+    let at = -1;
+    dragged.current = false;
+    const move = (ev: MouseEvent) => {
+      if (!moving && Math.abs(ev.clientX - x0) < 5) return;
+      if (!moving) { moving = true; dragged.current = true; document.body.classList.add('tab-dragging'); }
+      // the strip scrolls when the tab is taken to one of its ends
+      const r = box.getBoundingClientRect();
+      if (ev.clientX < r.left + 24) box.scrollLeft -= 12;
+      else if (ev.clientX > r.right - 24) box.scrollLeft += 12;
+      // gap between tabs nearest to the pointer
+      const els = [...box.querySelectorAll<HTMLElement>('.tab')];
+      const rects = els.map((el) => el.getBoundingClientRect());
+      const gap = rects.filter((b) => b.left + b.width / 2 < ev.clientX).length;
+      const i = els.findIndex((el) => el.dataset.path === path);
+      at = gap > i ? gap - 1 : gap;
+      const wrap = box.parentElement!.getBoundingClientRect();
+      const edge = gap < rects.length ? rects[gap].left : rects[rects.length - 1].right;
+      const mark = at === i ? null : Math.min(r.right, Math.max(r.left, edge)) - wrap.left;
+      setTabDrag({ path, x: ev.clientX, y: rects[i].bottom + 3, mark });
+    };
+    const up = () => {
+      document.body.classList.remove('tab-dragging');
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      setTabDrag(null);
+      if (!moving || at < 0) return;
+      setTabs((prev) => {
+        const i = prev.findIndex((x) => x.path === path);
+        if (i < 0 || i === at) return prev;
+        const rest = prev.filter((x) => x.path !== path);
+        return [...rest.slice(0, at), prev[i], ...rest.slice(at)];
+      });
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+  const tabMenu = async (path: string) => {
+    const list = tabsRef.current;
+    const i = list.findIndex((x) => x.path === path);
+    const action = await api.tabMenu(i, list.length);
+    if (!action) return;
+    const now = tabsRef.current;
+    const paths = action === 'close' ? [path]
+      : action === 'closeOthers' ? now.filter((x) => x.path !== path).map((x) => x.path)
+        : now.map((x) => x.path);
+    await closeMany(paths);
+  };
 
   const activeDoc = active ? docs.current.get(active) : undefined;
   const isMd = activeDoc?.kind === 'md';
-  const isText = isMd || activeDoc?.kind === 'yaml';
+  const isSvg = activeDoc?.kind === 'svg';
+  // editor and preview side by side (Markdown, SVG); YAML has the editor only
+  const both = isMd || isSvg;
+  const isText = both || activeDoc?.kind === 'yaml';
+  const columns = !both ? '1fr 0 0'
+    : collapsed === 'editor' ? `${BAR_PX}px ${SPLITTER_PX}px 1fr`
+      : collapsed === 'preview' ? `1fr ${SPLITTER_PX}px ${BAR_PX}px`
+        : `minmax(${isMd ? editorMin : SVG_EDITOR_MIN}px, ${split}fr) ${SPLITTER_PX}px minmax(0, ${1 - split}fr)`;
+  // hide a side: two small buttons side by side across the splitter, at its top; gone while a side is hidden (its
+  // bar opens it again)
+  const toggles = !collapsed && (
+    <div className="pane-toggles" onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); }} onDoubleClick={(e) => e.stopPropagation()}>
+      <button title={t('collapseEditor')} onClick={() => collapse('editor')}><IconArrow dir="left" /></button>
+      <button title={t('collapsePreview')} onClick={() => collapse('preview')}><IconArrow dir="right" /></button>
+    </div>
+  );
+  const tabIcon = (tab: TabInfo) => (tab.kind === 'md' ? (/\.txt$/i.test(tab.path) ? <IconFile /> : <IconMarkdown />) : tab.kind === 'yaml' ? <IconFile /> : <IconImage />);
 
   return (
     <div className="editor-area">
       {tabs.length > 0 && (
-        <div className="tabs" role="tablist">
+        <div className={`tabs-bar${tabScroll.over ? ' over' : ''}`}>
+          <div className="tabs-wrap">
+          <div ref={tabsBox} className="tabs" role="tablist" onScroll={measureTabs}
+            onWheel={(e) => { if (tabsBox.current && e.deltaY) tabsBox.current.scrollLeft += e.deltaY; }}>
           {tabs.map((tab) => (
-            <div key={tab.path} role="tab" aria-selected={tab.path === active}
-              className={`tab${tab.path === active ? ' active' : ''}${tab.dirty ? ' dirty' : ''}`}
+            <div key={tab.path} role="tab" aria-selected={tab.path === active} data-path={tab.path}
+              className={`tab${tab.path === active ? ' active' : ''}${tab.dirty ? ' dirty' : ''}${tabDrag?.path === tab.path ? ' drag-source' : ''}`}
               title={tab.path}
-              onMouseDown={(e) => { if (e.button === 1) { e.preventDefault(); void closeTab(tab.path); } }}
-              onClick={() => activate(tab.path)}>
-              {tab.kind === 'md' ? (/\.txt$/i.test(tab.path) ? <IconFile /> : <IconMarkdown />) : tab.kind === 'yaml' ? <IconFile /> : <IconImage />}
+              onMouseDown={(e) => {
+                if (e.button === 1) { e.preventDefault(); void closeTab(tab.path); } else startTabDrag(e, tab.path);
+              }}
+              onContextMenu={(e) => { e.preventDefault(); void tabMenu(tab.path); }}
+              onClick={() => { if (dragged.current) { dragged.current = false; return; } activate(tab.path); }}>
+              {tabIcon(tab)}
               <span className="tab-name">{baseName(tab.path)}</span>
               <button className="tab-close" title={tab.dirty ? t('modified') : t('dismiss')}
                 onClick={(e) => { e.stopPropagation(); void closeTab(tab.path); }}>
@@ -670,11 +849,35 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
               </button>
             </div>
           ))}
+          </div>
+          {tabDrag?.mark != null && <div className="tab-drop-mark" style={{ left: tabDrag.mark - 1 }} />}
+          {/* position of the strip: only a sign, it cannot be dragged */}
+          {tabScroll.over && (
+            <div className="tabs-track" aria-hidden="true">
+              <div className="tabs-thumb" style={{ left: `${tabScroll.left * 100}%`, width: `${tabScroll.width * 100}%` }} />
+            </div>
+          )}
+          </div>
+          {tabDrag && (() => {
+            const tab = tabs.find((x) => x.path === tabDrag.path);
+            return tab && <div className="tab tab-ghost" style={{ left: tabDrag.x, top: tabDrag.y }}>{tabIcon(tab)}<span className="tab-name">{baseName(tab.path)}</span></div>;
+          })()}
+          {tabScroll.over && (
+            <div className="tabs-arrows">
+              <button className="btn icon small" title={t('tabsLeft')} disabled={activeIndex <= 0} onClick={() => stepTab(-1)}><IconArrow dir="left" /></button>
+              <button className="btn icon small" title={t('tabsRight')} disabled={activeIndex < 0 || activeIndex >= tabs.length - 1} onClick={() => stepTab(1)}><IconArrow dir="right" /></button>
+            </div>
+          )}
         </div>
       )}
-      <div ref={panes} className="panes" style={{ gridTemplateColumns: isMd ? `${split}fr 4px ${1 - split}fr` : '1fr 0 0', display: isText ? 'grid' : 'none' }}>
-        <div className="editor-col">
-          {isMd && <FormatBar view={() => view.current} onFormat={formatDocument} onImage={openImageDialog} markers={() => propsRef.current.ws.lintMarkers} />}
+      <div ref={panes} className="panes" style={{ gridTemplateColumns: columns, display: isText ? 'grid' : 'none' }}>
+        <div className={`editor-col${both && collapsed === 'editor' ? ' collapsed' : ''}`}>
+          {both && collapsed === 'editor' && (
+            <button className="pane-bar" title={t('expandEditor')} onClick={expand}><IconArrow dir="right" /><span>{t('paneEditor')}</span></button>
+          )}
+          {isMd && <FormatBar view={() => view.current} onFormat={formatDocument} onImage={openImageDialog} markers={() => propsRef.current.ws.lintMarkers}
+            onMinWidth={setEditorMin} endSpace={collapsed ? 0 : 24} />}
+          {isSvg && <div className="format-bar svg-bar"><span className="svg-label">SVG</span></div>}
           <div ref={host} className="editor-host" style={{ ['--editor-font-size' as string]: `${settings.editorFontSize}px` }}
             onKeyDown={(e) => {
               if (!e.ctrlKey || e.altKey) return;
@@ -685,8 +888,13 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
               fontStep(dir);
             }} />
         </div>
-        <div className="splitter" onMouseDown={startResize} style={isMd ? undefined : { display: 'none' }} />
-        <div className="preview-host" style={isMd ? undefined : { display: 'none' }}>
+        <div className="splitter" onMouseDown={startResize} onDoubleClick={() => { setCollapsed(null); setSplit(0.5); }}
+          style={both ? undefined : { display: 'none' }}>{toggles}</div>
+        <div className={`preview-host${collapsed === 'preview' ? ' collapsed' : ''}${isSvg ? ' svg' : ''}`} style={both ? undefined : { display: 'none' }}>
+          {collapsed === 'preview' && (
+            <button className="pane-bar" title={t('expandPreview')} onClick={expand}><IconArrow dir="left" /><span>{t('panePreview')}</span></button>
+          )}
+          {isSvg && <div className="svg-preview"><img src={svgUrl(svgText)} alt={activeDoc?.path} /></div>}
           <Preview ref={preview} dark={dark} mono={!settings.previewCodeColors} pageWidth={ws.pageWidthPx}
             zoom={props.previewZoom} onZoom={props.onZoomChange}
             onLayout={(headings, height) => {
