@@ -2,9 +2,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { lintMarkdown, translateMarkers } from '../src/lint/lint.js';
+import { convertMarkers, lintMarkdown, NATIVE_MARKERS, translateMarkers } from '../src/lint/lint.js';
+import { formatMarkdown } from '../src/lint/format.js';
 import { anchorsOf, checkLinks, headingSlug, maskedLines } from '../src/lint/links.js';
-import { checkFile, checkProject } from '../src/lint/check.js';
+import { checkFile, checkProject, fixFile, fixKind } from '../src/lint/check.js';
 import { loadProject } from '../src/project/project.js';
 
 const markers = { start: 'START_no_lint', stop: 'STOP_no_lint' };
@@ -31,6 +32,16 @@ describe('markdownlint warnings', () => {
     const long = 'x '.repeat(100);
     const md = `# T\n\n<!--START_no_lint MD013-->\n\n${long}\n\n<!--STOP_no_lint MD013-->\n\n${long}\n\n<!--START_no_lint-->\n\ny\n\n<!--STOP_no_lint-->\n\n${long}\n`;
     expect(lintMarkdown(md, 'a.md', { markers }).filter((w) => w.rule === 'MD013')).toEqual([]);
+  });
+  it('recognizes START_no_lint and markdownlint comments always, custom markers too', () => {
+    const md = '# T\n\n<!--OFF MD038-->\n\nA ` x`.\n\n<!--ON MD038-->\n\n<!--START_no_lint MD038-->\n\nB ` x`.\n\n<!--STOP_no_lint MD038-->\n\n'
+      + '<!-- markdownlint-disable MD038 -->\n\nC ` x`.\n\n<!-- markdownlint-enable MD038 -->\n\nD ` x`.\n';
+    const rules = lintMarkdown(md, 'a.md', { markers: { start: 'OFF', stop: 'ON' } }).map((w) => `${w.rule}:${w.line}`);
+    expect(rules).toEqual(['MD038:21']);
+  });
+  it('"markdownlint-enable MD033" does not turn on MD033, off by default', () => {
+    const md = '# T\n\n<!-- markdownlint-disable MD033 -->\n<details>\n<summary>S</summary>\n\nText.\n\n</details>\n<!-- markdownlint-enable MD033 -->\n\nA <b>bold</b> word.\n';
+    expect(lintMarkdown(md, 'a.md').map((w) => w.rule)).toEqual([]);
   });
   it('markers written inside code are text', () => {
     const md = 'Use `<!--START_no_lint MD038-->` and `<!--STOP_no_lint-->`.\n\n```\n<!--START_no_lint-->\n```\n';
@@ -124,5 +135,36 @@ describe('links', () => {
   it('text files (.txt) get the link checks but not markdownlint', async () => {
     const p = await loadProject(root);
     expect(checkFile(p, 'note.txt', 'Use ` code` and [x](nope.md).\n', { markdownlint: true }).map((w) => w.code)).toEqual(['linkFileMissing']);
+  });
+});
+
+describe('converting the markers', () => {
+  it('rewrites every known form in the chosen one, rules kept, code untouched', () => {
+    const md = ['<!--START_no_lint MD033-->', '<b>x</b>', '<!--STOP_no_lint MD033-->', '', '`<!--START_no_lint-->`', '', '<!-- MYOFF -->', '', '<!-- MYON -->', ''].join('\n');
+    const out = convertMarkers(md, NATIVE_MARKERS, { start: 'MYOFF', stop: 'MYON' });
+    expect(out.split('\n')).toEqual(['<!-- markdownlint-disable MD033 -->', '<b>x</b>', '<!-- markdownlint-enable MD033 -->', '', '`<!--START_no_lint-->`', '', '<!-- markdownlint-disable -->', '', '<!-- markdownlint-enable -->', '']);
+    expect(convertMarkers(out, markers)).toBe(md.replace('<!-- MYOFF -->', '<!--START_no_lint-->').replace('<!-- MYON -->', '<!--STOP_no_lint-->'));
+  });
+  it('"Format" uses the chosen form', () => {
+    expect(formatMarkdown('# T\n\n<!--START_no_lint MD033-->\n<b>x</b>\n<!--STOP_no_lint MD033-->\n', { writeMarkers: NATIVE_MARKERS }))
+      .toBe('# T\n\n<!-- markdownlint-disable MD033 -->\n<b>x</b>\n<!-- markdownlint-enable MD033 -->\n');
+  });
+});
+
+describe('fix all', () => {
+  it('applies the fixes of the kinds chosen only, in several passes', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bindmd-fix-'));
+    writeFileSync(join(dir, 'a.md'), '# A\n');
+    const p = await loadProject(dir);
+    rmSync(dir, { recursive: true, force: true });
+    const md = '# T\nText \n\n\n\n## A\n- [x](nope.md)\n';
+    const all = new Set(checkFile(p, 'a.md', md, { markdownlint: true }).filter((w) => w.fix).map(fixKind));
+    expect(all.has('MD009')).toBe(true);
+    const only9 = fixFile(p, 'a.md', md, new Set(['MD009']), { markdownlint: true });
+    expect(only9.text).toBe('# T\nText\n\n\n\n## A\n- [x](nope.md)\n');
+    expect(only9.fixed).toBe(1);
+    const every = fixFile(p, 'a.md', md, all, { markdownlint: true });
+    expect(checkFile(p, 'a.md', every.text, { markdownlint: true }).filter((w) => w.fix)).toEqual([]);
+    expect(every.fixed).toBeGreaterThan(2);
   });
 });

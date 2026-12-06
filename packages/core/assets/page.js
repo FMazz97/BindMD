@@ -51,11 +51,12 @@
       if (!tops.length && inside.length) entries.push({ idx: index.get(inside[0]), text: text(inside[0]) });
     });
     var texts = hs.map(text);   // read before the markers are added
-    hs.forEach(function (h, i) {
+    heads = hs.map(function (h, i) {
       var s = document.createElement('span');
       s.className = 'hm';
       s.textContent = '@@H' + i + '@@';
       h.prepend(s);
+      return { el: h, mark: s };
     });
     return {
       ids: hs.map(function (h) { return h.id; }),
@@ -77,6 +78,108 @@
       d.innerHTML = '<i>.</i>'.repeat(n);
     });
     return true;
+  }
+
+  // ---------------------------------------------------------------------------------------------------------
+  // Balancing the last page of a chapter (a Markdown file, or a part starting with a "# " heading on a new
+  // page). When it holds only a few lines, the draft is cut earlier on the page before, at a block boundary:
+  // the two pages come out fuller, the number of pages stays the same.
+  var heads = [];    // headings of the table of contents with their markers (prepareHeadings)
+  var blocks = [];   // { el, mark, chapter } blocks of the text with their markers (markBlocks)
+  var chapterEnds = [];
+
+  /** Where an invisible marker can go at the start of a block: the first element holding inline content. */
+  function markerHost(el) {
+    var h = el;
+    for (var depth = 0; depth < 8 && h; depth++) {
+      if (/^(HR|IMG|SVG|VIDEO|IFRAME|SCRIPT|STYLE|BR)$/i.test(h.tagName)) return null;
+      if (h.tagName === 'TABLE') { h = h.querySelector('th, td'); continue; }
+      var first = h.firstChild;
+      while (first && ((first.nodeType === 3 && !first.textContent.trim()) || first.nodeType === 8)) first = first.nextSibling;
+      if (!first) return h.tagName === 'TD' || h.tagName === 'TH' ? h : null;
+      if (first.nodeType === 1 && !/^inline/.test(getComputedStyle(first).display)) { h = first; continue; }
+      return h;
+    }
+    return null;
+  }
+
+  /** Puts an invisible marker (@@B<n>@@) at the start of every block of the text, to find its page in the draft. */
+  function markBlocks() {
+    blocks = [];
+    chapterEnds = [];
+    document.querySelectorAll('section.doc').forEach(function (sec) {
+      Array.prototype.forEach.call(sec.children, function (el, k) {
+        if (k === 0 || el.classList.contains('new-page')) chapterEnds.push(null);
+        if (!el.getClientRects().length) return;
+        chapterEnds[chapterEnds.length - 1] = el;
+        var host = markerHost(el);
+        if (!host) return;
+        var s = document.createElement('span');
+        s.className = 'hm';
+        s.textContent = '@@B' + blocks.length + '@@';
+        host.prepend(s);
+        blocks.push({ el: el, mark: s, chapter: chapterEnds.length - 1 });
+      });
+    });
+    return blocks.length;
+  }
+
+  /**
+   * o = { blocks: [{page, mm}], heads: [{page, mm}] } (page 0 = not found; mm = marker baseline from the top of the
+   *     page), contentTopMm, contentHeightMm.
+   * A chapter whose last page is filled less than `low` gets a page break before a block of the page before, so
+   * that the last page reaches about `target`; the page before keeps at least `keep`, and blocks that must stay
+   * with the next one (headings, a sentence introducing a list...) move with it. Returns the new place of the
+   * headings that moved and the number of chapters changed.
+   */
+  function balancePages(o) {
+    var LOW = 0.25, TARGET = 0.35, KEEP = 0.6, MAX = 0.75;
+    var PX = PX_PER_MM, H = o.contentHeightMm * PX;
+    var sy = window.scrollY;
+    var top = function (el) { return el.getBoundingClientRect().top + sy; };
+    var base = function (mark) { return mark.getBoundingClientRect().bottom + sy; };
+    var index = new Map(blocks.map(function (b, i) { return [b.el, i]; }));
+    var byChapter = chapterEnds.map(function () { return []; });
+    blocks.forEach(function (b, i) { if (o.blocks[i] && o.blocks[i].page > 0) byChapter[b.chapter].push(i); });
+    var moved = [];
+    var changed = 0;
+    byChapter.forEach(function (idx, c) {
+      if (idx.length < 2 || !chapterEnds[c]) return;
+      var pages = idx.map(function (i) { return o.blocks[i].page; });
+      var last = Math.max.apply(null, pages);
+      if (last === Math.min.apply(null, pages)) return;
+      var onLast = idx.filter(function (i) { return o.blocks[i].page === last; });
+      var bottom = chapterEnds[c].getBoundingClientRect().bottom + sy;
+      // height used on the last page: from the first block there to the end of the chapter
+      var f = onLast[0];
+      var fill = (o.blocks[f].mm - o.contentTopMm) * PX + bottom - base(blocks[f].mark);
+      if (fill >= LOW * H || fill > H) return;   // full enough (or a split block goes on: unknown)
+      var best = null;
+      idx.forEach(function (i) {
+        if (o.blocks[i].page !== last - 1) return;
+        var e = blocks[i].el;
+        while (e.previousElementSibling && getComputedStyle(e.previousElementSibling).breakAfter === 'avoid') e = e.previousElementSibling;
+        var j = index.get(e);
+        if (j === undefined || !o.blocks[j] || o.blocks[j].page !== last - 1) return;
+        var before = (o.blocks[j].mm - o.contentTopMm) * PX - (base(blocks[j].mark) - top(e));   // left on the page before
+        var after = bottom - top(e);                                                            // on the last page
+        if (before < KEEP * H || after > MAX * H || after <= fill) return;
+        var score = Math.abs(after - TARGET * H);
+        if (!best || score < best.score || (score === best.score && after < best.after)) best = { el: e, score: score, after: after };
+      });
+      if (!best) return;
+      var e = best.el;
+      e.style.breakBefore = 'page';
+      e.style.marginTop = '0';
+      changed++;
+      heads.forEach(function (h, i) {
+        var p = o.heads[i];
+        if (!p || p.page !== last - 1) return;
+        if (h.el !== e && !(e.compareDocumentPosition(h.el) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
+        moved.push({ i: i, page: last, mm: o.contentTopMm + (base(h.mark) - top(e)) / PX });
+      });
+    });
+    return { changed: changed, heads: moved };
   }
 
   /** Removes the heading markers and writes the page numbers into the table of contents. */
@@ -197,6 +300,7 @@
 
   window.__bindmd = {
     ready: ready, markBreakable: markBreakable, prepareHeadings: prepareHeadings, fillDots: fillDots,
+    markBlocks: markBlocks, balancePages: balancePages,
     setPageNumbers: setPageNumbers, codeColors: codeColors, partialTasks: partialTasks, openDetails: openDetails, buildOverlay: buildOverlay, PX_PER_MM: PX_PER_MM,
   };
 })();

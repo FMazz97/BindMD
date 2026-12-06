@@ -5,11 +5,11 @@ import { copyFile, mkdir, readdir, rmdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
 import {
   alignConfig, blockingProblems, checkFile, ConfigTargetNeeded, defaultLintRules, defaultPdfName, ExportBlocked, exportPdf, formatMarkdown, pdfFolder,
-  readMarkdownlintFile, renderPreview, saveConfig, withSettings, type ConfigTarget, type Project,
+  BINDMD_MARKERS, fixFile, moveConfig, readMarkdownlintFile, renderPreview, saveConfig, withSettings, writeMarkers, type ConfigTarget, type MarkerStyle, type Project,
 } from '@bindmd/core';
 import { configComments, configIntro } from '../shared/configComments.js';
 import type {
-  AppSettings, ExportOutcome, FileText, ImagePick, Language, PrintPreviewOutcome, PrintSettings, SaveSettingsOutcome, SystemInfo, TreeAction,
+  AppSettings, ExportOutcome, FileText, FixAllOutcome, ImagePick, Language, PrintPreviewOutcome, PrintSettings, SaveSettingsOutcome, SystemInfo, TreeAction,
   WorkspaceInfo,
 } from '../shared/types.js';
 import { create, FileError, readText, renameEntry, trash, Watcher, writeText } from './files.js';
@@ -205,7 +205,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     if ('theme' in patch) applyTheme();
     // the markdownlint warnings of the files are part of the workspace: read again with the new setting
     // the language of the app is the default language of the document
-    if (('lint' in patch || 'lintRules' in patch || 'language' in patch) && currentProject()) {
+    if (('lint' in patch || 'linkCheck' in patch || 'lintRules' in patch || 'language' in patch || 'lintMarkerStyle' in patch) && currentProject()) {
       void reloadWorkspace().then((ws) => { if (ws) win().webContents.send('workspace', ws); }).catch(() => {});
     }
     return s;
@@ -240,10 +240,14 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
   ipcMain.handle('tree:menu', (_e, rel: string, kind: 'dir' | 'md' | 'yaml' | 'image' | 'root') => treeMenu(win(), rel, kind));
   ipcMain.handle('format', (_e, _rel: string, text: string) => {
     const project = currentProject();
-    if (!project) return formatMarkdown(text, { appRules: getSettings().lintRules });
+    // the marker comments take the form chosen (project, else app settings)
+    const style = getSettings().lintMarkerStyle;
+    if (!project) return formatMarkdown(text, { appRules: getSettings().lintRules, writeMarkers: writeMarkers(style, BINDMD_MARKERS) });
     const lint = project.config.lint;
+    const custom = { start: lint.start, stop: lint.stop };
     return formatMarkdown(text, {
-      rules: lint.rules, fileRules: readMarkdownlintFile(project.root), appRules: getSettings().lintRules, markers: { start: lint.start, stop: lint.stop },
+      rules: lint.rules, fileRules: readMarkdownlintFile(project.root), appRules: getSettings().lintRules, markers: custom,
+      writeMarkers: writeMarkers((lint.markers || style) as MarkerStyle, custom),
     });
   });
   // warnings of the open file, from its current text (markdownlint if enabled, links)
@@ -251,7 +255,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     const project = currentProject();
     if (!project) return [];
     const s = getSettings();
-    return checkFile(project, rel, text, { markdownlint: s.lint, appRules: s.lintRules }).map((w) => ({ ...w }));
+    return checkFile(project, rel, text, { markdownlint: s.lint, links: s.linkCheck, appRules: s.lintRules }).map((w) => ({ ...w }));
   });
   ipcMain.handle('lint:defaults', () => defaultLintRules());
   // "Image" dialog: choose an image file (from the folder of the document), copy it next to the document
@@ -306,14 +310,66 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     if (!project) return { status: 'error', message: t(lang, 'noWorkspace') };
     try {
       const block = project.singleFile || create?.kind === 'block' || (project.configLayers[0]?.level ?? 'yaml') !== 'yaml';
+      const all = getSettings().printSaveAll;
+      values = structuredClone(values);
+      if (all) {
+        // every setting: also those that follow the app (language, markers), as they are on this computer
+        if (!values.lang.trim()) values.lang = project.defaultLang;
+        if (!values.lint.markers) values.lint.markers = getSettings().lintMarkerStyle;
+      } else {
+        // only what differs from the app: the values equal to those of the app go back to "as the app"
+        if (values.lang.trim() === project.defaultLang) values.lang = '';
+        if (values.lint.markers === getSettings().lintMarkerStyle) values.lint.markers = '';
+      }
       const files = await saveConfig(project, values as unknown as Record<string, unknown>, {
-        create, comments: configComments(lang), intro: configIntro(lang, block),
+        create, comments: configComments(lang), intro: configIntro(lang, block), all,
       });
       const ws = await reloadWorkspace();
       if (!ws) return { status: 'error', message: t(lang, 'noWorkspace') };
       return { status: 'saved', ws, files: files.map((f) => relative(project.root, f).split(sep).join('/')) };
     } catch (e) {
       if (e instanceof ConfigTargetNeeded) return { status: 'needsTarget' };
+      return { status: 'error', message: (e as Error).message };
+    }
+  });
+  // "Fix all" of the warnings panel: files on disk are written, open files with unsaved changes get their new text back
+  ipcMain.handle('lint:fixAll', async (_e, files: string[], kinds: string[], texts: Record<string, string>): Promise<FixAllOutcome> => {
+    const project = currentProject();
+    const lang = uiLanguage();
+    if (!project) return { status: 'error', message: t(lang, 'noWorkspace') };
+    const s = getSettings();
+    const chosen = new Set(kinds);
+    const out: Record<string, string> = {};
+    let fixed = 0;
+    let changed = 0;
+    try {
+      for (const rel of files) {
+        const open = texts[rel];
+        const file = open === undefined ? await readText(root(), rel) : null;
+        const r = fixFile(project, rel, open ?? file!.text, chosen, { markdownlint: s.lint, appRules: s.lintRules });
+        if (!r.fixed) continue;
+        fixed += r.fixed;
+        changed++;
+        if (open !== undefined) out[rel] = r.text;
+        else await writeText(root(), rel, { ...file!, text: r.text });
+      }
+      const ws = await reloadWorkspace();
+      if (!ws) return { status: 'error', message: t(lang, 'noWorkspace') };
+      return { status: 'done', ws, fixed, files: changed, texts: out };
+    } catch (e) {
+      return { status: 'error', message: (e as Error).message };
+    }
+  });
+  ipcMain.handle('print:move', async (_e, to: 'yaml' | 'block'): Promise<SaveSettingsOutcome> => {
+    const project = currentProject();
+    const lang = uiLanguage();
+    if (!project) return { status: 'error', message: t(lang, 'noWorkspace') };
+    try {
+      const files = await moveConfig(project, to, { intro: { yaml: configIntro(lang, false), block: configIntro(lang, true) } });
+      const ws = await reloadWorkspace();
+      if (!ws) return { status: 'error', message: t(lang, 'noWorkspace') };
+      return { status: 'saved', ws, files: files.map((f) => relative(project.root, f).split(sep).join('/')) };
+    } catch (e) {
       return { status: 'error', message: (e as Error).message };
     }
   });

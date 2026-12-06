@@ -7,7 +7,7 @@
 //    and caption, in the preview and in the PDF.
 import type { EditorState } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
-import type { LintMarkers } from './lint';
+import { markerComment, startLineRe, stopLineRe, type LintMarkers } from './lint';
 
 export type ImageAlign = 'left' | 'center' | 'right';
 
@@ -37,7 +37,7 @@ const encSrc = (s: string) => s.trim().replace(/ /g, '%20');
 const decSrc = (s: string) => s.replace(/%20/g, ' ');
 
 /** The HTML block between the markers that turn MD033 off (markdownlint would report the HTML) */
-export const wrapNoHtmlLint = (text: string, m: LintMarkers) => `<!--${m.start} MD033-->\n${text}\n<!--${m.stop} MD033-->`;
+export const wrapNoHtmlLint = (text: string, m: LintMarkers) => `${markerComment(m.start, ['MD033'])}\n${text}\n${markerComment(m.stop, ['MD033'])}`;
 
 /** Text of an image; `block` when it needs lines of its own (HTML). */
 export function imageMarkup(s: ImageSpec): { text: string; block: boolean } {
@@ -109,14 +109,14 @@ function noHtmlLintAround(state: EditorState, from: number, to: number, markers:
   if (first < 2 || last >= doc.lines) return null;
   const above = doc.line(first - 1);
   const below = doc.line(last + 1);
-  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const opens = new RegExp(`^\\s*<!--\\s*(?:${esc(markers.start)}|markdownlint-disable)\\b([^>]*)-->\\s*$`, 'i').exec(above.text);
-  const closes = new RegExp(`^\\s*<!--\\s*(?:${esc(markers.stop)}|markdownlint-enable)\\b([^>]*)-->\\s*$`, 'i').exec(below.text);
+  // BindMD's markers, the project's, markdownlint's comments
+  const opens = startLineRe({ ...markers, known: [...(markers.known ?? []), { start: 'markdownlint-disable', stop: 'markdownlint-enable' }] }).exec(above.text);
+  const closes = stopLineRe({ ...markers, known: [...(markers.known ?? []), { start: 'markdownlint-disable', stop: 'markdownlint-enable' }] }).exec(below.text);
   if (!opens || !closes) return null;
   const rules = (s: string) => s.split(/[\s,]+/).filter(Boolean).map((r) => r.toUpperCase());
-  const r = rules(opens[1]);
+  const r = rules(opens[2]);
   if (r.length && !r.includes('MD033')) return null;
-  return { from: above.from, to: below.to, own: r.length === 1 && rules(closes[1]).join() === 'MD033' };
+  return { from: above.from, to: below.to, own: r.length === 1 && rules(closes[2]).join() === 'MD033' };
 }
 
 /** Writes the image: over `target` when editing one, else at the cursor (a block goes on lines of its own). */

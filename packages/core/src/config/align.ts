@@ -4,7 +4,7 @@
 // order of the existing keys stay as they were written.
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, relative, sep } from 'node:path';
-import { isMap, isScalar, parseDocument, stringify, type Document, type Node } from 'yaml';
+import { isMap, isScalar, isSeq, parseDocument, stringify, type Document, type Node } from 'yaml';
 import type { ConfigLayer } from '../types.js';
 import { findCommentBlock, mergeLayers, rebasePaths, sameValues } from './load.js';
 
@@ -67,18 +67,50 @@ function insert(text: string, path: string[], value: unknown): string | null {
   return before + (before && !before.endsWith('\n') ? '\n' : '') + block + text.slice(at);
 }
 
+interface Edit { from: number; to: number; text: string }
+
+/**
+ * The edit that writes `value` in place of `node` (the value of the key at `path`). Lists and maps that are not empty
+ * are written as blocks, one indent under their key; empty ones and scalars on one line. The line break after the old
+ * value stays: a block value ends with it, and replacing it whole would join the next key to the new value.
+ */
+function replaceEdit(text: string, doc: Document, path: string[], node: Node, value: unknown): Edit {
+  const [start, end] = node.range!;
+  let to = end;
+  while (to > start && /\s/.test(text[to - 1])) to--;
+  const multi = (Array.isArray(value) && value.length > 0) || (isObj(value) && Object.keys(value).length > 0);
+  const block = (isMap(node) || isSeq(node)) && !node.flow;
+  if (!multi) return { from: start, to, text: inline(value) };
+  // column of the key: the block goes one level (two spaces) under it
+  const parent = (path.length > 1 ? doc.getIn(path.slice(0, -1), true) : doc.contents) as Node | null;
+  const pair = isMap(parent) ? parent.items.find((p) => isScalar(p.key) && String(p.key.value) === path[path.length - 1]) : undefined;
+  const keyNode = pair?.key as Node | undefined;
+  const indent = (keyNode?.range ? column(text, keyNode.range[0]) : 0) + 2;
+  const lines = stringify(value, { lineWidth: 0 }).trimEnd().split('\n').map((l) => ' '.repeat(indent) + l).join('\n');
+  if (block) {
+    // from the start of the first line of the old block
+    return { from: text.lastIndexOf('\n', start - 1) + 1, to, text: lines };
+  }
+  // a value on the line of its key ("files: []   # comment"): the comment stays on that line, the block goes below
+  const eolAt = text.indexOf('\n', end);
+  const eol = eolAt === -1 ? text.length : eolAt;
+  let from = start;
+  while (from > 0 && (text[from - 1] === ' ' || text[from - 1] === '\t')) from--;
+  return { from, to: eol, text: text.slice(end, eol).trimEnd() + '\n' + lines };
+}
+
 /** YAML text with the values of `target` written over it; unchanged text when nothing differs. */
 export function writeValues(yamlText: string, target: Obj): string {
   let text = yamlText;
   const doc = parse(text);
   const current = doc.toJS() ?? {};
-  const edits: { from: number; to: number; text: string }[] = [];
+  const edits: Edit[] = [];
   const missing: [string[], unknown][] = [];
   for (const [path, value] of leaves(target)) {
     if (sameValues(getPath(current, path), value)) continue;
     const node = doc.getIn(path, true) as Node | undefined;
     if (node && node.range && !(isScalar(node) && node.value === null && node.range[0] === node.range[1])) {
-      edits.push({ from: node.range[0], to: node.range[1], text: inline(value) });
+      edits.push(replaceEdit(text, doc, path, node, value));
     } else {
       missing.push([path, value]);
     }
@@ -93,6 +125,46 @@ export function writeValues(yamlText: string, target: Obj): string {
     text = d.toString({ lineWidth: 0 });
   }
   return text;
+}
+
+/**
+ * YAML text without the keys at `paths` (their whole lines, comments on them included); a map left empty goes too.
+ * Comments on lines of their own stay. Missing paths are ignored.
+ */
+export function removeValues(yamlText: string, paths: string[][]): string {
+  let text = yamlText;
+  for (const path of paths) text = removeOne(text, path);
+  return text;
+}
+
+function removeOne(text: string, path: string[]): string {
+  if (!path.length) return text;
+  const doc = parse(text);
+  const parentPath = path.slice(0, -1);
+  const parent = (parentPath.length ? doc.getIn(parentPath, true) : doc.contents) as Node | null;
+  if (!isMap(parent)) return text;
+  const pair = parent.items.find((p) => isScalar(p.key) && String(p.key.value) === path[path.length - 1]);
+  if (!pair) return text;
+  const key = pair.key as Node;
+  let out: string;
+  if (parent.flow || !key.range) {
+    doc.deleteIn(path);
+    out = doc.toString({ lineWidth: 0 });
+  } else {
+    const from = text.lastIndexOf('\n', key.range[0] - 1) + 1;
+    const value = pair.value as Node | null;
+    let end = value?.range ? value.range[1] : key.range[1];
+    while (end > from && /\s/.test(text[end - 1])) end--;
+    // to the end of its last line (a comment on it included), line break included
+    const eol = text.indexOf('\n', end);
+    out = text.slice(0, from) + text.slice(eol === -1 ? text.length : eol + 1);
+  }
+  if (parentPath.length) {
+    // the map left without keys ("lint:" alone, maybe with its comment) goes too
+    const left = parse(out).getIn(parentPath, true) as Node | undefined;
+    if ((isMap(left) && !left.items.length) || (isScalar(left) && left.value === null)) return removeOne(out, parentPath);
+  }
+  return out;
 }
 
 /** Writes the merged configuration into every source of the project. Returns the files changed. */

@@ -1,6 +1,7 @@
 // Project → PDF. Two passes, as in the original md2pdf: the first prints a draft with invisible markers in the
 // headings and reads the page of each heading with pdf.js; the second writes the numbers into the table of
-// contents and prints the final PDF. A last step lays the header/footer overlay (printed by the same browser)
+// contents and prints the final PDF. Between the two, the last page of a chapter left with only a few lines is
+// balanced with the page before (balancePages in page.js), with the markers of the blocks. A last step lays the header/footer overlay (printed by the same browser)
 // over every page with pdf-lib.
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -33,17 +34,23 @@ export interface ExportResult {
 
 interface Section { page: number; text: string }
 
-interface MarkerPos { page: number; y: number | null }
+interface MarkerPos { page: number; y: number | null; mm: number }
 
-/** Page (1-based, 0 = not found) and height of the first @@H<n>@@ marker of each heading in the PDF text. */
-async function pagesOfMarkers(pdf: Uint8Array, count: number): Promise<MarkerPos[]> {
+/**
+ * Page (1-based, 0 = not found) and place of the first of each invisible marker in the PDF text: @@H<n>@@ of the
+ * headings, @@B<n>@@ of the blocks. y = baseline in PDF points from the bottom, mm = the same from the top.
+ */
+async function readMarkers(pdf: Uint8Array, counts: { H: number; B: number }): Promise<{ H: MarkerPos[]; B: MarkerPos[] }> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const doc = await pdfjs.getDocument({
     data: new Uint8Array(pdf), useSystemFonts: true, verbosity: 0,
   }).promise;
-  const pages: MarkerPos[] = Array.from({ length: count }, () => ({ page: 0, y: null }));
+  const none = (n: number) => Array.from({ length: n }, (): MarkerPos => ({ page: 0, y: null, mm: 0 }));
+  const found = { H: none(counts.H), B: none(counts.B) };
   for (let p = 1; p <= doc.numPages; p++) {
-    const tc = await (await doc.getPage(p)).getTextContent();
+    const pg = await doc.getPage(p);
+    const pageTop = pg.view[3];
+    const tc = await pg.getTextContent();
     // the markers may be split over several text items: join the text and map offsets back to items
     let text = '';
     const starts: { at: number; y: number }[] = [];
@@ -52,17 +59,18 @@ async function pagesOfMarkers(pdf: Uint8Array, count: number): Promise<MarkerPos
       starts.push({ at: text.length, y: i.transform[5] });
       text += i.str;
     }
-    for (const m of text.matchAll(/@@H(\d+)@@/g)) {
-      const n = Number(m[1]);
-      if (n < count && pages[n].page === 0) {
+    for (const m of text.matchAll(/@@([HB])(\d+)@@/g)) {
+      const list = found[m[1] as 'H' | 'B'];
+      const n = Number(m[2]);
+      if (n < list.length && list[n].page === 0) {
         let y: number | null = null;
         for (const s of starts) { if (s.at <= m.index) y = s.y; else break; }
-        pages[n] = { page: p, y };
+        list[n] = { page: p, y, mm: y === null ? 0 : ((pageTop - y) * 25.4) / 72 };
       }
     }
   }
   await doc.cleanup();
-  return pages;
+  return found;
 }
 
 export function fillTemplate(t: string, vars: Record<string, string | number>): string {
@@ -94,7 +102,7 @@ async function printOverlay(
   const firstSectionPage = sections.length ? sections[0].page : Infinity;
   const tocTitle = c.toc ? tocTitleFor(project) : '';
   const base = {
-    title: project.title, subtitle: c.subtitle, author: c.author, version: project.version, date: today(), pages: pageCount,
+    title: project.title, subtitle: c.subtitle, author: project.author, version: project.version, date: today(), pages: pageCount,
   };
   const pages = [];
   for (let n = 1; n <= pageCount; n++) {
@@ -176,11 +184,24 @@ async function twoPassPrint(page: PrintPage, project: Project, g: Geometry, warn
   const { ids, levels, texts, entries } = await page.evaluate<{
     ids: string[]; levels: number[]; texts: string[]; entries: { idx: number; text: string }[];
   }>(call('prepareHeadings', depth));
+  const blockCount = await page.evaluate<number>(call('markBlocks'));
   await page.evaluate(call('fillDots'));
   progress('  draft', 'layout');
   const draft = await page.pdf(pdfOptions(g));
   progress('  reading heading pages', 'pages');
-  const marks = await pagesOfMarkers(draft, ids.length);
+  const found = await readMarkers(draft, { H: ids.length, B: blockCount });
+  const marks = found.H;
+
+  // Last pages of chapters with only a few lines: cut the page before earlier (same number of pages)
+  const balanced = await page.evaluate<{ changed: number; heads: { i: number; page: number; mm: number }[] }>(call('balancePages', {
+    blocks: found.B.map((m) => ({ page: m.page, mm: m.mm })),
+    heads: marks.map((m) => ({ page: m.page, mm: m.mm })),
+    contentTopMm: g.margin.top,
+    contentHeightMm: g.contentHeightMm,
+  }));
+  const pageHeightPt = (g.heightMm * 72) / 25.4;
+  for (const h of balanced.heads) marks[h.i] = { page: h.page, mm: h.mm, y: pageHeightPt - (h.mm * 72) / 25.4 };
+  if (balanced.changed) progress(`  balanced the last page of ${balanced.changed} chapters`, 'pages');
   const pages = marks.map((m) => m.page);
   const missing = pages.filter((x) => x === 0).length;
   if (missing) warnings.push({ source: 'print', severity: 'warning', code: 'headingPagesMissing', args: [missing], message: `page not found for ${missing} headings` });

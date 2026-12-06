@@ -9,9 +9,9 @@ import { lint } from 'markdownlint/sync';
 import { parse as parseYaml } from 'yaml';
 import type { Warning } from '../types.js';
 import { FORMAT_RULES } from './format.js';
-import { ALL_RULES, ruleOn, translateMarkers, withAppRules, type LintMarkers } from './markers.js';
+import { ALL_RULES, BINDMD_MARKERS, convertMarkers, knownMarkers, markerComment, MARKER_STYLES, NATIVE_MARKERS, ruleOn, translateMarkers, withAppRules, writeMarkers, type LintMarkers, type MarkerStyle } from './markers.js';
 
-export { ALL_RULES, ruleOn, translateMarkers, type LintMarkers };
+export { ALL_RULES, BINDMD_MARKERS, convertMarkers, knownMarkers, markerComment, MARKER_STYLES, NATIVE_MARKERS, ruleOn, translateMarkers, writeMarkers, type LintMarkers, type MarkerStyle };
 
 export interface LintOptions {
   /** lint.rules of the configuration */

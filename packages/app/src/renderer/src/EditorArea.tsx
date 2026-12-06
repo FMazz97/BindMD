@@ -55,6 +55,10 @@ export interface EditorAreaHandle {
   fixWarning(w: WarningInfo): Promise<boolean>;
   /** "Turn off" of a markdownlint warning: START/STOP markers around its block */
   disableWarning(w: WarningInfo): Promise<boolean>;
+  /** Texts of the open files with unsaved changes ("Fix all" works on them instead of the disk) */
+  dirtyTexts(): Record<string, string>;
+  /** New text of an open file, as an edit (undo brings the old one back) */
+  setText(rel: string, text: string): void;
   /** Undo / Redo in the open file (toolbar buttons, as Ctrl+Z / Ctrl+Y) */
   undo(): void;
   redo(): void;
@@ -469,7 +473,16 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   /** Opens a Markdown file and gives its editor, ready to change */
   const editorOf = useCallback(async (rel: string | undefined): Promise<EditorView | null> => {
     if (!rel) return null;
+    const wasActive = activeRef.current === rel && !!view.current;
     await open(rel);
+    if (!wasActive) {
+      // a file just opened or switched to: wait until the editor shows it and has restored its scroll position
+      // (activate does it on the next frame), else a jump to a line made now would be undone
+      const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+      for (let i = 0; i < 30 && !(view.current && activeRef.current === rel && docs.current.get(rel)?.state === view.current.state); i++) await frame();
+      await frame();
+      await frame();
+    }
     return activeRef.current === rel ? view.current : null;
   }, [open]);
 
@@ -500,6 +513,27 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
       const ok = disableRuleAt(v, w.line, w.rule, propsRef.current.ws.lintMarkers);
       setTimeout(() => v.focus(), 0);
       return ok;
+    },
+    dirtyTexts: () => {
+      const out: Record<string, string> = {};
+      for (const d of docs.current.values()) {
+        const state = activeRef.current === d.path && view.current ? view.current.state : d.state;
+        if (d.kind === 'image' || !state) continue;
+        const text = state.doc.toString();
+        if (d.missing || text !== d.saved) out[d.path] = text;
+      }
+      return out;
+    },
+    setText: (rel, text) => {
+      const d = docs.current.get(rel);
+      if (!d?.state) return;
+      if (activeRef.current === rel && view.current) {
+        replaceText(view.current, text);
+        d.state = view.current.state;
+      } else {
+        d.state = d.state.update({ changes: { from: 0, to: d.state.doc.length, insert: text } }).state;
+      }
+      refreshTabs();
     },
     confirmCloseAll: async () => {
       const dirty = [...docs.current.values()].filter(isDirty);

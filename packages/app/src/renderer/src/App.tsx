@@ -12,6 +12,7 @@ import {
 } from './icons';
 import { LanguageContext } from './i18n';
 import { SettingsDialog } from './SettingsDialog';
+import { FixAllDialog } from './FixAllDialog';
 import { PrintPanel, type PrintPage } from './PrintPanel';
 import { PrintPreview } from './PrintPreview';
 import { allDirs, countNodes, Tree } from './Tree';
@@ -52,6 +53,8 @@ export function App() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [showSettings, setShowSettings] = useState(false);
   const [showPrint, setShowPrint] = useState(false);
+  const [showFixAll, setShowFixAll] = useState(false);
+  const [fixing, setFixing] = useState(false);
   const [printPage, setPrintPage] = useState<PrintPage>('document');
   // print preview: the PDF made from the settings of the print panel
   const [preview, setPreview] = useState<{ pdf: Uint8Array; pages: number; name: string } | null>(null);
@@ -356,6 +359,39 @@ export function App() {
     return false;
   }, [lang, toast, ask, guard, showWorkspace]);
 
+  /** "Fix all" of the warnings panel: the kinds chosen, in every file (open files with unsaved changes in the editor) */
+  const fixAll = useCallback(async (files: string[], kinds: string[]) => {
+    setFixing(true);
+    try {
+      const r = await api.fixAll(files, kinds, editor.current?.dirtyTexts() ?? {});
+      if (r.status === 'done') {
+        for (const [rel, text] of Object.entries(r.texts)) editor.current?.setText(rel, text);
+        showWorkspace(r.ws);
+        setShowFixAll(false);
+        toast(r.fixed ? { kind: 'success', title: translate(lang, 'fixAllDone', r.fixed, r.files) } : { kind: 'info', title: translate(lang, 'fixAllNothing') });
+      } else toast({ kind: 'error', title: translate(lang, 'fixAllFailed'), text: r.message });
+    } catch (e) {
+      toast({ kind: 'error', title: translate(lang, 'fixAllFailed'), text: errorText(e) });
+    } finally {
+      setFixing(false);
+    }
+  }, [lang, toast, showWorkspace]);
+
+  /** "Move to …" of the print panel: the configuration between bindmd.yaml and the block of the main file */
+  const moveSettings = useCallback(async (to: 'yaml' | 'block') => {
+    // the block is written in (or removed from) a Markdown file: unsaved changes of the open files first
+    if (!(await guard())) return;
+    try {
+      const r = await api.moveConfig(to);
+      if (r.status === 'saved') {
+        showWorkspace(r.ws);
+        toast({ kind: 'success', title: translate(lang, 'ppMoved', r.files.join(', ')) });
+      } else if (r.status === 'error') toast({ kind: 'error', title: translate(lang, 'ppMoveFailed'), text: r.message });
+    } catch (e) {
+      toast({ kind: 'error', title: translate(lang, 'ppMoveFailed'), text: errorText(e) });
+    }
+  }, [lang, toast, guard, showWorkspace]);
+
   /** "Print preview": the whole PDF with the settings shown in the panel */
   const printPreview = useCallback(async (values: PrintSettings) => {
     if (!wsRef.current || exportStage) return;
@@ -594,6 +630,10 @@ export function App() {
               {warnings.length ? <IconAlert /> : <IconCheck />}
               <span>{warnings.length ? t('warnings') : t('noWarnings')}</span>
               {warnings.length > 0 && <span className="count">({warnings.length})</span>}
+              {warnings.some((w) => w.fix && w.file) && (
+                <button className="btn small fix-all-btn" title={t('fixAllTip')}
+                  onClick={(e) => { e.stopPropagation(); setShowFixAll(true); }}>{t('fixAll')}</button>
+              )}
               <span className="spacer" />
               <button className="btn small" title={t('warningsSettingsTip')}
                 onClick={(e) => { e.stopPropagation(); setPrintPage('warnings'); setShowPrint(true); }}><IconGear />{t('warningsSettings')}</button>
@@ -648,8 +688,12 @@ export function App() {
           </div>
         )}
 
+        {showFixAll && ws && (
+          <FixAllDialog warnings={warnings} lang={lang} busy={fixing} onFix={(f, k) => void fixAll(f, k)} onClose={() => setShowFixAll(false)} />
+        )}
         {showPrint && ws && (
-          <PrintPanel ws={ws} busy={!!exportStage} initialPage={printPage} onSave={saveSettings} onPreview={(v) => void printPreview(v)}
+          <PrintPanel ws={ws} busy={!!exportStage} initialPage={printPage} saveAll={settings?.printSaveAll ?? true}
+            onSaveAll={(all) => void changeSettings({ printSaveAll: all })} onMove={(to) => void moveSettings(to)} onSave={saveSettings} onPreview={(v) => void printPreview(v)}
             onGenerate={(v) => void generatePdf(v)} onClose={(d) => void closePrint(d)} />
         )}
         {preview && <PrintPreview pdf={preview.pdf} pages={preview.pages} name={preview.name} onSave={() => void savePreview()} onClose={closePreview} />}

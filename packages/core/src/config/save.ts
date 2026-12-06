@@ -3,14 +3,14 @@
 // of the existing keys are kept. Keys written for the first time get a comment on their line that says what they do
 // (texts from the interface, in its language). A project without configuration gets one where the user chose:
 // bindmd.yaml in the root or a <!--bindmd block at the top of a Markdown file.
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { isMap, isPair, isScalar, parseDocument, type Node } from 'yaml';
 import type { ConfigLayer, Project } from '../types.js';
-import { writeValues } from './align.js';
-import { CONFIG_FILE, findCommentBlock, mergeLayers, rebasePaths, sameValues } from './load.js';
-import { DEFAULTS } from './schema.js';
+import { removeValues, writeValues } from './align.js';
+import { CONFIG_FILE, findCommentBlock, mainFiles, mergeLayers, rebasePaths, sameValues } from './load.js';
+import { DEFAULTS, OBSOLETE_KEYS } from './schema.js';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -25,6 +25,13 @@ export interface SaveConfigOptions {
   comments?: Record<string, string>;
   /** First line of a new file or block: what it is */
   intro?: string;
+  /**
+   * Write every setting, defaults included: the PDF then comes out the same on any computer, whatever the defaults
+   * of the program or of its settings there. Otherwise only the values that differ from the defaults are written and
+   * every other setting is removed from the sources (the host turns the values that follow the app, such as the
+   * language, into their empty default first).
+   */
+  all?: boolean;
 }
 
 export class ConfigTargetNeeded extends Error {
@@ -45,18 +52,26 @@ function setPath(o: Obj, path: string[], value: unknown) {
   cur[path[path.length - 1]] = structuredClone(value);
 }
 
-/**
- * The values to write: those that differ from the defaults, and those that a source already holds (also when they
- * go back to the default, so the source follows). Keys the user never set stay out of the files.
- */
-export function valuesToWrite(values: Obj, current: Obj): Obj {
+/** The values to write: every one with `all`, else those that differ from the defaults. */
+export function valuesToWrite(values: Obj, all = false): Obj {
   const out: Obj = {};
   for (const [path, v] of leaves(values)) {
-    const def = getPath(DEFAULTS, path);
-    if (sameValues(v, def) && getPath(current, path) === undefined) continue;
+    if (!all && sameValues(v, getPath(DEFAULTS, path))) continue;
     setPath(out, path, v);
   }
   return out;
+}
+
+/** A setting of the schema (or a rule of lint.rules): unknown keys written by hand are never removed */
+const knownPath = (path: string[]) => getPath(DEFAULTS, path) !== undefined || (path[0] === 'lint' && path[1] === 'rules' && path.length > 2);
+
+/**
+ * Settings of the sources to remove: those that are not written (back to the default, without `all`) and the rules
+ * of lint.rules that the values no longer hold.
+ */
+export function valuesToRemove(current: Obj, toWrite: Obj): string[][] {
+  const obsolete = OBSOLETE_KEYS.filter((k) => k in current).map((k) => [k]);
+  return [...obsolete, ...leaves(current).map(([path]) => path).filter((path) => knownPath(path) && getPath(toWrite, path) === undefined)];
 }
 
 /** Paths (maps included) present in a YAML text. */
@@ -108,11 +123,16 @@ function addComments(text: string, before: Set<string>, comments: Record<string,
   return out;
 }
 
-/** YAML text with `target` written over it and comments on the new keys. */
-function writeYaml(yamlText: string, target: Obj, comments: Record<string, string>): string {
+/** YAML text with `target` written over it, the keys at `remove` taken away and comments on the new keys. */
+function writeYaml(yamlText: string, target: Obj, comments: Record<string, string>, remove: string[][] = []): string {
   const before = presentPaths(yamlText);
-  const written = writeValues(yamlText, target);
-  return written === yamlText ? yamlText : addComments(written, before, comments);
+  const written = removeValues(writeValues(yamlText, target), remove);
+  if (written === yamlText) return yamlText;
+  const out = addComments(written, before, comments);
+  // never write a configuration that would not be read back
+  const check = parseDocument(out);
+  if (check.errors.length) throw new Error(`the settings were not written: the result would not be valid YAML (${check.errors[0].message})`);
+  return out;
 }
 
 const nameIn = (root: string, path: string) => relative(root, path).split(sep).join('/');
@@ -144,9 +164,8 @@ export async function saveConfig(project: Project, values: Obj, opts: SaveConfig
   const intro = opts.intro ? `# ${opts.intro.replace(/\r?\n/g, ' ')}\n` : '';
   let layers: ConfigLayer[] = project.configLayers;
   const current = mergeLayers(layers);
-  const toWrite = valuesToWrite(values, current);
-  const merged: Obj = structuredClone(current);
-  for (const [path, v] of leaves(toWrite)) setPath(merged, path, v);
+  const toWrite = valuesToWrite(values, opts.all);
+  const remove = valuesToRemove(current, toWrite);
   const changed: string[] = [];
 
   if (!layers.length) {
@@ -156,13 +175,13 @@ export async function saveConfig(project: Project, values: Obj, opts: SaveConfig
     if (create.kind === 'yaml') {
       const path = join(root, CONFIG_FILE);
       if (existsSync(path)) throw new Error(`${CONFIG_FILE} exists already: open the project again`);
-      await writeFile(path, writeYaml(intro, rebasePaths(merged, root, root), comments), 'utf8');
+      await writeFile(path, writeYaml(intro, rebasePaths(toWrite, root, root), comments), 'utf8');
       return [path];
     }
     const path = join(root, create.file);
     const f = await readText(path);
     if (findCommentBlock(f.text)) throw new Error(`${create.file} has a <!--bindmd block already: open the project again`);
-    const yaml = writeYaml(intro, rebasePaths(merged, root, dirname(path)), comments);
+    const yaml = writeYaml(intro, rebasePaths(toWrite, root, dirname(path)), comments);
     f.text = blockText(yaml, create.file) + '\n\n' + f.text.replace(/^\s*\n/, '');
     await writeText(path, f);
     return [path];
@@ -171,15 +190,15 @@ export async function saveConfig(project: Project, values: Obj, opts: SaveConfig
   layers = layers.filter((l) => l.level !== 'external');
   for (const l of layers) {
     // image paths are relative to the file that holds them
-    const target = rebasePaths(merged, root, dirname(l.path));
+    const target = rebasePaths(toWrite, root, dirname(l.path));
     const f = await readText(l.path);
     let out: string;
     if (l.level === 'yaml') {
-      out = writeYaml(f.text, target, comments);
+      out = writeYaml(f.text, target, comments, remove);
     } else {
       const block = findCommentBlock(f.text);
       if (!block) continue;
-      const yaml = writeYaml(block.yaml, target, comments);
+      const yaml = writeYaml(block.yaml, target, comments, remove);
       if (yaml === block.yaml) continue;
       out = f.text.slice(0, block.start) + blockText(yaml, nameIn(root, l.path)) + f.text.slice(block.end);
     }
@@ -188,4 +207,72 @@ export async function saveConfig(project: Project, values: Obj, opts: SaveConfig
     changed.push(l.path);
   }
   return changed;
+}
+
+export interface MoveConfigOptions {
+  /** First line of bindmd.yaml and of a block (what it is): the one of the old place becomes the one of the new */
+  intro?: { yaml: string; block: string };
+}
+
+/**
+ * Moves the configuration of the project between bindmd.yaml and the <!--bindmd block at the top of the main file
+ * (without a main file: of the first file of the list). The text moves as it is, comments included; with both
+ * places present the values of the merged configuration go into the new place and the old one is removed. Returns the
+ * files changed (a removed bindmd.yaml included).
+ */
+export async function moveConfig(project: Project, to: 'yaml' | 'block', opts: MoveConfigOptions = {}): Promise<string[]> {
+  const root = project.root;
+  if (project.singleFile) throw new Error('a file opened alone keeps its settings in its own block');
+  if (project.configLayers.some((l) => l.level === 'external')) throw new Error('the configuration comes from a file given on the command line: it is not moved');
+  const yamlLayer = project.configLayers.find((l) => l.level === 'yaml');
+  const mainLayer = project.configLayers.find((l) => l.level === 'main');
+  const merged = mergeLayers([yamlLayer, mainLayer].filter((l): l is ConfigLayer => !!l));
+  const swapIntro = (yaml: string, from: string | undefined, into: string | undefined) => {
+    if (!from || !into) return yaml;
+    const first = `# ${from.replace(/\r?\n/g, ' ')}`;
+    return yaml.startsWith(first + '\n') || yaml === first ? `# ${into.replace(/\r?\n/g, ' ')}` + yaml.slice(first.length) : yaml;
+  };
+
+  if (to === 'block') {
+    if (!yamlLayer) throw new Error(`there is no ${CONFIG_FILE} to move`);
+    const first = project.files[0] ? join(root, project.files[0]) : undefined;
+    const file = mainLayer?.path ?? mainFiles(root)[0] ?? first;
+    if (!file) throw new Error('no Markdown file to hold the settings');
+    const where = nameIn(root, file);
+    const md = await readText(file);
+    const yamlFile = await readText(yamlLayer.path);
+    const block = findCommentBlock(md.text);
+    if (block) {
+      // both places: the merged values into the block
+      const yaml = writeValues(block.yaml, rebasePaths(merged, root, dirname(file)));
+      md.text = md.text.slice(0, block.start) + blockText(yaml, where) + md.text.slice(block.end);
+    } else {
+      let yaml = swapIntro(yamlFile.text, opts.intro?.yaml, opts.intro?.block);
+      yaml = writeValues(yaml, rebasePaths(merged, root, dirname(file)));
+      md.text = blockText(yaml, where) + '\n\n' + md.text.replace(/^\s*\n/, '');
+    }
+    await writeText(file, md);
+    await rm(yamlLayer.path);
+    return [file, yamlLayer.path];
+  }
+
+  if (!mainLayer) throw new Error('there is no <!--bindmd block in the main file to move');
+  const md = await readText(mainLayer.path);
+  const block = findCommentBlock(md.text);
+  if (!block) throw new Error('there is no <!--bindmd block in the main file to move');
+  const path = join(root, CONFIG_FILE);
+  let yaml: string;
+  let file = { text: '', crlf: md.crlf, bom: false };
+  if (yamlLayer) {
+    file = await readText(yamlLayer.path);
+    yaml = writeValues(file.text, rebasePaths(merged, root, root));
+  } else {
+    if (existsSync(path)) throw new Error(`${CONFIG_FILE} exists already: open the project again`);
+    yaml = writeValues(swapIntro(block.yaml, opts.intro?.block, opts.intro?.yaml), rebasePaths(merged, root, root));
+  }
+  await writeText(path, { ...file, text: yaml });
+  // the block and the blank lines after it go away
+  md.text = md.text.slice(0, block.start) + md.text.slice(block.end).replace(/^\s*\n/, '');
+  await writeText(mainLayer.path, md);
+  return [mainLayer.path, path];
 }

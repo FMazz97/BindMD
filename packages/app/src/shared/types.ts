@@ -21,9 +21,16 @@ export interface AppSettings {
   /** Code colors in the live preview (the PDF follows the project's code.colors) */
   previewCodeColors: boolean;
   lint: boolean;
+  /** Warnings about links and images (file left out or missing, missing anchor) */
+  linkCheck: boolean;
   /** markdownlint rules turned on or off by the user, only those that differ from the defaults (the project's
    *  .markdownlint file and lint.rules come first) */
   lintRules: Record<string, boolean>;
+  /** Markers that "Turn off" writes when the project does not choose: markdownlint comments or START/STOP_no_lint */
+  lintMarkerStyle: 'markdownlint' | 'bindmd';
+  /** "Save settings" writes every print setting, defaults included (the PDF is the same on any computer); false = only
+   *  the settings that differ from the app (defaults and settings), every other one removed */
+  printSaveAll: boolean;
   openPdfAfterExport: boolean;
   autoUpdate: boolean;
   /** Font size of the editor, in pixels */
@@ -41,7 +48,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   scrollSync: true,
   previewCodeColors: true,
   lint: true,
+  linkCheck: true,
   lintRules: {},
+  lintMarkerStyle: 'markdownlint',
+  printSaveAll: true,
   openPdfAfterExport: true,
   autoUpdate: true,
   editorFontSize: 13,
@@ -99,8 +109,8 @@ export interface WorkspaceInfo {
   pageWidthPx: number;
   /** Excluded-zone markers of the configuration (the editor needs them for the synchronized scrolling) */
   excludeZone: { start: string; stop: string };
-  /** No-lint markers of the configuration ("Turn off" writes them around the block of a warning) */
-  lintMarkers: { start: string; stop: string };
+  /** Markers that "Turn off" writes around the block of a warning, and every pair recognized in the text */
+  lintMarkers: { start: string; stop: string; known: { start: string; stop: string }[] };
   /** What the print panel shows and edits */
   print: PrintInfo;
 }
@@ -110,6 +120,8 @@ export interface PrintSettings {
   title: string;
   subtitle: string;
   author: string;
+  authorFromGit: boolean;
+  authorFromGitAll: boolean;
   version: string;
   versionFromGit: boolean;
   showDate: boolean;
@@ -136,8 +148,7 @@ export interface PrintSettings {
     imagePosition: 'left' | 'center' | 'right';
   };
   code: { colors: boolean };
-  links: { check: boolean };
-  lint: { rules: Record<string, unknown>; start: string; stop: string };
+  lint: { rules: Record<string, unknown>; markers: string; start: string; stop: string };
 }
 
 export interface PrintInfo {
@@ -147,9 +158,14 @@ export interface PrintInfo {
   defaults: PrintSettings;
   /** Markdown files of the project in the default order, none excluded (page "Files") */
   documents: string[];
-  /** Title and version when the settings leave them empty */
+  /** Title, version and author when the settings leave them empty (author: of the latest Git tag; authors: every
+   *  author up to it) */
   autoTitle: string;
   autoVersion: string;
+  autoAuthor: string;
+  autoAuthors: string;
+  /** Where the configuration can be moved ("Move to …"): bindmd.yaml <-> block of the main file; null = cannot */
+  moveTo: { kind: 'yaml' } | { kind: 'block'; file: string } | null;
   /** File that gets the <!--bindmd block when the project has no configuration and the user chooses a block */
   blockFile: string | null;
   /** The configuration comes from a file given on the command line: it cannot be saved */
@@ -165,6 +181,8 @@ export interface PrintInfo {
   lintInherited: Record<string, boolean>;
   /** The project's .markdownlint file, if any */
   lintFile: string | null;
+  /** Markers of the app settings (lint.markers empty) */
+  appMarkerStyle: 'markdownlint' | 'bindmd';
 }
 
 /** Answer of "Save settings" */
@@ -198,6 +216,11 @@ export type UnsavedChoice = 'save' | 'discard' | 'cancel';
 export const PREVIEW_URL = 'bmd://app/assets/preview.html';
 
 export type ExportStage = 'pandoc' | 'layout' | 'pages' | 'final' | 'overlay';
+
+/** Answer of "Fix all": new texts of the open files with unsaved changes (the others are written on disk) */
+export type FixAllOutcome =
+  | { status: 'done'; ws: WorkspaceInfo; fixed: number; files: number; texts: Record<string, string> }
+  | { status: 'error'; message: string };
 
 export type ExportOutcome =
   | { status: 'saved'; path: string; pages: number; seconds: number; warnings: WarningInfo[] }
@@ -260,6 +283,10 @@ export interface BindmdApi {
   closePreview(): Promise<void>;
   /** "PDF folder" of the print panel: a folder chosen in the system dialog, relative to the root when inside it */
   pickOutputFolder(current: string): Promise<string | null>;
+  /** "Fix all": the fixes of the warnings of `kinds` (rule or code) in `files`; `texts` = open files with unsaved changes */
+  fixAll(files: string[], kinds: string[], texts: Record<string, string>): Promise<FixAllOutcome>;
+  /** Moves the configuration between bindmd.yaml and the block of the main file */
+  moveConfig(to: 'yaml' | 'block'): Promise<SaveSettingsOutcome>;
   revealFile(path: string): Promise<void>;
   openFile(path: string): Promise<void>;
   removeRecent(path: string): Promise<AppSettings>;

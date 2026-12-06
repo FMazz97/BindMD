@@ -4,7 +4,8 @@ import { readdir } from 'node:fs/promises';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import {
   automaticTitleAndVersion, checkProject, computeGeometry, DEFAULTS, findLetterheadImage, FOOTER_CLASHES, isDocument, lintConfig, loadProject,
-  mainFiles, naturalCompare, opensAsProject, readMarkdownlintFile, ruleOn, ALL_RULES, scanMarkdown, type Project, type Warning,
+  mainFiles, naturalCompare, opensAsProject, readMarkdownlintFile, ruleOn, ALL_RULES, scanMarkdown, knownMarkers, writeMarkers,
+  type MarkerStyle, type Project, type Warning,
 } from '@bindmd/core';
 import { getSettings } from './settings.js';
 import { uiLanguage } from './language.js';
@@ -81,7 +82,7 @@ async function describe(c: Current): Promise<WorkspaceInfo> {
   const blocking = geometryWarnings.filter((w) => w.code && FOOTER_CLASHES.has(w.code))
     .map((w) => ({ ...w, file: p.configLayers[0] ? relative(p.root, p.configLayers[0].path).split(sep).join('/') : undefined }));
   // warnings of the files (markdownlint, links), read from the disk: the editor checks the open file as it changes
-  const fileWarnings = await checkProject(p, { markdownlint: getSettings().lint, appRules: getSettings().lintRules });
+  const fileWarnings = await checkProject(p, { markdownlint: getSettings().lint, links: getSettings().linkCheck, appRules: getSettings().lintRules });
   return {
     target: c.target,
     root: p.root,
@@ -97,7 +98,7 @@ async function describe(c: Current): Promise<WorkspaceInfo> {
     treeTruncated: truncated,
     pageWidthPx: Math.round((geometry.contentWidthMm * 96) / 25.4),
     excludeZone: { ...p.config.excludeZone },
-    lintMarkers: { start: p.config.lint.start, stop: p.config.lint.stop },
+    lintMarkers: lintMarkersOf(p),
     print: await printInfo(p),
   };
 }
@@ -116,6 +117,9 @@ async function printInfo(p: Project): Promise<PrintInfo> {
     documents,
     autoTitle: auto.title,
     autoVersion: auto.version,
+    autoAuthor: auto.author,
+    autoAuthors: auto.authors,
+    moveTo: moveTarget(p, main ?? undefined),
     blockFile: p.singleFile ? p.files[0] : main ? relative(p.root, main).split(sep).join('/') : p.files[0] ?? null,
     external: p.configLayers.some((l) => l.level === 'external'),
     autoLogo: !!findLetterheadImage(p.root, '', 'header', []),
@@ -124,7 +128,26 @@ async function printInfo(p: Project): Promise<PrintInfo> {
     lintEnabled: getSettings().lint,
     lintInherited: inheritedRules(fileRules),
     lintFile: fileRules ? lintFileName(p.root) : null,
+    appMarkerStyle: getSettings().lintMarkerStyle,
   };
+}
+
+/** Where "Move to …" sends the configuration: the block of the main file (else of the first file) or bindmd.yaml */
+function moveTarget(p: Project, main: string | undefined): PrintInfo['moveTo'] {
+  if (p.singleFile || p.configLayers.some((l) => l.level === 'external')) return null;
+  const levels = p.configLayers.map((l) => l.level);
+  if (levels.includes('yaml')) {
+    const file = main ? relative(p.root, main).split(sep).join('/') : p.files[0];
+    return file ? { kind: 'block', file } : null;
+  }
+  return levels.includes('main') ? { kind: 'yaml' } : null;
+}
+
+/** Markers that "Turn off" writes (lint.markers of the project, else the app setting) and those recognized */
+function lintMarkersOf(p: Project): WorkspaceInfo['lintMarkers'] {
+  const custom = { start: p.config.lint.start, stop: p.config.lint.stop };
+  const style = (p.config.lint.markers || getSettings().lintMarkerStyle) as MarkerStyle;
+  return { ...writeMarkers(style, custom), known: knownMarkers(custom) };
 }
 
 /** On / off of every markdownlint rule before lint.rules of the project: its .markdownlint file, the app settings, the defaults */

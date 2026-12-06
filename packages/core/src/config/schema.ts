@@ -12,6 +12,8 @@ export interface Config {
   title: string;
   subtitle: string;
   author: string;
+  authorFromGit: boolean;
+  authorFromGitAll: boolean;
   version: string;
   versionFromGit: boolean;
   showDate: boolean;
@@ -38,14 +40,16 @@ export interface Config {
     imagePosition: Slot;
   };
   code: { colors: boolean };
-  links: { check: boolean };
-  lint: { rules: Record<string, unknown>; start: string; stop: string };
+  lint: { rules: Record<string, unknown>; markers: string; start: string; stop: string };
 }
 
 export const DEFAULTS: Config = {
   title: '',
   subtitle: '',
   author: '',
+  // empty author: who made the latest Git tag; with authorFromGitAll every author of the commits up to it, A-Z
+  authorFromGit: true,
+  authorFromGitAll: false,
   version: '',
   versionFromGit: true,
   showDate: true,
@@ -65,9 +69,12 @@ export const DEFAULTS: Config = {
   header: { left: '{title}', right: '{section}', logo: '' },
   footer: { pageNumber: 'center', pageFormat: '{page} / {pages}', left: '', center: '', right: '', image: '', imagePosition: 'left' },
   code: { colors: true },
-  links: { check: true },
-  lint: { rules: {}, start: 'START_no_lint', stop: 'STOP_no_lint' },
+  // markers: those written by "Turn off" (markdownlint, bindmd, custom = start/stop); empty = the app setting
+  lint: { rules: {}, markers: '', start: 'START_no_lint', stop: 'STOP_no_lint' },
 };
+
+/** Keys of older versions: read without a warning and removed by the next save (links.check is now an app setting) */
+export const OBSOLETE_KEYS = ['links'];
 
 /** Paper sizes in millimetres (portrait). */
 export const PAGE_SIZES: Record<string, [number, number]> = {
@@ -99,7 +106,7 @@ export function normalizeConfig(user: unknown, where: string): { config: Config;
       if (Object.keys(def).length === 0) return { ...val };
       const out: Obj = {};
       for (const k of Object.keys(def)) out[k] = merge(def[k], val[k], path ? `${path}.${k}` : k);
-      for (const k of Object.keys(val)) if (!(k in def)) warn(`unknown key "${path ? path + '.' : ''}${k}" ignored`, 'unknownKey', `${path ? path + '.' : ''}${k}`);
+      for (const k of Object.keys(val)) if (!(k in def) && !(path === '' && OBSOLETE_KEYS.includes(k))) warn(`unknown key "${path ? path + '.' : ''}${k}" ignored`, 'unknownKey', `${path ? path + '.' : ''}${k}`);
       return out;
     }
     if (Array.isArray(def)) {
@@ -138,6 +145,10 @@ export function normalizeConfig(user: unknown, where: string): { config: Config;
   if (!SLOTS.includes(c.footer.imagePosition)) {
     warn(`"footer.imagePosition" must be left, center or right; left used`, 'badImagePosition');
     c.footer.imagePosition = 'left';
+  }
+  if (c.lint.markers && !['markdownlint', 'bindmd', 'custom'].includes(c.lint.markers)) {
+    warn('"lint.markers" must be markdownlint, bindmd or custom; the app setting is used', 'badLintMarkers');
+    c.lint.markers = '';
   }
   const { start, stop } = c.excludeZone;
   if (start && stop && (start === stop || start.includes(stop) || stop.includes(start))) {

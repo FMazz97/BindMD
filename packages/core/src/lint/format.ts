@@ -4,7 +4,7 @@
 // Between the lint markers (START_no_lint / STOP_no_lint) the rules they name (all, if none) are not fixed.
 import { applyFixes, type Configuration, type LintError } from 'markdownlint';
 import { lint } from 'markdownlint/sync';
-import { translateMarkers, withAppRules, type LintMarkers } from './markers.js';
+import { convertMarkers, translateMarkers, withAppRules, type LintMarkers } from './markers.js';
 
 /** Rule settings for formatting, before the project's own `lint.rules` */
 export const FORMAT_RULES: Configuration = {
@@ -30,12 +30,15 @@ export interface FormatOptions {
   appRules?: Record<string, boolean>;
   /** START/STOP_no_lint markers: the rules they turn off are not fixed between them */
   markers?: LintMarkers;
+  /** Form the marker comments are rewritten in (the style chosen in the settings); omitted = left as they are */
+  writeMarkers?: LintMarkers;
 }
 
 /** Formats a Markdown text; the result uses the same line endings. */
 export function formatMarkdown(text: string, opts: FormatOptions = {}): string {
   const crlf = text.includes('\r\n');
   let md = crlf ? text.replace(/\r\n/g, '\n') : text;
+  if (opts.writeMarkers) md = convertMarkers(md, opts.writeMarkers, opts.markers);
   const config = { ...withAppRules(FORMAT_RULES, opts.appRules), ...(opts.fileRules as Configuration | undefined), ...(opts.rules as Configuration | undefined) } as Configuration;
   // a fix can make another one necessary (e.g. blank lines, then too many blank lines): a few passes
   for (let pass = 0; pass < 5; pass++) {

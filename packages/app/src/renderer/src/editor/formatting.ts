@@ -3,7 +3,7 @@
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import { EditorSelection, type ChangeSpec, type EditorState, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import type { LintMarkers } from './lint';
+import { markerComment, type LintMarkers } from './lint';
 
 // ---------- Inline marks: **bold**, _italic_, `code` ----------
 
@@ -230,9 +230,9 @@ export function insertDetails(view: EditorView, title: string, body: string, mar
   // at the end of the file the final newline stays
   const tail = lastNo === state.doc.lines || !blank(lastNo + 1) ? '\n' : '';
   // between the markers that turn MD033 (HTML in the text) off: the STOP marker after </details>
-  const head = `${lead}<!--${markers.start} MD033-->\n<details>\n<summary>`;
+  const head = `${lead}${markerComment(markers.start, ['MD033'])}\n<details>\n<summary>`;
   // no selection: a line of text to write over (empty, it would leave three blank lines in a row)
-  const insert = `${head}${title}</summary>\n\n${text.trim() ? text : body}\n\n</details>\n<!--${markers.stop} MD033-->${tail}`;
+  const insert = `${head}${title}</summary>\n\n${text.trim() ? text : body}\n\n</details>\n${markerComment(markers.stop, ['MD033'])}${tail}`;
   view.dispatch({
     changes: { from, to, insert },
     selection: { anchor: from + head.length, head: from + head.length + title.length },

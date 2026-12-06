@@ -4,6 +4,7 @@ import { FONT_SIZES, type AppSettings, type LanguageSetting, type ThemeSetting }
 import { IconClose } from './icons';
 import { useT } from './i18n';
 import { RuleList } from './RuleList';
+import { MarkerChoice } from './MarkerChoice';
 
 interface Props {
   settings: AppSettings;
@@ -12,8 +13,8 @@ interface Props {
   onClose: () => void;
 }
 
-type Flag = 'autosave' | 'scrollSync' | 'previewCodeColors' | 'lint' | 'openPdfAfterExport' | 'autoUpdate';
-const FLAGS: Flag[] = ['autosave', 'scrollSync', 'previewCodeColors', 'lint', 'openPdfAfterExport', 'autoUpdate'];
+type Flag = 'autosave' | 'scrollSync' | 'previewCodeColors' | 'lint' | 'linkCheck' | 'openPdfAfterExport' | 'autoUpdate';
+const FLAGS: Flag[] = ['autosave', 'scrollSync', 'previewCodeColors', 'lint', 'linkCheck', 'openPdfAfterExport', 'autoUpdate'];
 
 /** markdownlint rules on or off: the user's choices are kept only where they differ from the defaults. */
 function LintRules({ settings, onChange }: Pick<Props, 'settings' | 'onChange'>) {
@@ -28,6 +29,10 @@ function LintRules({ settings, onChange }: Pick<Props, 'settings' | 'onChange'>)
   };
   return (
     <>
+      <div className="field top">
+        <span>{t('markersTitle')}</span>
+        <MarkerChoice value={settings.lintMarkerStyle} onChange={(v) => onChange({ lintMarkerStyle: v === 'bindmd' ? 'bindmd' : 'markdownlint' })} />
+      </div>
       <div className="hint">{t('lintRulesHint')}</div>
       <RuleList rules={Object.keys(defaults)} checked={(rule) => settings.lintRules[rule] ?? defaults[rule]} onToggle={set} />
     </>

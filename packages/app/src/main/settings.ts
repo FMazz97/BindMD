@@ -22,6 +22,8 @@ export function getSettings(): AppSettings {
   }
   if (!Array.isArray(current.recent)) current.recent = [];
   if (!current.lintRules || Array.isArray(current.lintRules)) current.lintRules = {};
+  if (current.lintMarkerStyle !== 'markdownlint' && current.lintMarkerStyle !== 'bindmd') current.lintMarkerStyle = 'markdownlint';
+  if (typeof current.linkCheck !== 'boolean') current.linkCheck = true;
   return current;
 }
 

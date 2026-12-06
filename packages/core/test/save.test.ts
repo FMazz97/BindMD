@@ -2,7 +2,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ConfigTargetNeeded, saveConfig, valuesToWrite } from '../src/config/save.js';
+import { ConfigTargetNeeded, moveConfig, saveConfig, valuesToWrite } from '../src/config/save.js';
+import { removeValues, writeValues } from '../src/config/align.js';
+import { existsSync } from 'node:fs';
+import { parseDocument } from 'yaml';
 import { DEFAULTS } from '../src/config/schema.js';
 import { loadProject, withSettings } from '../src/project/project.js';
 
@@ -22,10 +25,36 @@ const values = (patch: (c: typeof DEFAULTS) => void) => { const c = structuredCl
 const COMMENTS = { title: 'title', page: 'page', 'page.size': 'paper size', toc: 'table of contents' };
 
 describe('saving the print settings', () => {
-  it('writes only what differs from the defaults or is already there', () => {
+  it('writes only what differs from the defaults (or everything)', () => {
     const v = values((c) => { c.title = 'T'; });
-    expect(valuesToWrite(v, {})).toEqual({ title: 'T' });
-    expect(valuesToWrite(values(() => {}), { toc: false })).toEqual({ toc: true });
+    expect(valuesToWrite(v)).toEqual({ title: 'T' });
+    expect(valuesToWrite(values(() => {}))).toEqual({});
+    expect(Object.keys(valuesToWrite(values(() => {}), true))).toContain('toc');
+  });
+
+  it('only the differences: every other setting leaves the sources, hand comments and unknown keys stay', async () => {
+    const dir = project({
+      'README.md': '# Doc\n',
+      'bindmd.yaml': '# mine\ntitle: T   # the title\ntoc: true\nmystery: 1\npage:\n  size: A4\n  orientation: landscape\nlint:   # lint\n  rules:\n    MD013: true\n',
+    });
+    await saveConfig(await loadProject(dir), values((c) => { c.title = 'T'; c.page.orientation = 'landscape'; }));
+    expect(readFileSync(join(dir, 'bindmd.yaml'), 'utf8')).toBe('# mine\ntitle: T   # the title\nmystery: 1\npage:\n  orientation: landscape\n');
+  });
+
+  it('removes keys and the maps they leave empty', () => {
+    expect(removeValues('a: 1\nb:\n  c: 2   # c\n  d: 3\ne: 4\n', [['b', 'c'], ['b', 'd'], ['a']])).toBe('e: 4\n');
+    expect(removeValues('m: { x: 1, y: 2 }\n', [['m', 'x']])).toBe('m: { y: 2 }\n');
+  });
+
+  it('moves the configuration between bindmd.yaml and the block of the main file, comments included', async () => {
+    const dir = project({ 'README.md': '# Doc\n\nText.\n', 'bindmd.yaml': '# YAML intro\ntitle: T   # mine\n' });
+    await moveConfig(await loadProject(dir), 'block', { intro: { yaml: 'YAML intro', block: 'Block intro' } });
+    expect(existsSync(join(dir, 'bindmd.yaml'))).toBe(false);
+    expect(readFileSync(join(dir, 'README.md'), 'utf8')).toBe('<!--bindmd\n# Block intro\ntitle: T   # mine\n-->\n\n# Doc\n\nText.\n');
+    expect((await loadProject(dir)).config.title).toBe('T');
+    await moveConfig(await loadProject(dir), 'yaml', { intro: { yaml: 'YAML intro', block: 'Block intro' } });
+    expect(readFileSync(join(dir, 'README.md'), 'utf8')).toBe('# Doc\n\nText.\n');
+    expect(readFileSync(join(dir, 'bindmd.yaml'), 'utf8')).toBe('# YAML intro\ntitle: T   # mine\n');
   });
 
   it('asks where to create the configuration, then writes bindmd.yaml with comments', async () => {
@@ -47,7 +76,8 @@ describe('saving the print settings', () => {
     writeFileSync(join(dir, 'README.md'), text.replace('# table of contents', '# mine'));
     await saveConfig(await loadProject(dir), values((c) => { c.toc = true; c.title = 'X'; }), { comments: COMMENTS });
     text = readFileSync(join(dir, 'README.md'), 'utf8');
-    expect(text).toBe('<!--bindmd\r\ntoc: true               # mine\r\ntitle: X                 # title\r\n-->\r\n\r\n# Doc\r\n\r\nText.\r\n');
+    // toc back to the default: removed (only the differences are kept)
+    expect(text).toBe('<!--bindmd\r\ntitle: X                 # title\r\n-->\r\n\r\n# Doc\r\n\r\nText.\r\n');
   });
 
   it('keeps image paths relative to the file that holds them, and refuses "-->" in a block', async () => {
@@ -69,5 +99,40 @@ describe('saving the print settings', () => {
     expect(q.files).toEqual(['b.md', 'README.md']);
     expect(q.title).toBe('Nuovo');
     expect(readFileSync(join(dir, 'README.md'), 'utf8')).toBe('# Doc\n');
+  });
+});
+
+describe('saving every setting', () => {
+  it('writes the defaults too, reads them back the same, and a second save changes nothing', async () => {
+    const dir = project({ 'README.md': '# Doc\n', 'docs/a.md': '# A\n' });
+    const v = values((c) => { c.lang = 'it'; c.files = ['docs/a.md', 'README.md']; c.lint.rules = { MD024: false }; });
+    await saveConfig(await loadProject(dir), v, { create: { kind: 'yaml' }, all: true });
+    const text = readFileSync(join(dir, 'bindmd.yaml'), 'utf8');
+    expect(parseDocument(text).errors).toEqual([]);
+    const back = await loadProject(dir);
+    expect(back.config).toEqual(v);
+    expect(back.warnings).toEqual([]);
+    expect(await saveConfig(back, v, { all: true })).toEqual([]);
+    // back to no rules and the default order: still valid YAML
+    await saveConfig(back, values((c) => { c.lang = 'it'; }), { all: true });
+    const again = readFileSync(join(dir, 'bindmd.yaml'), 'utf8');
+    expect(parseDocument(again).errors).toEqual([]);
+    expect((await loadProject(dir)).config).toEqual(values((c) => { c.lang = 'it'; }));
+  });
+});
+
+describe('writing values in place', () => {
+  it('replaces a block map or list without eating the next line', () => {
+    const text = 'lint:            # markdownlint\n  rules:          # rules\n    MD024: false\nfiles:\n  - a.md\n  - b.md\ntitle: X\n';
+    const out = writeValues(text, { lint: { rules: {} }, files: ['b.md', 'c.md', 'a.md'], title: 'X' });
+    expect(parseDocument(out).errors).toEqual([]);
+    expect(parseDocument(out).toJS()).toEqual({ lint: { rules: {} }, files: ['b.md', 'c.md', 'a.md'], title: 'X' });
+    expect(out).toContain('files:\n  - b.md\n  - c.md\n  - a.md\ntitle: X\n');
+  });
+  it('writes a list that replaces [] as a block list, keeping the comment of the line', () => {
+    const text = 'files: []   # files in order\nexclude: []\n';
+    const out = writeValues(text, { files: ['a.md', 'b.md'], exclude: [] });
+    expect(parseDocument(out).toJS()).toEqual({ files: ['a.md', 'b.md'], exclude: [] });
+    expect(out).toBe('files:   # files in order\n  - a.md\n  - b.md\nexclude: []\n');
   });
 });

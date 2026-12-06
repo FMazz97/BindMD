@@ -89,7 +89,7 @@ export async function assembleHtml(project: Project, fragments: string[], geomet
     if (c.subtitle) parts.push(`<p class="tp-subtitle">${esc(c.subtitle)}</p>`);
     if (project.version) parts.push(`<p class="tp-version"><span>${esc(project.version)}</span></p>`);
     const meta: string[] = [];
-    if (c.author) meta.push(esc(c.author));
+    if (project.author) meta.push(esc(project.author));
     if (c.showDate) meta.push(today());
     if (meta.length) parts.push(`<p class="tp-meta">${meta.join(' &middot; ')}</p>`);
     parts.push('</section>');

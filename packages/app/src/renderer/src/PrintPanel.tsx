@@ -7,6 +7,8 @@ import type { TextKey } from '../../shared/i18n';
 import { warningText } from '../../shared/warnings';
 import { LanguageContext, useT } from './i18n';
 import { RuleList } from './RuleList';
+import { MarkerChoice, type MarkerValue } from './MarkerChoice';
+import { IconClose } from './icons';
 
 export type PrintPage = 'document' | 'files' | 'page' | 'headerFooter' | 'warnings';
 type Page = PrintPage;
@@ -32,6 +34,11 @@ interface Props {
   onClose: (dirty: boolean) => void;
   /** Page shown first (the warnings panel opens "Warnings") */
   initialPage?: PrintPage;
+  /** "Save settings" writes every setting (app setting, changed from the box next to the button) */
+  saveAll: boolean;
+  onSaveAll: (all: boolean) => void;
+  /** Moves the configuration between bindmd.yaml and the block of the main file */
+  onMove: (to: 'yaml' | 'block') => void;
 }
 
 // ---------- files: list in print order shown as a tree of folders ----------
@@ -193,12 +200,12 @@ function Text({ label, value, onChange, placeholder, hint, mono, disabled, error
     </label>
   );
 }
-function Check({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (b: boolean) => void; hint?: string }) {
+function Check({ label, checked, onChange, hint, disabled, sub }: { label: string; checked: boolean; onChange: (b: boolean) => void; hint?: string; disabled?: boolean; sub?: boolean }) {
   return (
-    <div className="field top">
+    <div className={`field top${sub ? ' sub' : ''}`}>
       <span />
       <div>
-        <label className="check"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />{label}</label>
+        <label className={`check${disabled ? ' disabled' : ''}`}><input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />{label}</label>
         {hint && <div className="hint">{hint}</div>}
       </div>
     </div>
@@ -254,7 +261,7 @@ function footerProblems(f: PrintSettings['footer'], hasImage: boolean): WarningI
   return out;
 }
 
-export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, initialPage }: Props) {
+export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, initialPage, saveAll, onSaveAll, onMove }: Props) {
   const t = useT();
   const lang = useContext(LanguageContext);
   const info = ws.print;
@@ -285,7 +292,7 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
   const dirty = JSON.stringify(values) !== JSON.stringify(info.values);
 
   const set = <K extends keyof PrintSettings>(k: K, value: PrintSettings[K]) => setV((o) => ({ ...o, [k]: value }));
-  const setIn = <K extends 'page' | 'header' | 'footer' | 'code' | 'links' | 'excludeZone' | 'lint'>(k: K, patch: Partial<PrintSettings[K]>) =>
+  const setIn = <K extends 'page' | 'header' | 'footer' | 'code' | 'excludeZone' | 'lint'>(k: K, patch: Partial<PrintSettings[K]>) =>
     setV((o) => ({ ...o, [k]: { ...o[k], ...patch } }));
   const touchFiles = (next: FileList) => { setFiles(next); setFilesTouched(true); };
 
@@ -315,13 +322,17 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
   const hasImage = !!v.footer.image.trim() || info.autoFooterImage;
   const problems = useMemo(() => footerProblems(values.footer, hasImage), [values.footer, hasImage]);
   const docLang = v.lang.trim() || info.defaultLang;
+  const autoAuthor = v.authorFromGit ? (v.authorFromGitAll ? info.autoAuthors : info.autoAuthor) : '';
 
   // ---------- pages ----------
   const docPage = (
     <>
       <Text label={t('ppDocTitle')} value={v.title} onChange={(s) => set('title', s)} placeholder={info.autoTitle} hint={t('ppEmptyHint', info.autoTitle)} />
       <Text label={t('ppSubtitle')} value={v.subtitle} onChange={(s) => set('subtitle', s)} />
-      <Text label={t('ppAuthor')} value={v.author} onChange={(s) => set('author', s)} />
+      <Text label={t('ppAuthor')} value={v.author} onChange={(s) => set('author', s)} placeholder={autoAuthor}
+        hint={t('ppEmptyHint', autoAuthor || t('ppNone'))} />
+      <Check label={t('ppAuthorFromGit')} checked={v.authorFromGit} onChange={(b) => set('authorFromGit', b)} />
+      <Check label={t('ppAuthorFromGitAll')} checked={v.authorFromGitAll} disabled={!v.authorFromGit} sub onChange={(b) => set('authorFromGitAll', b)} />
       <Text label={t('ppVersion')} value={v.version} onChange={(s) => set('version', s)} placeholder={v.versionFromGit ? info.autoVersion : ''}
         hint={t('ppEmptyHint', v.versionFromGit && info.autoVersion ? info.autoVersion : t('ppNone'))} />
       <Check label={t('ppVersionFromGit')} checked={v.versionFromGit} onChange={(b) => set('versionFromGit', b)} />
@@ -344,7 +355,7 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
   const handwritten = [...info.values.files, ...info.values.exclude].filter((p) => GLOB.test(p));
   const tree = useMemo(() => buildTree(files.order), [files.order]);
   const filesPage = (
-    <>
+    <div className="pp-files-page">
       <div className="hint">{t('ppFilesHint')}</div>
       {handwritten.length > 0 && <div className="pp-note">{t('ppFilesPatterns', handwritten.join(', '))}</div>}
       <ul className="pp-tree">
@@ -364,7 +375,7 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
         <button className="btn small" title={t('ppFilesResetTip')}
           onClick={() => touchFiles({ order: [...info.documents], included: new Set(info.documents) })}>{t('ppFilesReset')}</button>
       </div>
-    </>
+    </div>
   );
 
   const m = v.page.margins;
@@ -408,7 +419,6 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
         <Select label={t('ppTocDepth')} value={v.tocDepth} options={[1, 2, 3, 4, 5, 6].map((n) => [n, String(n)] as [number, string])}
           onChange={(x) => set('tocDepth', x)} />
       </>}
-      <h3>{t('ppCode')}</h3>
       <Check label={t('ppCodeColors')} checked={v.code.colors} onChange={(b) => setIn('code', { colors: b })} hint={t('ppCodeColorsHint')} />
       {markerPair(t('ppExcludeZone'), v.excludeZone, (x) => setIn('excludeZone', x), t('ppExcludeZoneHint', v.excludeZone.start, v.excludeZone.stop))}
     </>
@@ -424,6 +434,11 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
     if (x === imagePosition) imagePosition = SLOTS.filter((s) => s !== x).sort((a, b) => Number(!!f[a].trim()) - Number(!!f[b].trim()))[0];
     setIn('footer', { pageNumber: x, imagePosition });
   };
+  const examples = [['{page} / {pages}', '3 / 12'], docLang.toLowerCase().startsWith('it') ? ['Pagina {page} di {pages}', 'Pagina 3 di 12'] : ['Page {page} of {pages}', 'Page 3 of 12']];
+  const placeholders: [string, TextKey][] = [
+    ['{title}', 'phTitle'], ['{subtitle}', 'phSubtitle'], ['{author}', 'phAuthor'], ['{version}', 'phVersion'],
+    ['{date}', 'phDate'], ['{section}', 'phSection'], ['{page}', 'phPage'], ['{pages}', 'phPages'],
+  ];
   const hfPage = (
     <>
       <h3>{t('ppHeader')}</h3>
@@ -435,7 +450,12 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
       <Select label={t('ppPageNumber')} value={f.pageNumber}
         options={[...SLOTS.map((s) => [s, slotLabel(s), hasImage && f.imagePosition === s] as [Slot, string, boolean]), ['off', t('ppOff')]]}
         onChange={setPageNumber} />
-      {f.pageNumber !== 'off' && <Text label={t('ppPageFormat')} value={f.pageFormat} onChange={(s) => setIn('footer', { pageFormat: s })} mono />}
+      {f.pageNumber !== 'off' && <Text label={t('ppPageFormat')} value={f.pageFormat} onChange={(s) => setIn('footer', { pageFormat: s })} mono
+        hint={<span className="examples">{t('ppExamples')}{examples.map(([x, r]) => (
+          <button key={x} className="btn small" title={t('ppUseExample')} onClick={(e) => { e.preventDefault(); setIn('footer', { pageFormat: x }); }}>
+            <code>{x}</code> → {r}
+          </button>
+        ))}</span>} />}
       <PathField label={t('ppImage')} value={f.image} onChange={(s) => setIn('footer', { image: s })} onBrowse={() => void pickImage('image')}
         browse={t('imgBrowse')} clear={t('ppClear')} hint={t('ppImageAuto', 'footer')} />
       {hasImage && <Select label={t('ppImagePosition')} value={f.imagePosition}
@@ -448,7 +468,12 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
           disabled={!!taken && !f[s]} error={!!taken && !!f[s]} placeholder={taken ?? ''} />;
       })}
       {problems.map((p) => <div key={p.code + String(p.args)} className="input-error">{warningText(lang, p)}</div>)}
-      <div className="hint">{t('ppPlaceholders')}</div>
+      <div className="pp-placeholders">
+        <div className="hint">{t('ppPlaceholders')}</div>
+        <div className="ph-grid">
+          {placeholders.map(([p, k]) => <div key={p}><code>{p}</code> {t(k)}</div>)}
+        </div>
+      </div>
     </>
   );
 
@@ -462,8 +487,15 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
   const rules = Object.keys(info.lintInherited);
   const warningsPage = (
     <>
-      <Check label={t('ppLinksCheck')} checked={v.links.check} onChange={(b) => setIn('links', { check: b })} />
-      {markerPair(t('ppLintMarkers'), v.lint, (x) => setIn('lint', x), t('ppLintMarkersHint', v.lint.start, v.lint.stop))}
+      <h3>{t('markersTitle')}</h3>
+      <MarkerChoice value={v.lint.markers as MarkerValue} onChange={(x) => setIn('lint', { markers: x })} inherit={info.appMarkerStyle}
+        custom={<>
+          <div className="row">
+            <input className="text-input mono" aria-label={t('ppStart')} value={v.lint.start} spellCheck={false} onChange={(e) => setIn('lint', { start: e.target.value })} />
+            <input className="text-input mono" aria-label={t('ppStop')} value={v.lint.stop} spellCheck={false} onChange={(e) => setIn('lint', { stop: e.target.value })} />
+          </div>
+          <div className="hint">{t('ppLintMarkersHint', v.lint.start || '…', v.lint.stop || '…')}</div>
+        </>} />
       <h3>{t('ppLintRules')}</h3>
       <div className="hint">{t('ppLintRulesHint', info.lintFile ? t('ppLintRulesBaseFile', info.lintFile) : t('ppLintRulesBase'))}</div>
       {!info.lintEnabled && <div className="pp-note">{t('ppLintOff')}</div>}
@@ -484,7 +516,11 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
   return (
     <div className="backdrop pp-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(dirty); }}>
       <div className="dialog print-panel" role="dialog" aria-label={t('ppTitle')}>
-        <div className="dialog-head">{t('ppTitle')} · {ws.title}{dirty && <span className="pp-dirty">{t('ppUnsaved')}</span>}</div>
+        <div className="dialog-head">
+          {t('ppTitle')} · {ws.title}{dirty && <span className="pp-dirty">{t('ppUnsaved')}</span>}
+          <span className="spacer" />
+          <button className="btn icon small" title={t('dismiss')} aria-label={t('dismiss')} onClick={() => onClose(dirty)} disabled={busy}><IconClose /></button>
+        </div>
         <div className="pp-body">
           <nav className="pp-nav">
             {PAGES.map(([p, key]) => (
@@ -501,9 +537,22 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
         </div>
         {blocked && <div className="pp-blocked input-error">{t('ppBlocked')}</div>}
         <div className="dialog-actions">
+          <button className="btn" title={t('ppSaveTip')} onClick={() => void save()} disabled={saving || busy || info.external}>{t('ppSave')}</button>
+          <select className="pp-mode" value={saveAll ? 'all' : 'diff'} disabled={info.external} title={saveAll ? t('ppSaveAllTip') : t('ppSaveDiffTip')}
+            onChange={(e) => onSaveAll(e.target.value === 'all')}>
+            <option value="all">{t('ppSaveAll')}</option>
+            <option value="diff">{t('ppSaveDiff')}</option>
+          </select>
+          <div className="pp-where">
           <span className="pp-source hint" title={source}>{source}</span>
-          <button className="btn" onClick={() => onClose(dirty)} disabled={busy}>{t('dismiss')}</button>
-          <button className="btn" title={t('ppSaveTip')} onClick={() => void save()} disabled={!dirty || saving || busy || info.external}>{t('ppSave')}</button>
+          {info.moveTo && (
+            <button className="pp-move" disabled={dirty || saving || busy}
+              title={dirty ? t('ppMoveDirty') : info.moveTo.kind === 'yaml' ? t('ppMoveYamlTip') : t('ppMoveBlockTip', info.moveTo.file)}
+              onClick={() => info.moveTo && onMove(info.moveTo.kind)}>
+              {info.moveTo.kind === 'yaml' ? t('ppMoveTo', 'bindmd.yaml') : t('ppMoveTo', info.moveTo.file)}
+            </button>
+          )}
+          </div>
           <button className="btn" title={t('ppPreviewTip')} onClick={() => onPreview(values)} disabled={busy || blocked}>{t('ppPreview')}</button>
           <button className="btn primary" title={t('ppGenerateTip')} onClick={() => onGenerate(values)} disabled={busy || blocked || !ws.files.length}>{t('generatePdf')}</button>
         </div>

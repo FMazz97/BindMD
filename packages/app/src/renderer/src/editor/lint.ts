@@ -15,7 +15,22 @@ export function relint(view: EditorView): void {
   view.dispatch({ effects: relintEffect.of(null) });
 }
 
-export interface LintMarkers { start: string; stop: string }
+export interface LintMarkers { start: string; stop: string; known?: { start: string; stop: string }[] }
+
+/** A marker comment: markdownlint's with spaces ("<!-- markdownlint-disable MD033 -->"), BindMD's without */
+export function markerComment(name: string, rules: string[]): string {
+  const body = [name, ...rules].join(' ');
+  return name.startsWith('markdownlint-') ? `<!-- ${body} -->` : `<!--${body}-->`;
+}
+const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A whole line holding one of the markers `names`: group 1 = the marker, group 2 = its rules */
+export function markerLineRe(names: string[]): RegExp {
+  return new RegExp(`^\\s*<!--\\s*(${names.map(escRe).join('|')})((?:[\\s,]+[A-Za-z0-9-]+)*)\\s*-->\\s*$`, 'i');
+}
+const starts = (m: LintMarkers) => [m.start, ...(m.known ?? []).map((k) => k.start)];
+const stops = (m: LintMarkers) => [m.stop, ...(m.known ?? []).map((k) => k.stop)];
+export const startLineRe = (m: LintMarkers) => markerLineRe(starts(m));
+export const stopLineRe = (m: LintMarkers) => markerLineRe(stops(m));
 
 /** Applies a markdownlint fix: false if the line changed since the check (the warning is out of date). */
 export function applyLineFix(view: EditorView, fix: NonNullable<WarningInfo['fix']>): boolean {
@@ -81,19 +96,19 @@ export function disableRuleAt(view: EditorView, lineNo: number, rule: string, ma
     }
     return null;
   };
-  const markerRe = (name: string) => new RegExp(`^\\s*<!--\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}((?:[\\s,]+[A-Za-z0-9-]+)*)\\s*-->\\s*$`);
   const above = near(first.number - 1, -1);
   const below = near(last.number + 1, 1);
-  const startM = above && markerRe(markers.start).exec(above.text);
-  const stopM = below && markerRe(markers.stop).exec(below.text);
+  // any known pair (BindMD's, the project's, markdownlint's): the rule joins it, in its own form
+  const startM = above && startLineRe(markers).exec(above.text);
+  const stopM = below && stopLineRe(markers).exec(below.text);
   if (above && below && startM && stopM) {
-    const listed = startM[1].split(/[\s,]+/).filter(Boolean);
+    const listed = startM[2].split(/[\s,]+/).filter(Boolean);
     if (!listed.length || listed.some((r) => r.toUpperCase() === rule.toUpperCase())) return false;   // already off here
-    const stopListed = stopM[1].split(/[\s,]+/).filter(Boolean);
+    const stopListed = stopM[2].split(/[\s,]+/).filter(Boolean);
     view.dispatch({
       changes: [
-        { from: above.from, to: above.to, insert: `<!--${markers.start} ${[...listed, rule].join(' ')}-->` },
-        { from: below.from, to: below.to, insert: `<!--${markers.stop} ${[...stopListed, rule].join(' ')}-->` },
+        { from: above.from, to: above.to, insert: markerComment(startM[1], [...listed, rule]) },
+        { from: below.from, to: below.to, insert: markerComment(stopM[1], [...stopListed, rule]) },
       ],
       userEvent: 'input.fix',
     });
@@ -103,8 +118,8 @@ export function disableRuleAt(view: EditorView, lineNo: number, rule: string, ma
   const after = last.number < doc.lines && doc.line(last.number + 1).text.trim() ? '\n' : '';
   view.dispatch({
     changes: [
-      { from: first.from, insert: `${before}<!--${markers.start} ${rule}-->\n\n` },
-      { from: last.to, insert: `\n\n<!--${markers.stop} ${rule}-->${after}` },
+      { from: first.from, insert: `${before}${markerComment(markers.start, [rule])}\n\n` },
+      { from: last.to, insert: `\n\n${markerComment(markers.stop, [rule])}${after}` },
     ],
     userEvent: 'input.fix',
   });

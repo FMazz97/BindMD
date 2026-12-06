@@ -6,7 +6,7 @@ import { fileLayers, layersMisaligned, loadConfigLayers, mainFiles, mergeLayers,
 import { normalizeConfig, type Config } from '../config/schema.js';
 import type { Project, Warning } from '../types.js';
 import { expandFiles, scanMarkdown } from './scan.js';
-import { latestGitTag } from './version.js';
+import { latestGitTag, latestTagAuthors } from './version.js';
 
 export interface LoadProjectOptions {
   /** Configuration file outside the project, replaces every other source (command line, tests) */
@@ -33,9 +33,10 @@ export function firstHeading(md: string): string {
 /**
  * Title: configuration, else first "# ..." of the main file (single file: of the file; a file opened as a project
  * without main file: of that file), else the folder name. Version: configuration, else the latest Git tag (if
- * versionFromGit).
+ * versionFromGit). Author: configuration, else who made the latest Git tag, or every author up to it (authorFromGit,
+ * authorFromGitAll).
  */
-async function titleAndVersion(config: Config, root: string, singleFile: boolean, file?: string): Promise<{ title: string; version: string }> {
+async function titleAndVersion(config: Config, root: string, singleFile: boolean, file?: string): Promise<{ title: string; version: string; author: string }> {
   let title = config.title.trim();
   if (!title) {
     const titleFile = singleFile ? file : mainFiles(root)[0] ?? file;
@@ -44,7 +45,9 @@ async function titleAndVersion(config: Config, root: string, singleFile: boolean
   if (!title) title = singleFile && file ? basename(file).replace(/\.(md|txt)$/i, '') : basename(root.replace(/[\\/]+$/, '')) || root;
   let version = config.version.trim();
   if (!version && config.versionFromGit) version = await latestGitTag(root);
-  return { title, version };
+  let author = config.author.trim();
+  if (!author && config.authorFromGit) author = await latestTagAuthors(root, config.authorFromGitAll);
+  return { title, version, author };
 }
 
 async function listFiles(root: string, config: Config, warnings: Warning[]): Promise<string[]> {
@@ -105,7 +108,7 @@ export async function loadProject(target: string, opts: LoadProjectOptions = {})
     });
   }
 
-  const { title, version } = await titleAndVersion(config, root, singleFile, isFile ? abs : undefined);
+  const { title, version, author } = await titleAndVersion(config, root, singleFile, isFile ? abs : undefined);
 
   return {
     root: root.endsWith(sep) && root.length > 3 ? root.slice(0, -1) : root,
@@ -117,6 +120,7 @@ export async function loadProject(target: string, opts: LoadProjectOptions = {})
     files,
     title,
     version,
+    author,
     lang: config.lang.trim() || opts.lang || 'en',
     defaultLang: opts.lang || 'en',
     warnings,
@@ -164,18 +168,23 @@ export async function withSettings(project: Project, values: Record<string, unkn
   }
   // title and version change only when their settings do
   const old = project.config;
-  const same = old.title.trim() === config.title.trim() && old.version.trim() === config.version.trim() && old.versionFromGit === config.versionFromGit;
-  const { title, version } = same ? project
+  const same = old.title.trim() === config.title.trim() && old.version.trim() === config.version.trim() && old.versionFromGit === config.versionFromGit
+    && old.author.trim() === config.author.trim() && old.authorFromGit === config.authorFromGit && old.authorFromGitAll === config.authorFromGitAll;
+  const { title, version, author } = same ? project
     : await titleAndVersion(config, project.root, project.singleFile, project.singleFile ? resolve(project.root, project.files[0]) : undefined);
   // the warnings about the values are those of the new values; the others (reading the sources, files) stay
   const oldValueWarnings = new Set(normalizeConfig(mergeLayers(project.configLayers), where).warnings.map((w) => w.message));
   const kept = project.warnings.filter((w) => !(w.source === 'config' && oldValueWarnings.has(w.message)));
   const lang = config.lang.trim() || project.defaultLang;
-  return { ...project, config, files, title, version, lang, warnings: [...kept, ...configWarnings, ...warnings] };
+  return { ...project, config, files, title, version, author, lang, warnings: [...kept, ...configWarnings, ...warnings] };
 }
 
-/** Title and version the project gets when the configuration leaves them empty (placeholders of the print panel). */
-export function automaticTitleAndVersion(project: Project): Promise<{ title: string; version: string }> {
-  return titleAndVersion({ ...project.config, title: '', version: '', versionFromGit: true }, project.root, project.singleFile,
-    project.singleFile ? resolve(project.root, project.files[0]) : undefined);
+/**
+ * Title, version and author the project gets when the configuration leaves them empty (placeholders of the print
+ * panel): author = who made the latest tag, authors = every author up to it.
+ */
+export async function automaticTitleAndVersion(project: Project): Promise<{ title: string; version: string; author: string; authors: string }> {
+  const auto = await titleAndVersion({ ...project.config, title: '', version: '', versionFromGit: true, author: '', authorFromGit: true, authorFromGitAll: false },
+    project.root, project.singleFile, project.singleFile ? resolve(project.root, project.files[0]) : undefined);
+  return { ...auto, authors: await latestTagAuthors(project.root, true) };
 }

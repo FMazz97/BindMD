@@ -364,7 +364,7 @@ body.resizing iframe { pointer-events: none; }
 
 /* under the questions (confirm, progress: z-index 10) and under the print preview */
 .pp-backdrop { z-index: 8; }
-.print-panel { width: 820px; height: min(720px, calc(100vh - 48px)); display: flex; flex-direction: column; }
+.print-panel { width: min(960px, calc(100vw - 48px)); height: min(840px, calc(100vh - 48px)); display: flex; flex-direction: column; }
 .print-panel .dialog-head { gap: 10px; }
 .pp-dirty { font-weight: 400; font-size: 12px; color: var(--attention); background: var(--attention-subtle); border-radius: 10px; padding: 1px 8px; }
 .pp-body { flex: 1; min-height: 0; display: flex; }
@@ -422,3 +422,52 @@ body.resizing iframe { pointer-events: none; }
 .pv-pages { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 16px 24px; background: #525659; }
 .pv-page { flex: none; background: #fff; box-shadow: 0 2px 8px #0006; }
 .pv-page canvas { display: block; }
+
+/* files page: the tree takes all the height of the page */
+.pp-page:has(> .pp-files-page) { align-content: stretch; }
+.pp-files-page { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.pp-files-page .pp-tree { flex: 1; min-height: 160px; max-height: none; }
+/* markers that turn warnings off (settings and print panel) */
+.marker-choice { display: grid; gap: 4px; }
+.marker-choice > .check { align-items: start; min-height: 26px; }
+.marker-choice > .check > span { display: grid; gap: 2px; }
+.marker-choice .sample { font: 11px "JetBrains Mono", Consolas, monospace; color: var(--fg-muted); }
+.marker-choice .custom { border: none; margin: 0 0 0 24px; padding: 0; display: grid; gap: 6px; min-width: 0; }
+.marker-choice .custom:disabled { opacity: 0.5; }
+/* header / footer: placeholders and page-format examples */
+.pp-placeholders { padding: 8px 10px; border-radius: 6px; background: var(--bg-subtle); border: 1px solid var(--border-muted); }
+.pp-placeholders .hint { margin: 0 0 6px !important; }
+.ph-grid { display: grid; grid-template-columns: repeat(4, auto); gap: 3px 16px; font-size: 12px; }
+.ph-grid code, .examples code { font: 12px "JetBrains Mono", Consolas, monospace; color: var(--accent); }
+.examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.examples .btn.small { height: auto; padding: 2px 8px; font-size: 12px; }
+/* in a page taller than the panel the grid would squeeze the list of rules to nothing */
+.print-panel .rules { min-height: 240px; max-height: 360px; }
+.marker-choice .sample { white-space: nowrap; }
+/* footer of the print panel: move the settings, save mode */
+.pp-where { flex: 1; min-width: 0; display: grid; gap: 1px; justify-items: start; }
+.pp-where .pp-source { max-width: 100%; }
+.pp-move { border: none; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--accent); cursor: pointer; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.pp-move:hover:not(:disabled) { text-decoration: underline; }
+.pp-move:disabled { color: var(--fg-muted); cursor: default; }
+.pp-mode { flex: none; height: 30px; padding: 0 6px; border: 1px solid var(--btn-border); border-radius: 6px; background: var(--bg); color: var(--fg); }
+.print-panel .check.disabled { color: var(--fg-muted); }
+.pp-placeholders { margin-top: 12px; }
+.print-panel .field.sub > div { padding-left: 24px; }
+/* print panel footer: Save and what it writes on the left, where the settings are, then a gap until Preview */
+.print-panel .dialog-actions .pp-where { margin-right: 12px; }
+/* "Fix all" of the warnings panel */
+.fix-all { width: 720px; max-height: calc(100vh - 80px); display: flex; flex-direction: column; }
+.fix-all .dialog-body { overflow: auto; min-height: 0; }
+.fix-kinds { display: grid; gap: 2px; margin-top: 8px; border: 1px solid var(--border-muted); border-radius: 6px; padding: 4px; }
+.fix-kind { align-items: start !important; padding: 6px 8px; border-radius: 4px; }
+.fix-kind:hover { background: var(--row-hover); }
+.fix-kind > input { margin-top: 3px; }
+.fix-kind > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.fix-title { display: flex; align-items: baseline; gap: 8px; }
+.fix-title .code { font: 12px "JetBrains Mono", Consolas, monospace; color: var(--fg-muted); flex: none; }
+.fix-count { margin-left: auto; flex: none; font-size: 12px; color: var(--fg-muted); white-space: nowrap; }
+.fix-content { flex: none; font-size: 11px; color: var(--attention); border: 1px solid var(--attention); border-radius: 10px; padding: 0 6px; }
+.fix-files { display: flex; flex-wrap: wrap; gap: 2px 12px; font: 11px "JetBrains Mono", Consolas, monospace; color: var(--fg-muted); }
+.fix-total { flex: 1; margin: 0 !important; }
+.warnings-head .fix-all-btn { margin-left: 8px; }
