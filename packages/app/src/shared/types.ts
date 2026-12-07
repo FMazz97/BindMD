@@ -340,6 +340,8 @@ export interface BindmdApi {
   /** HTML of the live preview for the current text of a file */
   preview(rel: string, text: string): Promise<PreviewResult>;
   openExternal(url: string): Promise<void>;
+  /** Opens the Windows page of the default apps, where BindMD can be chosen for .md files */
+  openDefaultApps(): Promise<void>;
   /** Tells the main process whether there are unsaved changes (checked when the window closes) */
   setDirty(dirty: boolean): void;
   /** Closes the window after the interface handled the unsaved changes */

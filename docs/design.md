@@ -38,25 +38,45 @@ Editor Markdown con anteprima live ed esportazione in PDF di progetti di documen
 
 ```text
 BindMD/
-├─ packages/
-│  ├─ core/            # progetto → PDF, senza interfaccia (usato da app ed estensione VS Code)
-│  │  ├─ src/config/   # lettura, unione, validazione e scrittura di bindmd.yaml e del blocco <!--bindmd
-│  │  ├─ src/project/  # scansione dei file, ordinamento, espansione di "files" ed "exclude"
-│  │  ├─ src/pandoc/   # ricerca del binario, esecuzione per file, sinonimi dei linguaggi
-│  │  ├─ src/build/    # assemblaggio HTML (copertina, indice, documenti), geometria della pagina, CSS @page
-│  │  ├─ src/print/    # interfaccia Printer, stampa in due passaggi, livello intestazione/piè di pagina
-│  │  ├─ src/lint/     # controllo dei link, markdownlint, marcatori START/STOP
-│  │  └─ assets/       # export.lua, github-pdf.css, github-dark.css, code-colors.js
-│  ├─ app/             # Electron: processo principale, preload, interfaccia React
-│  └─ vscode/          # estensione VS Code (fase 7)
+├─ packages/                # workspace npm (package.json della radice)
+│  ├─ core/                 # @bindmd/core: progetto → PDF, senza interfaccia (usato dall'app, poi dall'estensione VS Code)
+│  │  ├─ src/config/        # lettura, unione, validazione e scrittura di bindmd.yaml e del blocco <!--bindmd; allineamento delle fonti
+│  │  ├─ src/project/       # scansione dei file, ordinamento, "files" ed "exclude", titolo/versione/autore automatici (Git)
+│  │  ├─ src/pandoc/        # ricerca del binario, conversione per file, sinonimi dei linguaggi
+│  │  ├─ src/build/         # assemblaggio HTML (copertina, indice, documenti), geometria della pagina, misure delle immagini
+│  │  ├─ src/print/         # interfaccia Printer, stampa in due passaggi, intestazione/piè di pagina, segnalibri del PDF
+│  │  ├─ src/preview/       # HTML dell'anteprima live
+│  │  ├─ src/lint/          # markdownlint, controllo dei link, marcatori START/STOP, formattazione, <details>
+│  │  ├─ assets/            # export.lua, github-pdf.css, page.js, code-colors.js, preview.html/.css/.js
+│  │  └─ test/              # test vitest del core (solo sviluppo)
+│  ├─ app/                  # @bindmd/app: Electron
+│  │  ├─ src/main/          # processo principale: finestra, IPC, aree di lavoro, protocollo bmd://, stampa, impostazioni, riga di comando, aggiornamenti
+│  │  ├─ src/preload/       # ponte window.bindmd tra interfaccia e processo principale
+│  │  ├─ src/renderer/      # interfaccia React: albero, schede, editor CodeMirror (src/editor/), anteprima, pannello Stampa, finestre
+│  │  ├─ src/shared/        # tipi, testi it/en (i18n), testi degli avvisi: usati da tutti e due i lati
+│  │  ├─ test/              # test vitest delle funzioni dell'editor (solo sviluppo)
+│  │  ├─ build/             # per l'installer: installer.nsh (pagina delle opzioni e voci di registro), path.ps1 (PATH), bin/bindmd.cmd
+│  │  ├─ electron-builder.yml # configurazione dell'installer NSIS e della pubblicazione su GitHub Releases
+│  │  ├─ out/               # risultato di `npm run build` (electron-vite), non in Git
+│  │  └─ dist/              # risultato di `npm run dist`: installer, latest.yml, win-unpacked/ (non in Git)
+│  └─ vscode/               # estensione VS Code (fase 7, rimandata dopo la prima pubblicazione; non ancora creata)
 ├─ resources/
-│  ├─ pandoc/win-x64/  # scaricato da script, versione fissata, non in Git
-│  ├─ fonts/           # Noto Sans, JetBrains Mono, Noto Color Emoji + licenze OFL
-│  └─ icons/           # icona segnaposto .MD (svg, ico, png)
-├─ scripts/            # download di Pandoc con verifica SHA-256, generazione icone, ecc.
-├─ docs/
-└─ .github/workflows/  # build e release su tag vX.Y.Z
+│  ├─ pandoc/win32-x64/     # scaricato da `npm run fetch-resources`, versione e SHA-256 fissati, non in Git
+│  ├─ fonts/                # Noto Sans, JetBrains Mono, Noto Color Emoji + licenze OFL (scaricati, non in Git)
+│  └─ icons/                # icon.svg (originale) e icon.png / icon.ico ricavati con `npm run icons`, tutti in Git
+├─ scripts/                 # fetch-resources.mjs, fetch-test-projects.mjs, make-icons.cjs, check-version.mjs
+│                           # e strumenti di verifica (solo sviluppo): ui-shot.mjs, compare-pdf.mjs, pdf-fonts.mjs, render-pages/
+├─ test/                    # progetti di prova (solo sviluppo, nessun test automatico li usa)
+│  ├─ fixtures/             # piccoli progetti nel repository: letterhead/ (intestazione e piè di pagina con immagini), single/
+│  └─ external/             # progetti scaricati da `npm run fetch-test-projects`, non in Git
+├─ docs/                    # design.md (questo documento)
+├─ vitest.config.ts         # i test sono packages/*/test/**/*.test.ts (`npm test`)
+├─ tsconfig.base.json
+├─ .gitattributes          # script Windows (.cmd, .bat, .ps1, .nsh) sempre con fine riga CRLF
+└─ .github/workflows/       # ci.yml (controlli a ogni push) e release.yml (installer su tag vX.Y.Z)
 ```
+
+Nell'installer finiscono solo `packages/app/out` (che include il codice del core, unito dal bundler), le dipendenze di esecuzione dell'app e, come risorse accanto all'app, `assets/` (da `packages/core/assets`), `fonts/` e `pandoc/` (da `resources/`) più `installer/path.ps1`, e accanto all'eseguibile `bin/bindmd.cmd`; i percorsi sono in `packages/app/src/main/resources.ts`: dal repository in sviluppo, da `process.resourcesPath` nell'app installata. Restano fuori `test/`, `packages/*/test/`, `scripts/`, `docs/`, `.build-test/` (cartella di lavoro locale delle prove, ignorata da Git) e i sorgenti TypeScript.
 
 ### 3.2 Il modulo `core`
 
@@ -390,16 +410,23 @@ Da fare solo dopo la prima release pubblicata. Pannello **nascosto di default**,
 ## 7. Distribuzione
 
 - **Installer NSIS** per singolo utente, senza permessi di amministratore. Opzioni:
-  - associazione ai `.md` e ai `.txt` (due caselle distinte, chieste durante l'installazione: per i `.txt` BindMD sostituirebbe il Blocco note): BindMD compare in "Apri con"; Windows non permette a un programma di impostarsi da solo come predefinito, quindi l'utente lo sceglie una volta ("Usa sempre questa app"). L'app offre un pulsante che apre la pagina di sistema;
+  - associazione ai `.md` e ai `.txt` (due caselle distinte, chieste durante l'installazione: per i `.txt` BindMD sostituirebbe il Blocco note): BindMD compare in "Apri con"; Windows non permette a un programma di impostarsi da solo come predefinito, quindi l'utente lo sceglie una volta ("Usa sempre questa app"). L'app offre un pulsante che apre la pagina di sistema (fatto, vedi sotto);
   - comando `bindmd` nel PATH dell'utente: `bindmd <cartella|file>` apre l'app, `bindmd --export <cartella|file> [-o file.pdf]` genera il PDF senza finestra;
   - "Apri con BindMD" nel menu del tasto destro su cartelle, sfondo delle cartelle e file `.md` e `.txt`;
-  - estensione VS Code, se VS Code è installato.
+  - estensione VS Code, se VS Code è installato (con la fase 7: la prima pubblicazione non la include).
   
-  La disinstallazione rimuove tutte le voci.
+  Le scelte stanno in una pagina dopo quella della cartella (predefinite: `.md` sì, `.txt` no, PATH sì, menu sì), sono salvate in `HKCU\Software\BindMD\Installer` e riapplicate dagli aggiornamenti silenziosi. Tutto è per utente (`HKCU\Software\Classes`): ProgID `BindMD.md` (anche `.markdown`) e `BindMD.txt` in `OpenWithProgids`, `Applications\BindMD.exe` e `RegisteredApplications` (così BindMD compare anche nelle app predefinite di Windows); menu del tasto destro in `Directory`, `Directory\Background` e `SystemFileAssociations\.md/.markdown/.txt` (su Windows 11 sotto "Mostra altre opzioni"). Il comando `bindmd` è `bin\bindmd.cmd` nella cartella di installazione: senza `--export` apre l'app senza bloccare il terminale (`start`), con `--export` aspetta e mostra l'avanzamento; `path.ps1` aggiunge o toglie la cartella nel PATH dell'utente senza espandere le `%VARIABILI%`. Testi dell'installer in italiano e inglese, secondo la lingua di Windows.
+
+  La disinstallazione rimuove tutte le voci (non durante un aggiornamento, quando il vecchio disinstallatore gira con `--updated`); le impostazioni dell'utente restano. Nelle Impostazioni dell'app, su Windows, "App predefinite" apre la pagina di sistema (`ms-settings:defaultapps`) dove scegliere BindMD per i `.md`.
 - **Istanza unica:** un file o una cartella aperti da fuori arrivano alla finestra già aperta.
 - **Apertura automatica come progetto:** aprendo un `.md`, si apre direttamente la cartella come progetto se la cartella contiene `bindmd.yaml`, oppure se il file è un file principale (`README.md`, `LEGGIMI.md`, `index.md`, `indice.md`) e contiene un blocco `<!--bindmd`. Qualunque altro file con un blocco si apre da solo (una nota con il suo blocco, in una cartella con altri `.md`, non deve esportare anche quelli); aprendo la cartella, il suo blocco entra nella gerarchia del progetto (5.1). Il pulsante "Apri la cartella come progetto" resta sempre disponibile.
-- **Aggiornamenti:** `electron-updater` su GitHub Releases. GitHub Actions, al push di un tag `vX.Y.Z`, compila l'installer e il `.vsix` e li pubblica con `latest.yml`. L'app controlla all'avvio, scarica in background e propone il riavvio.
+- **Aggiornamenti:** `electron-updater` su GitHub Releases. GitHub Actions, al push di un tag `vX.Y.Z`, compila l'installer e lo pubblica con `latest.yml` (il `.vsix` dell'estensione si aggiungerà con la fase 7). L'app installata controlla all'avvio (se "Controlla gli aggiornamenti automaticamente" è attivo), scarica in background e, a download finito, chiede "Riavvia ora" / "Più tardi": riavviando la finestra si chiude come sempre (con la domanda sulle modifiche non salvate), poi l'installer gira in silenzio e riapre BindMD; con "Più tardi" l'aggiornamento si installa alla chiusura.
+- **Pacchetto (`npm run dist`, configurazione in `packages/app/electron-builder.yml`):** Electron con versione fissata (electron-builder la richiede esatta), solo le lingue di Chromium `en-US` e `it`, `@bindmd/core` tra le dipendenze di sviluppo perché unito dal bundler; `pdfjs-dist` resta dipendenza di esecuzione (il core lo carica nel processo principale per leggere le pagine dei titoli). Installer di circa 170 MB, di cui Pandoc è la parte più grande (230 MB non compressi).
+- **Workflow (entrambi su `windows-latest`, perché Pandoc nelle risorse è win32-x64 e l'installer NSIS si crea meglio su Windows):** `ci.yml` a ogni push e pull request (`npm ci`, `npm run check` = typecheck + test + build; i test non usano Pandoc, quindi senza `fetch-resources`); `release.yml` sul tag `vX.Y.Z` (`npm ci`, `fetch-resources` con controllo SHA-256, `npm run check`, controllo che il tag corrisponda alla versione di `packages/app/package.json`, `npm run release` = electron-builder con caricamento su GitHub Releases come bozza, con `GITHUB_TOKEN`; la bozza si pubblica a mano dopo aver provato l'installer). Niente hook Git obbligatori: `npm run check` si lancia anche in locale prima di un push o di una release.
+- **Versioni:** la prima pubblicazione è la **0.1.0**; le `0.x` dicono già che l'app non è ancora stabile. Le release non vanno segnate "Pre-release" su GitHub: `electron-updater` le ignora (salvo `allowPrerelease`, da usare solo per un futuro canale beta).
+- **Icona:** freccia cremisi verso il basso (Markdown → PDF, con la V in alto come le frecce di VS Code) che contiene una B crema; il dorso della B ha tre tagli come una rilegatura, quello centrale lungo due terzi. Originale in `resources/icons/icon.svg`; `npm run icons` ricava `icon.png` (512 px) e `icon.ico` (da 16 a 256 px).
 - **Pandoc:** versione fissata in `scripts/`, scaricata dalle release ufficiali con verifica SHA-256, inclusa con la sua licenza (GPL).
+- **Stato (fase 6 in corso):** installer, pagina delle opzioni, comando `bindmd`, aggiornamenti e workflow sono fatti; l'installer è stato provato in locale e restano da sistemare alcuni dettagli (icona compresa) prima del tag `v0.1.0`. Da verificare: installazione pulita su un PC senza Node, Pandoc o Git, e l'aggiornamento da una release di prova.
 - **Firma:** ultima fase; candidato SignPath Foundation. Senza firma Windows mostra l'avviso SmartScreen al primo avvio dell'installer.
 
 ## 8. Fasi di lavoro
@@ -412,7 +439,7 @@ Da fare solo dopo la prima release pubblicata. Pannello **nascosto di default**,
 | 3 ✅ | Editor: schede, colori, ricerca, salvataggio automatico, operazioni sui file, osservazione del disco, anteprima live, scorrimento sincronizzato | Modifica e salvataggio dei file del progetto di prova; anteprima uguale alla pagina corrispondente del PDF |
 | 4 ✅ | Pannello Stampa, scrittura della configurazione con commenti, scelta tra file e blocco, anteprima di stampa | Configurazione scritta e riletta senza perdite; anteprima uguale al PDF salvato |
 | 5 ✅ | Avvisi: link, configurazione, markdownlint, marcatori START/STOP, avvisi tradotti, Correggi / Spegni nel pannello e nell'editor | Avvisi corretti sul progetto di prova; regole spente rispettate |
-| 6 | Installer, associazioni, PATH, menu del tasto destro, aggiornamenti, GitHub Actions | Installazione e disinstallazione pulite su un PC senza Node, Pandoc o Git; aggiornamento da una release di prova |
+| 6 🔧 | Installer, associazioni, PATH, menu del tasto destro, aggiornamenti, GitHub Actions | Installazione e disinstallazione pulite su un PC senza Node, Pandoc o Git; aggiornamento da una release di prova |
 | 7 | Estensione VS Code: anteprima in webview, comando di esportazione tramite `bindmd --export` | Anteprima e PDF dal progetto di prova in VS Code |
 | 8 | Git integrato (6.6), solo dopo la prima release pubblicata: prima sola lettura, poi commit e branch, poi sincronizzazione con GitHub e con repository bare su disco di rete | Confronto e cronologia corretti sul progetto di prova; commit, pull e push verso GitHub e verso un repository bare in una cartella condivisa, letti poi senza errori da Git |
 | 9 | Firma del codice (se fattibile); poi Linux; poi valutazione dell'eliminazione di Pandoc | Secondo il caso |

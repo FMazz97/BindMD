@@ -10,10 +10,12 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
-    "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json"
+    "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
+    "dist": "electron-vite build && electron-builder --win --publish never",
+    "release": "electron-vite build && electron-builder --win --publish always"
   },
   "dependencies": {
-    "@bindmd/core": "*",
+    "electron-updater": "^6.8.11",
     "isomorphic-git": "^1.45.0",
     "markdownlint": "^0.42.2",
     "pdf-lib": "^1.17.1",
@@ -22,6 +24,7 @@
     "yaml": "^2.9.1"
   },
   "devDependencies": {
+    "@bindmd/core": "*",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-html": "^6.4.12",
@@ -37,10 +40,13 @@
     "@types/react": "*",
     "@types/react-dom": "*",
     "@vitejs/plugin-react": "^6.3.1",
-    "electron": "^45.6.1",
+    "electron": "45.6.1",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "vite": "^8.4.1"
-  }
+  },
+  "author": "FMazz97",
+  "homepage": "https://github.com/FMazz97/BindMD"
 }

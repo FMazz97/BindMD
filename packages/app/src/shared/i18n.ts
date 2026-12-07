@@ -358,6 +358,13 @@ const en = {
   previewError: 'Preview not available: {0}',
   modified: 'Modified',
   noPreviewImage: 'Image',
+  updateReady: 'BindMD {0} is ready to install.',
+  updateReadyDetail: 'Restart now to use it, or keep working: it will be installed when you close BindMD.',
+  updateRestart: 'Restart now',
+  updateLater: 'Later',
+  defaultApps: 'Default apps',
+  defaultAppsHint: 'To open .md files with BindMD by double-clicking, choose it in the Windows default apps (or once with "Open with" > "Always use this app").',
+  defaultAppsOpen: 'Open the Windows settings',
 };
 
 export type TextKey = keyof typeof en;
@@ -712,6 +719,13 @@ const it: Record<TextKey, string> = {
   previewError: 'Anteprima non disponibile: {0}',
   modified: 'Modificato',
   noPreviewImage: 'Immagine',
+  updateReady: 'BindMD {0} è pronto da installare.',
+  updateReadyDetail: 'Riavvia ora per usarlo, oppure continua a lavorare: verrà installato alla chiusura di BindMD.',
+  updateRestart: 'Riavvia ora',
+  updateLater: 'Più tardi',
+  defaultApps: 'App predefinite',
+  defaultAppsHint: 'Per aprire i file .md con BindMD con un doppio clic, sceglilo nelle app predefinite di Windows (oppure una volta da "Apri con" > "Usa sempre questa app").',
+  defaultAppsOpen: 'Apri le impostazioni di Windows',
 };
 
 const texts: Record<Language, Record<TextKey, string>> = { en, it };

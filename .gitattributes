@@ -1,0 +1,6 @@
+# Windows scripts always with CRLF (cmd.exe can misread labels and goto in files with LF only),
+# whatever core.autocrlf is on the machine that checks them out
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.nsh text eol=crlf

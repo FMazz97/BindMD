@@ -9,6 +9,7 @@ import { MarkerChoice } from './MarkerChoice';
 interface Props {
   settings: AppSettings;
   version: string;
+  platform: string;
   onChange: (patch: Partial<AppSettings>) => void;
   onClose: () => void;
 }
@@ -39,7 +40,7 @@ function LintRules({ settings, onChange }: Pick<Props, 'settings' | 'onChange'>)
   );
 }
 
-export function SettingsDialog({ settings, version, onChange, onClose }: Props) {
+export function SettingsDialog({ settings, version, platform, onChange, onClose }: Props) {
   const t = useT();
   const [page, setPage] = useState<'main' | 'rules'>('main');
   useEffect(() => {
@@ -94,6 +95,15 @@ export function SettingsDialog({ settings, version, onChange, onClose }: Props) 
                 )}
               </div>
             ))}
+            {platform === 'win32' && (
+              <>
+                <div className="field top">
+                  <span>{t('defaultApps')}</span>
+                  <button className="btn small" onClick={() => void window.bindmd.openDefaultApps()}>{t('defaultAppsOpen')}</button>
+                </div>
+                <div className="hint">{t('defaultAppsHint')}</div>
+              </>
+            )}
           </div>
         ) : (
           <div className="dialog-body">

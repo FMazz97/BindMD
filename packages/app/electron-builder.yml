@@ -1,0 +1,52 @@
+# Windows installer (NSIS, per user) and publication on GitHub Releases for electron-updater.
+# Build: npm run dist (from the repository root; needs npm run fetch-resources first). Output in packages/app/dist.
+appId: io.github.fmazz97.bindmd
+productName: BindMD
+executableName: BindMD
+# Interface languages of BindMD: the other Chromium locales are not needed (about 45 MB)
+electronLanguages: [en-US, it]
+copyright: Copyright © 2026 FMazz97
+directories:
+  output: dist
+  buildResources: build
+# Only the built app: @bindmd/core and the interface libraries are bundled into out/ (see electron.vite.config.ts);
+# the runtime dependencies of the main process come from "dependencies" in package.json
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: ../core/assets
+    to: assets
+  - from: ../../resources/fonts
+    to: fonts
+  - from: ../../resources/pandoc/win32-x64
+    to: pandoc
+  - from: build/path.ps1
+    to: installer/path.ps1
+extraFiles:
+  - from: build/bin
+    to: bin
+win:
+  target:
+    - target: nsis
+      arch: x64
+  icon: ../../resources/icons/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  installerIcon: ../../resources/icons/icon.ico
+  uninstallerIcon: ../../resources/icons/icon.ico
+  installerLanguages: [en_US, it_IT]
+  multiLanguageInstaller: true
+  include: build/installer.nsh
+  artifactName: BindMD-Setup-${version}.${ext}
+  shortcutName: BindMD
+  uninstallDisplayName: BindMD
+  deleteAppDataOnUninstall: false
+publish:
+  provider: github
+  owner: FMazz97
+  repo: BindMD
+  releaseType: draft

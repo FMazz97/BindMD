@@ -322,6 +322,10 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
   ipcMain.handle('shell:external', async (_e, url: string) => {
     if (/^(https?:|mailto:)/i.test(url)) await shell.openExternal(url);
   });
+  // Windows settings page where the user makes BindMD the default app (programs cannot do it themselves)
+  ipcMain.handle('shell:default-apps', async () => {
+    await shell.openExternal(app.isPackaged ? 'ms-settings:defaultapps?registeredAppUser=BindMD' : 'ms-settings:defaultapps');
+  });
   ipcMain.on('dirty', (_e, value: boolean) => { dirty = value; });
   ipcMain.on('window:close', () => {
     closing = true;

@@ -12,7 +12,12 @@
     "dev": "npm run dev -w @bindmd/app",
     "build": "npm run build -w @bindmd/app",
     "typecheck": "tsc -p packages/core && npm run typecheck -w @bindmd/app",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run test && npm run build",
+    "icons": "electron scripts/make-icons.cjs",
+    "dist": "npm run dist -w @bindmd/app",
+    "release": "npm run release -w @bindmd/app",
+    "check-version": "node scripts/check-version.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

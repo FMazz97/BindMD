@@ -1,0 +1,27 @@
+# Release: on a tag vX.Y.Z builds the installer and uploads it, with latest.yml for electron-updater, to a draft
+# release on GitHub. The draft is published by hand after trying the installer; only then do the installed apps see it.
+name: Release
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Tag and app version match
+        run: npm run check-version
+      - run: npm ci
+      - name: Resources (Pandoc and fonts, SHA-256 verified)
+        run: npm run fetch-resources
+      - run: npm run check
+      - name: Installer and draft release
+        run: npm run release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

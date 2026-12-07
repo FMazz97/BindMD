@@ -48,6 +48,7 @@ const api: BindmdApi = {
   tabMenu: (count, single) => ipcRenderer.invoke('tab:menu', count, single),
   preview: (rel, text) => ipcRenderer.invoke('preview', rel, text),
   openExternal: (url) => ipcRenderer.invoke('shell:external', url),
+  openDefaultApps: () => ipcRenderer.invoke('shell:default-apps'),
   setDirty: (dirty) => ipcRenderer.send('dirty', dirty),
   closeWindow: () => ipcRenderer.send('window:close'),
   onFilesChanged: (cb) => listen('files-changed', cb),

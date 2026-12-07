@@ -856,7 +856,7 @@ export function App() {
         {preview && <PrintPreview pdf={preview.pdf} pages={preview.pages} name={preview.name} onSave={() => void savePreview()} onClose={closePreview} />}
 
         {showSettings && (
-          <SettingsDialog settings={settings} version={system.version} onChange={changeSettings} onClose={() => setShowSettings(false)} />
+          <SettingsDialog settings={settings} version={system.version} platform={system.platform} onChange={changeSettings} onClose={() => setShowSettings(false)} />
         )}
 
         <div className="toasts">

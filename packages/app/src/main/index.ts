@@ -5,7 +5,11 @@ import { parseArgs, runExport } from './cli.js';
 import { applyTheme, guardClose, open, registerIpc, uiLanguage } from './ipc.js';
 import { t } from '../shared/i18n.js';
 import { handleProtocol, registerSchemes } from './protocol.js';
+import { startUpdater } from './updater.js';
 import type { StartupInfo } from '../shared/types.js';
+
+// Same id as the installer's shortcuts (appId in electron-builder.yml): the taskbar groups the windows under them
+app.setAppUserModelId('io.github.fmazz97.bindmd');
 
 // Separate profile for automated interface tests (scripts/ui-shot.mjs)
 if (process.env.BINDMD_USER_DATA) app.setPath('userData', process.env.BINDMD_USER_DATA);
@@ -133,6 +137,7 @@ function startInterface() {
     handleProtocol();
     applyTheme();
     void createWindow();
+    startUpdater(() => main);
   });
   app.on('window-all-closed', () => app.quit());
 }
