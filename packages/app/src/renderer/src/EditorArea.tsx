@@ -42,14 +42,21 @@ export interface Toast {
   dismissTitle?: string;
 }
 
+// Files are named by keys "<workspace id>/<path from its root>": several workspaces can be open together.
 export interface EditorAreaHandle {
   /** Opens a file in a tab; focus: false leaves the keyboard where it is (a click in the tree) */
-  open(rel: string, frag?: string, focus?: boolean): Promise<void>;
-  /** Saves every modified file; false if one could not be saved */
-  saveAll(): Promise<boolean>;
-  /** Handles unsaved changes before closing everything: false if the user cancels */
-  confirmCloseAll(): Promise<boolean>;
-  filesChanged(paths: string[]): Promise<void>;
+  open(key: string, frag?: string, focus?: boolean): Promise<void>;
+  /** Saves the file of the active tab; false if it could not be saved */
+  saveActive(): Promise<boolean>;
+  /** Keys of the open files with unsaved changes */
+  dirtyKeys(): string[];
+  /** Saves these files; false if one could not be saved */
+  saveKeys(keys: string[]): Promise<boolean>;
+  /** Closes these tabs without asking (unsaved changes are lost) */
+  closeKeys(keys: string[]): void;
+  /** Keys of the files open in tabs */
+  openKeys(): string[];
+  filesChanged(): Promise<void>;
   renamed(from: string, to: string): void;
   removed(rel: string): void;
   /** Opens a file at a line (warnings panel) */
@@ -68,13 +75,17 @@ export interface EditorAreaHandle {
 }
 
 interface Props {
-  ws: WorkspaceInfo;
+  /** The open workspaces: their settings for the files of each (markers, page width, excluded zones) */
+  workspaces: WorkspaceInfo[];
   settings: AppSettings;
   lang: Language;
   dark: boolean;
   toast: (t: Toast) => void;
   onActiveChange: (rel: string | null) => void;
-  onDirtyChange: (dirty: boolean) => void;
+  /** Unsaved changes in any file, and in the file of the active tab */
+  onDirtyChange: (dirty: boolean, activeDirty: boolean) => void;
+  /** "Open as single file" of the tab menu: the tab was closed, the file opens as a workspace of its own */
+  onOpenSingle?: (key: string) => void;
   /** What Undo / Redo can do in the open file (buttons of the toolbar) */
   onHistoryChange?: (h: { undo: boolean; redo: boolean }) => void;
   /** Zoom of the preview: 0 = fit to the room (50%–125%), otherwise the factor chosen in this session */
@@ -107,8 +118,12 @@ interface TabInfo { path: string; kind: DocKind; dirty: boolean }
 const baseName = (p: string) => p.split('/').pop() ?? p;
 const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 
-/** Resolves a link written in `file` to a path relative to the root, or null when it leaves the root. */
-function resolveLink(file: string, url: string): { path: string; frag: string } | null {
+/** Workspace number and path from its root of a file key */
+export const splitKey = (key: string) => { const i = key.indexOf('/'); return { ws: Number(key.slice(0, i)), rel: key.slice(i + 1) }; };
+
+/** Resolves a link written in the file `key` to the key of its target, or null when it leaves the root. */
+function resolveLink(key: string, url: string): { path: string; frag: string } | null {
+  const { ws, rel: file } = splitKey(key);
   const [rawPath, frag = ''] = url.split('#');
   let path: string;
   try { path = decodeURIComponent(rawPath); } catch { path = rawPath; }
@@ -118,7 +133,7 @@ function resolveLink(file: string, url: string): { path: string; frag: string } 
     if (!seg || seg === '.') continue;
     if (seg === '..') { if (!out.length) return null; out.pop(); } else out.push(seg);
   }
-  return { path: out.join('/'), frag };
+  return { path: `${ws}/${out.join('/')}`, frag };
 }
 
 /** Panes: width of the splitter, of the bar of a hidden side; smallest preview (part of the width); a side hides when
@@ -133,7 +148,7 @@ const isDirty = (d: Doc) => d.kind !== 'image' && !!d.state && (d.missing || d.s
 
 export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorArea(props, ref) {
   const t = useT();
-  const { ws, settings, lang, dark, toast } = props;
+  const { settings, lang, dark, toast } = props;
   const docs = useRef(new Map<string, Doc>());
   const [tabs, setTabs] = useState<TabInfo[]>([]);
   const [active, setActive] = useState<string | null>(null);
@@ -158,6 +173,12 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   const preview = useRef<PreviewHandle>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
+  /** Workspace of a file key (its markers, page width, excluded zones) */
+  const wsOf = (key: string | null): WorkspaceInfo | undefined => {
+    const id = key ? splitKey(key).ws : NaN;
+    return propsRef.current.workspaces.find((w) => w.id === id);
+  };
+  const markersOf = (key: string | null) => wsOf(key)?.lintMarkers ?? { start: '', stop: '', known: [] } as unknown as WorkspaceInfo['lintMarkers'];
 
   // ---------- tabs and dirty state ----------
 
@@ -169,8 +190,8 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   }, []);
 
   useEffect(() => {
-    propsRef.current.onDirtyChange(tabs.some((x) => x.dirty));
-  }, [tabs]);
+    propsRef.current.onDirtyChange(tabs.some((x) => x.dirty), !!tabs.find((x) => x.path === active)?.dirty);
+  }, [tabs, active]);
 
   // ---------- preview ----------
 
@@ -320,13 +341,14 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     },
     text: (w) => warningText(propsRef.current.lang, w),
     labels: () => {
-      const { lang: l, ws: w } = propsRef.current;
+      const l = propsRef.current.lang;
+      const m = markersOf(activeRef.current);
       return {
         fix: translate(l, 'lintFix'), disable: translate(l, 'lintDisable'),
-        fixTip: translate(l, 'lintFixTip'), disableTip: translate(l, 'lintDisableTip', w.lintMarkers.start, w.lintMarkers.stop),
+        fixTip: translate(l, 'lintFixTip'), disableTip: translate(l, 'lintDisableTip', m.start, m.stop),
       };
     },
-    markers: () => propsRef.current.ws.lintMarkers,
+    markers: () => markersOf(activeRef.current),
   })],
   // eslint-disable-next-line react-hooks/exhaustive-deps
   []);
@@ -386,7 +408,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   // the warnings of the open file are checked again when the configuration, the lint setting or the language change
   useEffect(() => {
     if (view.current) relint(view.current);
-  }, [ws, settings.lint, settings.lintRules, lang]);
+  }, [props.workspaces, settings.lint, settings.lintRules, lang]);
 
   /** Shows a document in the editor (or the image view) and remembers the state of the previous one. */
   const activate = useCallback((path: string | null) => {
@@ -493,9 +515,9 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     });
   }, [activate, save, confirmUnsaved]);
 
-  /** Closes several tabs, asking once about those with unsaved changes. */
-  const closeMany = useCallback(async (paths: string[]) => {
-    const dirty = paths.map((p) => docs.current.get(p)).filter((d): d is Doc => !!d && isDirty(d));
+  /** Closes several tabs, asking once about those with unsaved changes (unless `ask` is false). */
+  const closeMany = useCallback(async (paths: string[], ask = true) => {
+    const dirty = !ask ? [] : paths.map((p) => docs.current.get(p)).filter((d): d is Doc => !!d && isDirty(d));
     if (dirty.length) {
       const choice = await confirmUnsaved(dirty.map((d) => d.path));
       if (choice === 'cancel') return;
@@ -514,11 +536,6 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     });
   }, [activate, save, confirmUnsaved]);
 
-  const saveAll = useCallback(async () => {
-    let ok = true;
-    for (const d of docs.current.values()) if (isDirty(d)) ok = (await save(d.path)) && ok;
-    return ok;
-  }, [save]);
 
   /** Opens a Markdown file and gives its editor, ready to change */
   const editorOf = useCallback(async (rel: string | undefined): Promise<EditorView | null> => {
@@ -538,7 +555,15 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
 
   useImperativeHandle(ref, () => ({
     open,
-    saveAll,
+    saveActive: async () => (activeRef.current ? save(activeRef.current) : true),
+    dirtyKeys: () => [...docs.current.values()].filter(isDirty).map((d) => d.path),
+    saveKeys: async (keys) => {
+      let ok = true;
+      for (const k of keys) ok = (await save(k)) && ok;
+      return ok;
+    },
+    closeKeys: (keys) => { void closeMany(keys, false); },
+    openKeys: () => tabsRef.current.map((x) => x.path),
     reveal: async (rel, line, column) => {
       const v = await editorOf(rel);
       if (!v || !line) return;
@@ -560,7 +585,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     disableWarning: async (w) => {
       const v = await editorOf(w.file);
       if (!v || !w.rule || !w.line) return false;
-      const ok = disableRuleAt(v, w.line, w.rule, propsRef.current.ws.lintMarkers);
+      const ok = disableRuleAt(v, w.line, w.rule, markersOf(w.file ?? null));
       setTimeout(() => v.focus(), 0);
       return ok;
     },
@@ -584,14 +609,6 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
         d.state = d.state.update({ changes: { from: 0, to: d.state.doc.length, insert: text } }).state;
       }
       refreshTabs();
-    },
-    confirmCloseAll: async () => {
-      const dirty = [...docs.current.values()].filter(isDirty);
-      if (!dirty.length) return true;
-      const choice = await confirmUnsaved(dirty.map((d) => d.path));
-      if (choice === 'cancel') return false;
-      if (choice === 'save') return saveAll();
-      return true;
     },
     filesChanged: async () => {
       // every open file is compared with the disk: few tabs, and Windows does not always report renames precisely
@@ -656,7 +673,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     removed: (rel) => {
       for (const p of [...docs.current.keys()]) if (p === rel || p.startsWith(rel + '/')) void closeTab(p, false);
     },
-  }), [open, saveAll, editorOf, confirmUnsaved, closeTab, refreshTabs, schedulePreview, extensions, yamlExt, t]);
+  }), [open, save, closeMany, editorOf, closeTab, refreshTabs, schedulePreview, extensions, yamlExt, t]);
 
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
@@ -795,9 +812,16 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   };
   const tabMenu = async (path: string) => {
     const list = tabsRef.current;
-    const i = list.findIndex((x) => x.path === path);
-    const action = await api.tabMenu(i, list.length);
+    const single = !wsOf(path)?.singleFile && /\.(md|txt)$/i.test(path) && !!propsRef.current.onOpenSingle;
+    const action = await api.tabMenu(list.length, single);
     if (!action) return;
+    if (action === 'openSingle') {
+      // the tab closes (asking about unsaved changes), the file opens as a workspace of its own
+      const before = docs.current.has(path);
+      await closeTab(path);
+      if (before && !docs.current.has(path)) propsRef.current.onOpenSingle?.(path);
+      return;
+    }
     const now = tabsRef.current;
     const paths = action === 'close' ? [path]
       : action === 'closeOthers' ? now.filter((x) => x.path !== path).map((x) => x.path)
@@ -823,6 +847,21 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
       <button title={t('collapsePreview')} onClick={() => collapse('preview')}><IconArrow dir="right" /></button>
     </div>
   );
+  // tooltip of a tab: its path, with the workspace when several are open
+  const tabTitle = (key: string) => {
+    const { rel } = splitKey(key);
+    const w = wsOf(key);
+    return props.workspaces.length > 1 && w ? `${w.title} · ${rel}` : rel;
+  };
+  // two tabs with the same name: each shows its project (other workspace) or its folder, dimmed
+  const tabHint = (key: string) => {
+    const name = baseName(key);
+    const twins = tabs.filter((x) => x.path !== key && baseName(x.path) === name);
+    if (!twins.length) return '';
+    const { ws, rel } = splitKey(key);
+    if (twins.some((x) => splitKey(x.path).ws !== ws)) return wsOf(key)?.title ?? '';
+    return dirOf(rel) || '/';
+  };
   const tabIcon = (tab: TabInfo) => (tab.kind === 'md' ? (/\.txt$/i.test(tab.path) ? <IconFile /> : <IconMarkdown />) : tab.kind === 'yaml' ? <IconFile /> : <IconImage />);
 
   return (
@@ -835,7 +874,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
           {tabs.map((tab) => (
             <div key={tab.path} role="tab" aria-selected={tab.path === active} data-path={tab.path}
               className={`tab${tab.path === active ? ' active' : ''}${tab.dirty ? ' dirty' : ''}${tabDrag?.path === tab.path ? ' drag-source' : ''}`}
-              title={tab.path}
+              title={tabTitle(tab.path)}
               onMouseDown={(e) => {
                 if (e.button === 1) { e.preventDefault(); void closeTab(tab.path); } else startTabDrag(e, tab.path);
               }}
@@ -843,6 +882,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
               onClick={() => { if (dragged.current) { dragged.current = false; return; } activate(tab.path); }}>
               {tabIcon(tab)}
               <span className="tab-name">{baseName(tab.path)}</span>
+              {tabHint(tab.path) && <span className="tab-hint">{tabHint(tab.path)}</span>}
               <button className="tab-close" title={tab.dirty ? t('modified') : t('dismiss')}
                 onClick={(e) => { e.stopPropagation(); void closeTab(tab.path); }}>
                 <span className="dot-dirty" /><IconClose />
@@ -875,7 +915,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
           {both && collapsed === 'editor' && (
             <button className="pane-bar" title={t('expandEditor')} onClick={expand}><IconArrow dir="right" /><span>{t('paneEditor')}</span></button>
           )}
-          {isMd && <FormatBar view={() => view.current} onFormat={formatDocument} onImage={openImageDialog} markers={() => propsRef.current.ws.lintMarkers}
+          {isMd && <FormatBar view={() => view.current} onFormat={formatDocument} onImage={openImageDialog} markers={() => markersOf(activeRef.current)}
             onMinWidth={setEditorMin} endSpace={collapsed ? 0 : 24} />}
           {isSvg && <div className="format-bar svg-bar"><span className="svg-label">SVG</span></div>}
           <div ref={host} className="editor-host" style={{ ['--editor-font-size' as string]: `${settings.editorFontSize}px` }}
@@ -895,7 +935,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
             <button className="pane-bar" title={t('expandPreview')} onClick={expand}><IconArrow dir="left" /><span>{t('panePreview')}</span></button>
           )}
           {isSvg && <div className="svg-preview"><img src={svgUrl(svgText)} alt={activeDoc?.path} /></div>}
-          <Preview ref={preview} dark={dark} mono={!settings.previewCodeColors} pageWidth={ws.pageWidthPx}
+          <Preview ref={preview} dark={dark} mono={!settings.previewCodeColors} pageWidth={wsOf(active)?.pageWidthPx ?? 700}
             zoom={props.previewZoom} onZoom={props.onZoomChange}
             onLayout={(headings, height) => {
               previewLayout.current = { headings, height };
@@ -910,7 +950,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
             }}
             onOpen={(file, frag) => openLinkRef.current('/' + file + (frag ? '#' + frag : ''))}
             onExternal={(url) => void api.openExternal(url)}
-            onTask={(index, checked) => { if (view.current) toggleTask(view.current, index, checked, propsRef.current.ws.excludeZone); }} />
+            onTask={(index, checked) => { if (view.current) toggleTask(view.current, index, checked, wsOf(activeRef.current)?.excludeZone ?? { start: '', stop: '' }); }} />
           {previewError && <div className="preview-error">{t('previewError', previewError)}</div>}
         </div>
       </div>
@@ -924,7 +964,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
       {!activeDoc && <div className="empty">{t('selectFile')}</div>}
       {imageReq && (
         <ImageDialog req={imageReq}
-          onSubmit={(spec) => { if (view.current && activeRef.current === imageReq.file) insertImage(view.current, spec, imageReq.target, propsRef.current.ws.lintMarkers); }}
+          onSubmit={(spec) => { if (view.current && activeRef.current === imageReq.file) insertImage(view.current, spec, imageReq.target, markersOf(imageReq.file)); }}
           onClose={() => { setImageReq(null); view.current?.focus(); }} />
       )}
     </div>

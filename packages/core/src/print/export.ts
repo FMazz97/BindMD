@@ -109,6 +109,8 @@ async function printOverlay(
     let section = '';
     if (n < firstSectionPage) section = tocTitle;
     else for (const s of sections) { if (s.page <= n) section = s.text; else break; }
+    // a chapter with the title of the document (README's first heading) would repeat it: no section there
+    if (section.trim() === base.title.trim()) section = '';
     const vars = { ...base, page: n, section };
     const footer: Record<string, string> = {
       left: fillTemplate(c.footer.left, vars),

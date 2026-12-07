@@ -19,21 +19,31 @@ const YAML_EXT = new Set(['.yaml', '.yml']);
 const MAX_TREE_ENTRIES = 5000;
 
 interface Current {
+  id: number;
   target: string;
   asProject: boolean;
   project: Project;
 }
 
-let current: Current | null = null;
+// several workspaces can be open at the same time (projects and single files), each with its number
+const opened = new Map<number, Current>();
+let nextId = 1;
 
 /** Error with a code the interface translates */
 export class WorkspaceError extends Error {
-  constructor(readonly code: 'notFound' | 'notMarkdown', path: string) {
+  constructor(readonly code: 'notFound' | 'notMarkdown' | 'notOpen', path: string) {
     super(`${code}: ${path}`);
   }
 }
 
-export const currentProject = () => current?.project ?? null;
+/** Project of an open workspace; throws when it is not open (any more) */
+export function projectOf(id: number): Project {
+  const c = opened.get(id);
+  if (!c) throw new WorkspaceError('notOpen', String(id));
+  return c.project;
+}
+export const isOpen = (id: number) => opened.has(id);
+export const openIds = () => [...opened.keys()];
 
 async function scanTree(root: string, included: Set<string>): Promise<{ tree: TreeNode[]; truncated: boolean }> {
   let count = 0;
@@ -86,6 +96,7 @@ async function describe(c: Current): Promise<WorkspaceInfo> {
   // warnings of the files (markdownlint, links), read from the disk: the editor checks the open file as it changes
   const fileWarnings = await checkProject(p, { markdownlint: getSettings().lint, links: getSettings().linkCheck, appRules: getSettings().lintRules });
   return {
+    id: c.id,
     target: c.target,
     root: p.root,
     singleFile: p.singleFile,
@@ -176,18 +187,24 @@ export async function openWorkspace(path: string, asProject?: boolean): Promise<
   const project = isFile && asProject === undefined
     ? await loadProject(target, { asProject: await opensAsProject(target, dirname(target)), lang: uiLanguage() })
     : await loadProject(target, { asProject: isFile && !!asProject, lang: uiLanguage() });
-  current = { target, asProject: isFile && !project.singleFile, project };
-  return describe(current);
+  const asProj = isFile && !project.singleFile;
+  // the same folder or file opened in the same way again: the workspace already open, read again
+  const same = [...opened.values()].find((c) => c.target === target && c.asProject === asProj);
+  const c: Current = { id: same?.id ?? nextId++, target, asProject: asProj, project };
+  opened.set(c.id, c);
+  return describe(c);
 }
 
-/** Reads the workspace again from disk (configuration, files, tree), keeping the way it was opened. */
-export async function reloadWorkspace(): Promise<WorkspaceInfo | null> {
-  if (!current) return null;
-  if (!existsSync(current.target)) throw new WorkspaceError('notFound', current.target);
-  current = { ...current, project: await loadProject(current.target, { asProject: current.asProject, lang: uiLanguage() }) };
-  return describe(current);
+/** Reads a workspace again from disk (configuration, files, tree), keeping the way it was opened. */
+export async function reloadWorkspace(id: number): Promise<WorkspaceInfo> {
+  const c = opened.get(id);
+  if (!c) throw new WorkspaceError('notOpen', String(id));
+  if (!existsSync(c.target)) throw new WorkspaceError('notFound', c.target);
+  const next = { ...c, project: await loadProject(c.target, { asProject: c.asProject, lang: uiLanguage() }) };
+  opened.set(id, next);
+  return describe(next);
 }
 
-export function closeWorkspace() {
-  current = null;
+export function closeWorkspace(id: number) {
+  opened.delete(id);
 }

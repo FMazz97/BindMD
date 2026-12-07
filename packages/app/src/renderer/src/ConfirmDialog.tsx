@@ -12,6 +12,8 @@ export interface ConfirmButton {
   danger?: boolean;
   /** Explanation shown with the mouse over the button */
   title?: string;
+  /** Second line of a choice (its path) */
+  sub?: string;
 }
 
 export interface ConfirmRequest {
@@ -21,6 +23,8 @@ export interface ConfirmRequest {
   /** Names listed under the message (several files) */
   items?: string[];
   buttons: ConfirmButton[];
+  /** Answers listed one below the other in the body (long names: projects to print); no warning icon */
+  choices?: ConfirmButton[];
   /** Answer of Escape, of the close button and of a click outside */
   cancel: string;
 }
@@ -34,24 +38,35 @@ export function ConfirmDialog({ req, onAnswer }: { req: ConfirmRequest; onAnswer
     return () => window.removeEventListener('keydown', onKey);
   }, [req, onAnswer]);
 
-  const main = req.buttons.findIndex((b) => b.primary || b.danger);
+  const main = req.choices ? -1 : req.buttons.findIndex((b) => b.primary || b.danger);
   return (
     <div className="backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onAnswer(req.cancel); }}>
-      <div className="dialog small confirm" role="alertdialog" aria-label={req.title}>
+      <div className={`dialog small confirm${req.choices ? ' choosing' : ''}`} role="alertdialog" aria-label={req.title}>
         <div className="dialog-head">{req.title}</div>
         <div className="dialog-body">
           <div className="confirm-row">
-            <span className="confirm-icon"><IconAlert /></span>
+            {!req.choices && <span className="confirm-icon"><IconAlert /></span>}
             <div>
               <div className="confirm-message">{req.message}</div>
               {req.items && <ul className="confirm-items">{req.items.map((n) => <li key={n}>{n}</li>)}</ul>}
               {req.detail && <div className="confirm-detail">{req.detail}</div>}
+              {req.choices && (
+                <div className="confirm-choices">
+                  {req.choices.map((c, i) => (
+                    <button key={c.value} ref={i === 0 ? first : undefined} className="confirm-choice" title={c.title ?? c.sub}
+                      onClick={() => onAnswer(c.value)}>
+                      <span className="cc-label">{c.label}</span>
+                      {c.sub && <span className="cc-sub">{c.sub}</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
         <div className="dialog-actions">
           {req.buttons.map((b, i) => (
-            <button key={b.value} ref={i === Math.max(main, 0) ? first : undefined} title={b.title}
+            <button key={b.value} ref={!req.choices && i === Math.max(main, 0) ? first : undefined} title={b.title}
               className={`btn${b.primary ? ' primary' : ''}${b.danger ? ' danger' : ''}`} onClick={() => onAnswer(b.value)}>
               {b.label}
             </button>

@@ -97,6 +97,8 @@ export interface TreeNode {
 }
 
 export interface WorkspaceInfo {
+  /** Number of the workspace among those open (projects and single files can be open together) */
+  id: number;
   /** Path that was opened: folder, or Markdown file */
   target: string;
   root: string;
@@ -222,8 +224,8 @@ export interface PreviewResult {
   warnings: WarningInfo[];
 }
 
-export type TreeAction = 'newFile' | 'newFolder' | 'rename' | 'delete' | 'reveal';
-export type TabAction = 'close' | 'closeOthers' | 'closeAll';
+export type TreeAction = 'newFile' | 'newFolder' | 'rename' | 'delete' | 'reveal' | 'expandAll' | 'collapseAll';
+export type TabAction = 'close' | 'closeOthers' | 'closeAll' | 'openSingle';
 export type UnsavedChoice = 'save' | 'discard' | 'cancel';
 
 /** URL of the live preview page (served by the main process) */
@@ -278,29 +280,31 @@ export interface BindmdApi {
   getSettings(): Promise<AppSettings>;
   setSettings(patch: Partial<AppSettings>): Promise<AppSettings>;
   /** Shows the system dialog and opens the chosen file or folder; null if canceled */
-  openDialog(kind: 'file' | 'folder'): Promise<WorkspaceInfo | null>;
+  /** (`from`: workspace whose folder the dialog starts from) */
+  openDialog(kind: 'file' | 'folder', from?: number): Promise<WorkspaceInfo | null>;
+  /** Opens a workspace beside those open (the same one opened again is read again and keeps its number) */
   openPath(path: string, asProject?: boolean): Promise<WorkspaceInfo>;
-  /** Reloads the current workspace (configuration, file list, tree) */
-  reload(): Promise<WorkspaceInfo | null>;
+  /** Reloads a workspace (configuration, file list, tree) */
+  reload(ws: number): Promise<WorkspaceInfo>;
   /** Writes the merged configuration into every source (bindmd.yaml, blocks), then reloads */
-  alignConfig(): Promise<WorkspaceInfo | null>;
-  close(): Promise<void>;
+  alignConfig(ws: number): Promise<WorkspaceInfo>;
+  close(ws: number): Promise<void>;
   /** "Generate PDF…": save dialog in the project root, then export (with `values`: the settings of the print panel) */
-  exportPdf(values?: PrintSettings): Promise<ExportOutcome>;
+  exportPdf(ws: number, values?: PrintSettings): Promise<ExportOutcome>;
   /** Print panel: writes the settings into the configuration ("needsTarget": choose where to create it) */
-  saveSettings(values: PrintSettings, create?: { kind: 'yaml' } | { kind: 'block'; file: string }): Promise<SaveSettingsOutcome>;
+  saveSettings(ws: number, values: PrintSettings, create?: { kind: 'yaml' } | { kind: 'block'; file: string }): Promise<SaveSettingsOutcome>;
   /** Print preview of the settings shown in the panel (not saved) */
-  printPreview(values: PrintSettings): Promise<PrintPreviewOutcome>;
+  printPreview(ws: number, values: PrintSettings): Promise<PrintPreviewOutcome>;
   /** "Save PDF…" of the print preview */
   savePreview(): Promise<ExportOutcome>;
   /** The print preview was closed: its PDF can go */
   closePreview(): Promise<void>;
   /** "PDF folder" of the print panel: a folder chosen in the system dialog, relative to the root when inside it */
-  pickOutputFolder(current: string): Promise<string | null>;
+  pickOutputFolder(ws: number, current: string): Promise<string | null>;
   /** "Fix all": the fixes of the warnings of `kinds` (rule or code) in `files`; `texts` = open files with unsaved changes */
-  fixAll(files: string[], kinds: string[], texts: Record<string, string>): Promise<FixAllOutcome>;
+  fixAll(ws: number, files: string[], kinds: string[], texts: Record<string, string>): Promise<FixAllOutcome>;
   /** Moves the configuration between bindmd.yaml and the block of the main file */
-  moveConfig(to: 'yaml' | 'block'): Promise<SaveSettingsOutcome>;
+  moveConfig(ws: number, to: 'yaml' | 'block'): Promise<SaveSettingsOutcome>;
   revealFile(path: string): Promise<void>;
   openFile(path: string): Promise<void>;
   removeRecent(path: string): Promise<AppSettings>;
@@ -311,16 +315,18 @@ export interface BindmdApi {
   onExportProgress(cb: (stage: ExportStage, message: string) => void): () => void;
   onSystemTheme(cb: (dark: boolean) => void): () => void;
 
-  // Files of the workspace (paths relative to the root, "/" separators)
-  readFile(rel: string): Promise<FileText>;
-  writeFile(rel: string, file: FileText): Promise<void>;
-  createEntry(dirRel: string, name: string, kind: 'file' | 'folder'): Promise<string>;
-  renameEntry(rel: string, newName: string): Promise<string>;
-  trashEntry(rel: string): Promise<void>;
-  /** Context menu of the tree (native); resolves with the chosen action */
-  treeMenu(rel: string, kind: TreeNode['kind'] | 'root'): Promise<TreeAction | null>;
-  /** Right click on a tab: index of the tab and number of tabs */
-  tabMenu(index: number, count: number): Promise<TabAction | null>;
+  // Files of the workspaces, named by keys "<workspace id>/<path from its root>" ("/" separators; "<id>/" = the root)
+  readFile(key: string): Promise<FileText>;
+  writeFile(key: string, file: FileText): Promise<void>;
+  /** Returns the key of the new file or folder */
+  createEntry(dirKey: string, name: string, kind: 'file' | 'folder'): Promise<string>;
+  /** Returns the new key */
+  renameEntry(key: string, newName: string): Promise<string>;
+  trashEntry(key: string): Promise<void>;
+  /** Context menu of the tree (native); resolves with the chosen action ('single': the file of a single-file workspace) */
+  treeMenu(key: string, kind: TreeNode['kind'] | 'root' | 'single'): Promise<TreeAction | null>;
+  /** Right click on a tab: number of tabs; `single`: offer "Open as single file" */
+  tabMenu(count: number, single: boolean): Promise<TabAction | null>;
   /** Warnings of a file of the workspace from its current text (markdownlint, links) */
   lintText(rel: string, text: string): Promise<WarningInfo[]>;
   /** Default on / off of every markdownlint rule */
@@ -338,6 +344,7 @@ export interface BindmdApi {
   setDirty(dirty: boolean): void;
   /** Closes the window after the interface handled the unsaved changes */
   closeWindow(): void;
-  onFilesChanged(cb: (paths: string[]) => void): () => void;
+  /** Paths changed on disk in a workspace (relative to its root) */
+  onFilesChanged(cb: (ws: number, paths: string[]) => void): () => void;
   onCloseRequest(cb: () => void): () => void;
 }

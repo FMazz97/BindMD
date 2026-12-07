@@ -8,6 +8,8 @@ import { useT } from './i18n';
 interface Props {
   nodes: TreeNode[];
   selected: string | null;
+  /** File of the active tab (blue bar on the left, as the summary of its project) */
+  active?: string | null;
   expanded: Set<string>;
   /** Moves the highlighted row (click, arrow keys) */
   onSelect: (node: TreeNode) => void;
@@ -50,7 +52,7 @@ export function countNodes(nodes: TreeNode[]): number {
   return nodes.reduce((sum, n) => sum + 1 + countNodes(n.children ?? []), 0);
 }
 
-export function Tree({ nodes, selected, expanded, onSelect, onActivate, onToggle, onContextMenu, onAction, openMuted, showOther }: Props) {
+export function Tree({ nodes, selected, active, expanded, onSelect, onActivate, onToggle, onContextMenu, onAction, openMuted, showOther }: Props) {
   const t = useT();
   const rows = useMemo(() => flatten(nodes, expanded, openMuted, showOther), [nodes, expanded, openMuted, showOther]);
 
@@ -85,7 +87,8 @@ export function Tree({ nodes, selected, expanded, onSelect, onActivate, onToggle
     <div className="tree" tabIndex={0} onKeyDown={onKeyDown} role="tree"
       onContextMenu={(e) => { if (onContextMenu) { e.preventDefault(); onContextMenu(null); } }}>
       {rows.map(({ node, depth }) => {
-        const excluded = node.kind === 'md' && !node.included;
+        // Markdown files left out of the PDF are dimmed; .txt files are notes, in the PDF only when listed by hand: never dimmed
+        const excluded = node.kind === 'md' && !node.included && !/\.txt$/i.test(node.name);
         const other = node.kind === 'other';
         const muted = node.kind === 'dir' && !!node.muted;
         const openable = canOpen(node, openMuted);
@@ -93,9 +96,9 @@ export function Tree({ nodes, selected, expanded, onSelect, onActivate, onToggle
           <div
             key={node.path}
             role="treeitem"
-            className={`tree-row${node.path === selected ? ' selected' : ''}${excluded ? ' excluded' : ''}${other ? ' other' : ''}${muted ? ' muted' : ''}`}
+            className={`tree-row${node.path === selected ? ' selected' : ''}${node.path === active ? ' active-file' : ''}${excluded ? ' excluded' : ''}${other ? ' other' : ''}${muted ? ' muted' : ''}`}
             style={{ paddingLeft: 6 + depth * 14 }}
-            title={node.kind === 'md' ? `${node.path}\n${t(node.included ? 'includedInPdf' : 'notIncludedInPdf')}`
+            title={node.kind === 'md' && (node.included || !/\.txt$/i.test(node.name)) ? `${node.path}\n${t(node.included ? 'includedInPdf' : 'notIncludedInPdf')}`
               : other ? `${node.path}\n${t('treeOtherFile')}` : muted ? `${node.path}\n${t('treeMutedFolder')}` : node.path}
             onClick={() => {
               if (other) return;

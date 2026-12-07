@@ -309,13 +309,13 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
 
   const pickImage = async (key: 'logo' | 'image') => {
     // paths from the root: the dialog starts there
-    const p = await api.pickImage('.');
+    const p = await api.pickImage(`${ws.id}/.`);
     if (!p) return;
     if (key === 'logo') setIn('header', { logo: p.src });
     else setIn('footer', { image: p.src });
   };
   const pickFolder = async () => {
-    const p = await api.pickOutputFolder(v.outputDir);
+    const p = await api.pickOutputFolder(ws.id, v.outputDir);
     if (p !== null) set('outputDir', p);
   };
 
@@ -440,15 +440,28 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
     setIn('footer', { pageNumber: x, imagePosition });
   };
   const examples = [['{page} / {pages}', '3 / 12'], docLang.toLowerCase().startsWith('it') ? ['Pagina {page} di {pages}', 'Pagina 3 di 12'] : ['Page {page} of {pages}', 'Page 3 of 12']];
+  // in columns, top to bottom then left to right (the grid flows by column, two rows)
   const placeholders: [string, TextKey][] = [
-    ['{title}', 'phTitle'], ['{subtitle}', 'phSubtitle'], ['{author}', 'phAuthor'], ['{version}', 'phVersion'],
-    ['{date}', 'phDate'], ['{section}', 'phSection'], ['{page}', 'phPage'], ['{pages}', 'phPages'],
+    ['{title}', 'phTitle'], ['{subtitle}', 'phSubtitle'], ['{section}', 'phSection'], ['{author}', 'phAuthor'],
+    ['{version}', 'phVersion'], ['{date}', 'phDate'], ['{page}', 'phPage'], ['{pages}', 'phPages'],
   ];
+  /** A header text with the values of the document (the chapter changes page by page: its name stands for it) */
+  const resolved = (tpl: string) => {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const vars: Record<string, string> = {
+      title: v.title.trim() || info.autoTitle, subtitle: v.subtitle.trim(), author: v.author.trim() || autoAuthor,
+      version: v.version.trim() || (v.versionFromGit ? info.autoVersion : ''),
+      date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, page: '3', pages: '12', section: `‹${t('phSection')}›`,
+    };
+    return tpl.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m).replace(/\s+/g, ' ').trim();
+  };
+  const resultHint = (tpl: string) => (tpl.trim() ? <span className="pp-result">{t('ppResult')} <b>{resolved(tpl) || '—'}</b></span> : undefined);
   const hfPage = (
     <>
       <h3>{t('ppHeader')}</h3>
-      <Text label={t('ppLeft')} value={v.header.left} onChange={(s) => setIn('header', { left: s })} mono />
-      <Text label={t('ppRight')} value={v.header.right} onChange={(s) => setIn('header', { right: s })} mono />
+      <Text label={t('ppLeft')} value={v.header.left} onChange={(s) => setIn('header', { left: s })} mono hint={resultHint(v.header.left)} />
+      <Text label={t('ppRight')} value={v.header.right} onChange={(s) => setIn('header', { right: s })} mono hint={resultHint(v.header.right)} />
       <PathField label={t('ppLogo')} value={v.header.logo} onChange={(s) => setIn('header', { logo: s })} onBrowse={() => void pickImage('logo')}
         browse={t('imgBrowse')} clear={t('ppClear')} hint={t('ppImageAuto', 'header')} />
       <h3>{t('ppFooter')}</h3>

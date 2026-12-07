@@ -18,9 +18,8 @@ import { tableEditing } from './tables';
 
 /** Colors of the Markdown elements; the values are CSS variables defined for both themes in styles.css. */
 const markdownStyle = HighlightStyle.define([
+  // one rule for every level: a second rule on a tag replaces the first (h1 and h2 lost their color), same size as the text
   { tag: [tags.heading1, tags.heading2, tags.heading3, tags.heading4, tags.heading5, tags.heading6], fontWeight: '700', color: 'var(--md-heading)' },
-  { tag: tags.heading1, fontSize: '1.15em' },
-  { tag: tags.heading2, fontSize: '1.08em' },
   { tag: tags.comment, color: 'var(--md-comment)' },
   { tag: tags.monospace, color: 'var(--md-code)' },
   { tag: tags.link, color: 'var(--md-link)' },

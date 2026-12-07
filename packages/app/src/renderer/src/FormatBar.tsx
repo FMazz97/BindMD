@@ -1,11 +1,11 @@
-// Formatting toolbar above the editor: bold, italic, code, code block (language menu), quote, alert (kind menu, in the
-// colors of the preview), lists and task lists, automatic formatting of the document.
+// Formatting toolbar above the editor: bold, italic, code, code block (language menu), case (menu); quote, alert (kind menu,
+// in the colors of the preview), table, image; lists and task lists, details; indentation, automatic formatting of the document.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { indentLess, indentMore } from '@codemirror/commands';
 import { insertTable } from './editor/tables';
 import {
-  ALERTS, insertAlert, insertCodeBlock, insertDetails, toggleInline, toggleList, toggleQuote, type AlertKind,
+  ALERTS, changeCase, insertAlert, insertCodeBlock, insertDetails, toggleInline, toggleList, toggleQuote, type AlertKind, type CaseMode,
 } from './editor/formatting';
 import { useT } from './i18n';
 import type { LintMarkers } from './editor/lint';
@@ -20,6 +20,13 @@ export const CODE_LANGUAGES = [
 const ALERT_KEYS: Record<AlertKind, TextKey> = {
   NOTE: 'alertNote', TIP: 'alertTip', IMPORTANT: 'alertImportant', WARNING: 'alertWarning', CAUTION: 'alertCaution',
 };
+
+const CASES: { mode: CaseMode; key: TextKey; sample: string }[] = [
+  { mode: 'lower', key: 'caseLower', sample: 'abc' },
+  { mode: 'upper', key: 'caseUpper', sample: 'ABC' },
+  { mode: 'sentence', key: 'caseSentence', sample: 'Abc def' },
+  { mode: 'title', key: 'caseTitle', sample: 'Abc Def' },
+];
 
 const svg = (d: ReactNode) => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
@@ -40,6 +47,7 @@ const I = {
   indent: svg(<><path d="M7 4h7M7 8h7M7 12h7" /><path d="m2 5.5 2.5 2.5L2 10.5" /></>),
   outdent: svg(<><path d="M7 4h7M7 8h7M7 12h7" /><path d="M4.5 5.5 2 8l2.5 2.5" /></>),
   format: svg(<><path d="M2 3.5h12M2 6.5h8M2 9.5h12M2 12.5h8" /><path d="m12.5 11 1.5 1.5-1.5 1.5" strokeWidth="1.2" /></>),
+  case: <span className="fmt-glyph fmt-case">Aa</span>,
   caret: <svg width="8" height="8" viewBox="0 0 8 8"><path d="M1 2.5 4 5.5 7 2.5" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>,
 };
 
@@ -150,6 +158,13 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, endSpa
           </button>
         ))}
       </Menu>
+      <Menu icon={I.case} title={t('fmtCase')}>
+        {(close) => CASES.map((c) => (
+          <button key={c.mode} className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run((v) => changeCase(v, c.mode)); }}>
+            {t(c.key)}<span className="fmt-alert-code">{c.sample}</span>
+          </button>
+        ))}
+      </Menu>
       <span className="fmt-sep" />
       <Menu icon={I.quote} title={t('fmtQuoteAlert')}>
         {(close) => [
@@ -164,12 +179,12 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, endSpa
           )),
         ]}
       </Menu>
+      <B icon={I.table} title={t('fmtTable')} act={(v) => insertTable(v)} />
+      <button className="btn icon small" title={t('fmtImage')} onMouseDown={(e) => e.preventDefault()} onClick={onImage}>{I.image}</button>
       <span className="fmt-sep" />
       <B icon={I.bullet} title={t('fmtBullet')} act={(v) => toggleList(v, 'bullet')} />
       <B icon={I.ordered} title={t('fmtOrdered')} act={(v) => toggleList(v, 'ordered')} />
       <B icon={I.task} title={t('fmtTask')} act={(v) => toggleList(v, 'task')} />
-      <B icon={I.table} title={t('fmtTable')} act={(v) => insertTable(v)} />
-      <button className="btn icon small" title={t('fmtImage')} onMouseDown={(e) => e.preventDefault()} onClick={onImage}>{I.image}</button>
       <B icon={I.details} title={t('fmtDetails')} act={(v) => insertDetails(v, t('detailsTitle'), t('detailsBody'), markers())} />
       </div>
       <div className="fmt-tail" ref={tail}>

@@ -16,7 +16,7 @@ import { create, FileError, readText, renameEntry, trash, Watcher, writeText } f
 import { ElectronPrinter } from './printer.js';
 import { resolveResources } from './resources.js';
 import { addRecent, getSettings, removeRecent, setSettings } from './settings.js';
-import { closeWorkspace, currentProject, openWorkspace, reloadWorkspace, WorkspaceError } from './workspace.js';
+import { closeWorkspace, openIds, openWorkspace, projectOf, reloadWorkspace, WorkspaceError } from './workspace.js';
 import { t } from '../shared/i18n.js';
 import { warningText } from '../shared/warnings.js';
 import { systemLanguage, uiLanguage } from './language.js';
@@ -28,14 +28,22 @@ export function applyTheme() {
   nativeTheme.themeSource = getSettings().theme;
 }
 
-/** Opens a workspace and records it among the recent ones. */
-let watcher: Watcher | null = null;
+const watchers = new Map<number, Watcher>();
 let windowRef: () => BrowserWindow | null = () => null;
 
-/** Watches the folder of the workspace and tells the interface what changed. */
-function watchWorkspace(root: string | null) {
-  watcher?.close();
-  watcher = root ? new Watcher(root, (paths) => windowRef()?.webContents.send('files-changed', paths)) : null;
+/** Watches the folder of a workspace and tells the interface what changed (null: stops watching it). */
+function watchWorkspace(id: number, root: string | null) {
+  watchers.get(id)?.close();
+  watchers.delete(id);
+  if (root) watchers.set(id, new Watcher(root, (paths) => windowRef()?.webContents.send('files-changed', id, paths)));
+}
+
+/** A file of an open workspace, named by its key "<workspace>/<path from the root>" */
+function fileOf(key: string): { id: number; project: Project; root: string; rel: string } {
+  const i = key.indexOf('/');
+  const id = Number(key.slice(0, i));
+  const project = projectOf(id);
+  return { id, project, root: project.root, rel: key.slice(i + 1) };
 }
 
 /** Errors with a code become messages in the interface language. */
@@ -46,15 +54,10 @@ function localized<T>(p: Promise<T>): Promise<T> {
   });
 }
 
-const root = () => {
-  const p = currentProject();
-  if (!p) throw new Error(t(uiLanguage(), 'noWorkspace'));
-  return p.root;
-};
-
+/** Opens a workspace (or reads again the one already open the same way) and records it among the recent ones. */
 export async function open(path: string, asProject?: boolean): Promise<WorkspaceInfo> {
   const ws = await localized(openWorkspace(path, asProject));
-  watchWorkspace(ws.root);
+  watchWorkspace(ws.id, ws.root);
   addRecent({ path: ws.target, kind: ws.target === ws.root ? 'folder' : 'file', title: ws.title });
   return ws;
 }
@@ -96,17 +99,15 @@ async function askPdfPath(win: BrowserWindow, folder: string, name: string): Pro
   return /\.pdf$/i.test(chosen.filePath) ? chosen.filePath : `${chosen.filePath}.pdf`;
 }
 
-async function exportFromInterface(win: BrowserWindow, values?: PrintSettings): Promise<ExportOutcome> {
+async function exportFromInterface(win: BrowserWindow, id: number, values?: PrintSettings): Promise<ExportOutcome> {
   const lang = uiLanguage();
   if (exporting) return { status: 'error', message: t(lang, 'exportRunning') };
-  const opened = currentProject();
-  if (!opened) return { status: 'error', message: t(lang, 'noWorkspace') };
   exporting = true;
   try {
     // Read the project again: configuration and files may have changed since it was opened
-    const ws = await reloadWorkspace();
-    const saved = currentProject()!;
-    if (ws) win.webContents.send('workspace', ws);
+    const ws = await reloadWorkspace(id);
+    const saved = projectOf(id);
+    win.webContents.send('workspace', ws);
     const project = values ? await withSettings(saved, values as unknown as Record<string, unknown>) : saved;
     if (!project.files.length) return { status: 'error', message: t(lang, 'noFiles') };
     const blocked = await blockedMessage(project);
@@ -142,32 +143,36 @@ async function exportFromInterface(win: BrowserWindow, values?: PrintSettings): 
   }
 }
 
-async function treeMenu(win: BrowserWindow, rel: string, kind: TreeNode['kind'] | 'root'): Promise<TreeAction | null> {
+async function treeMenu(win: BrowserWindow, key: string, kind: TreeNode['kind'] | 'root' | 'single'): Promise<TreeAction | null> {
   const lang = uiLanguage();
   const action = await new Promise<TreeAction | null>((done) => {
     let chosen: TreeAction | null = null;
     const item = (label: Parameters<typeof t>[1], a: TreeAction): MenuItemConstructorOptions =>
       ({ label: t(lang, label), click: () => { chosen = a; } });
-    // files BindMD does not open cannot be changed from here: only shown in their folder
+    // files BindMD does not open cannot be changed from here: only shown in their folder; the file of a single-file
+    // workspace can be renamed; expand / collapse all act on the tree of the workspace clicked
     const items: MenuItemConstructorOptions[] = [];
-    if (kind !== 'other') {
+    if (kind === 'single') items.push(item('menuRename', 'rename'), { type: 'separator' });
+    else if (kind !== 'other') {
       items.push(item('menuNewFile', 'newFile'), item('menuNewFolder', 'newFolder'));
       if (kind !== 'root') items.push({ type: 'separator' }, item('menuRename', 'rename'), item('menuDelete', 'delete'));
       items.push({ type: 'separator' });
     }
     items.push(item('menuReveal', 'reveal'));
+    if (kind !== 'single') items.push({ type: 'separator' }, item('menuExpandAll', 'expandAll'), item('menuCollapseAll', 'collapseAll'));
     Menu.buildFromTemplate(items).popup({ window: win, callback: () => setTimeout(() => done(chosen), 0) });
   });
   if (action === 'reveal') {
-    shell.showItemInFolder(join(root(), rel));
+    const f = fileOf(key);
+    shell.showItemInFolder(join(f.root, f.rel));
     return null;
   }
   // the interface asks for the confirmation of a delete (its dialog follows the theme)
   return action;
 }
 
-/** Right click on a tab: close it, the others, all. */
-function tabMenu(win: BrowserWindow, _index: number, count: number): Promise<TabAction | null> {
+/** Right click on a tab: close it, the others, all; open the file as a single file (when it is in a project). */
+function tabMenu(win: BrowserWindow, count: number, single: boolean): Promise<TabAction | null> {
   const lang = uiLanguage();
   return new Promise((done) => {
     let chosen: TabAction | null = null;
@@ -176,8 +181,8 @@ function tabMenu(win: BrowserWindow, _index: number, count: number): Promise<Tab
     Menu.buildFromTemplate([
       item('tabClose', 'close'),
       item('tabCloseOthers', 'closeOthers', count > 1),
-      { type: 'separator' },
       item('tabCloseAll', 'closeAll'),
+      ...(single ? [{ type: 'separator' } as MenuItemConstructorOptions, item('tabOpenSingle', 'openSingle')] : []),
     ]).popup({ window: win, callback: () => setTimeout(() => done(chosen), 0) });
   });
 }
@@ -226,16 +231,16 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     if ('theme' in patch) applyTheme();
     // the markdownlint warnings of the files are part of the workspace: read again with the new setting
     // the language of the app is the default language of the document
-    if (('lint' in patch || 'linkCheck' in patch || 'lintRules' in patch || 'language' in patch || 'lintMarkerStyle' in patch) && currentProject()) {
-      void reloadWorkspace().then((ws) => { if (ws) win().webContents.send('workspace', ws); }).catch(() => {});
+    if ('lint' in patch || 'linkCheck' in patch || 'lintRules' in patch || 'language' in patch || 'lintMarkerStyle' in patch) {
+      for (const id of openIds()) void reloadWorkspace(id).then((ws) => win().webContents.send('workspace', ws)).catch(() => {});
     }
     return s;
   });
   ipcMain.handle('recent:remove', (_e, path: string) => removeRecent(path));
 
-  ipcMain.handle('open:dialog', async (_e, kind: 'file' | 'folder') => {
+  ipcMain.handle('open:dialog', async (_e, kind: 'file' | 'folder', from?: number) => {
     const lang = uiLanguage();
-    const current = currentProject();
+    const current = from !== undefined && openIds().includes(from) ? projectOf(from) : null;
     const r = await dialog.showOpenDialog(win(), kind === 'file'
       ? { title: t(lang, 'openFileTitle'), defaultPath: current?.root, filters: [{ name: t(lang, 'documentFilter'), extensions: ['md', 'txt'] }], properties: ['openFile'] }
       : { title: t(lang, 'openFolderTitle'), defaultPath: current?.root, properties: ['openDirectory'] });
@@ -243,28 +248,31 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     return open(r.filePaths[0]);
   });
   ipcMain.handle('open:path', (_e, path: string, asProject?: boolean) => open(path, asProject));
-  ipcMain.handle('workspace:reload', () => reloadWorkspace());
-  ipcMain.handle('config:align', async () => {
-    const project = currentProject();
-    if (!project) throw new Error(t(uiLanguage(), 'noWorkspace'));
+  ipcMain.handle('workspace:reload', (_e, id: number) => localized(reloadWorkspace(id)));
+  ipcMain.handle('config:align', async (_e, id: number) => {
+    const project = projectOf(id);
     await alignConfig(project.root, project.configLayers);
-    return reloadWorkspace();
+    return reloadWorkspace(id);
   });
-  ipcMain.handle('workspace:close', () => { closeWorkspace(); watchWorkspace(null); });
+  ipcMain.handle('workspace:close', (_e, id: number) => { closeWorkspace(id); watchWorkspace(id, null); });
 
   // Files of the workspace
-  ipcMain.handle('file:read', (_e, rel: string) => localized(readText(root(), rel)));
-  ipcMain.handle('file:write', (_e, rel: string, file: FileText) => localized(writeText(root(), rel, file)));
-  ipcMain.handle('file:create', (_e, dirRel: string, name: string, kind: 'file' | 'folder') => localized(create(root(), dirRel, name, kind)));
-  ipcMain.handle('file:rename', (_e, rel: string, name: string) => localized(renameEntry(root(), rel, name)));
-  ipcMain.handle('file:trash', (_e, rel: string) => localized(trash(root(), rel)));
-  ipcMain.handle('tree:menu', (_e, rel: string, kind: TreeNode['kind'] | 'root') => treeMenu(win(), rel, kind));
-  ipcMain.handle('tab:menu', (_e, index: number, count: number) => tabMenu(win(), index, count));
-  ipcMain.handle('format', (_e, _rel: string, text: string) => {
-    const project = currentProject();
+  // Files of the workspaces: keys "<workspace>/<path>" (see fileOf); created and renamed files come back as keys
+  const withId = (id: number) => (rel: string) => `${id}/${rel}`;
+  ipcMain.handle('file:read', (_e, key: string) => { const f = fileOf(key); return localized(readText(f.root, f.rel)); });
+  ipcMain.handle('file:write', (_e, key: string, file: FileText) => { const f = fileOf(key); return localized(writeText(f.root, f.rel, file)); });
+  ipcMain.handle('file:create', (_e, dirKey: string, name: string, kind: 'file' | 'folder') => {
+    const f = fileOf(dirKey);
+    return localized(create(f.root, f.rel, name, kind)).then(withId(f.id));
+  });
+  ipcMain.handle('file:rename', (_e, key: string, name: string) => { const f = fileOf(key); return localized(renameEntry(f.root, f.rel, name)).then(withId(f.id)); });
+  ipcMain.handle('file:trash', (_e, key: string) => { const f = fileOf(key); return localized(trash(f.root, f.rel)); });
+  ipcMain.handle('tree:menu', (_e, key: string, kind: TreeNode['kind'] | 'root' | 'single') => treeMenu(win(), key, kind));
+  ipcMain.handle('tab:menu', (_e, count: number, single: boolean) => tabMenu(win(), count, single));
+  ipcMain.handle('format', (_e, key: string, text: string) => {
+    const project = fileOf(key).project;
     // the marker comments take the form chosen (project, else app settings)
     const style = getSettings().lintMarkerStyle;
-    if (!project) return formatMarkdown(text, { appRules: getSettings().lintRules, writeMarkers: writeMarkers(style, BINDMD_MARKERS) });
     const lint = project.config.lint;
     const custom = { start: lint.start, stop: lint.stop };
     return formatMarkdown(text, {
@@ -273,17 +281,15 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     });
   });
   // warnings of the open file, from its current text (markdownlint if enabled, links)
-  ipcMain.handle('lint', (_e, rel: string, text: string) => {
-    const project = currentProject();
-    if (!project) return [];
+  ipcMain.handle('lint', (_e, key: string, text: string) => {
+    const { project, rel } = fileOf(key);
     const s = getSettings();
     return checkFile(project, rel, text, { markdownlint: s.lint, links: s.linkCheck, appRules: s.lintRules }).map((w) => ({ ...w }));
   });
   ipcMain.handle('lint:defaults', () => defaultLintRules());
   // "Image" dialog: choose an image file (from the folder of the document), copy it next to the document
-  ipcMain.handle('image:pick', async (_e, rel: string) => {
-    const project = currentProject();
-    if (!project) return null;
+  ipcMain.handle('image:pick', async (_e, key: string) => {
+    const { project, rel } = fileOf(key);
     const lang = uiLanguage();
     const r = await dialog.showOpenDialog(win(), {
       title: t(lang, 'imgPickTitle'), defaultPath: join(project.root, dirname(rel)),
@@ -292,9 +298,8 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     if (r.canceled || !r.filePaths[0]) return null;
     return imagePick(project.root, rel, r.filePaths[0]);
   });
-  ipcMain.handle('image:copy', async (_e, rel: string, abs: string) => {
-    const project = currentProject();
-    if (!project) throw new Error(t(uiLanguage(), 'noWorkspace'));
+  ipcMain.handle('image:copy', async (_e, key: string, abs: string) => {
+    const { project, rel } = fileOf(key);
     const dir = join(project.root, dirname(rel));
     const ext = extname(abs);
     const stem = basename(abs, ext);
@@ -309,10 +314,9 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
       }
     }
   });
-  ipcMain.handle('preview', async (_e, rel: string, text: string) => {
-    const project = currentProject();
-    if (!project) throw new Error(t(uiLanguage(), 'noWorkspace'));
-    const r = await renderPreview(project, rel, text, resolveResources(), { imageBase: 'bmd://workspace' });
+  ipcMain.handle('preview', async (_e, key: string, text: string) => {
+    const { id, project, rel } = fileOf(key);
+    const r = await renderPreview(project, rel, text, resolveResources(), { imageBase: `bmd://workspace/${id}` });
     return { html: r.html, warnings: r.warnings.map((w) => ({ ...w })) };
   });
   ipcMain.handle('shell:external', async (_e, url: string) => {
@@ -323,14 +327,13 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     closing = true;
     getWindow()?.close();
   });
-  ipcMain.handle('export', (_e, values?: PrintSettings) => exportFromInterface(win(), values));
+  ipcMain.handle('export', (_e, id: number, values?: PrintSettings) => exportFromInterface(win(), id, values));
 
   // Print panel: save the settings into the configuration, print preview of the settings shown
-  ipcMain.handle('print:save', async (_e, values: PrintSettings, create?: ConfigTarget): Promise<SaveSettingsOutcome> => {
-    const project = currentProject();
+  ipcMain.handle('print:save', async (_e, id: number, values: PrintSettings, create?: ConfigTarget): Promise<SaveSettingsOutcome> => {
     const lang = uiLanguage();
-    if (!project) return { status: 'error', message: t(lang, 'noWorkspace') };
     try {
+      const project = projectOf(id);
       const block = project.singleFile || create?.kind === 'block' || (project.configLayers[0]?.level ?? 'yaml') !== 'yaml';
       const all = getSettings().printSaveAll;
       values = structuredClone(values);
@@ -346,8 +349,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
       const files = await saveConfig(project, values as unknown as Record<string, unknown>, {
         create, comments: configComments(lang), intro: configIntro(lang, block), all,
       });
-      const ws = await reloadWorkspace();
-      if (!ws) return { status: 'error', message: t(lang, 'noWorkspace') };
+      const ws = await reloadWorkspace(id);
       return { status: 'saved', ws, files: files.map((f) => relative(project.root, f).split(sep).join('/')) };
     } catch (e) {
       if (e instanceof ConfigTargetNeeded) return { status: 'needsTarget' };
@@ -355,10 +357,9 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     }
   });
   // "Fix all" of the warnings panel: files on disk are written, open files with unsaved changes get their new text back
-  ipcMain.handle('lint:fixAll', async (_e, files: string[], kinds: string[], texts: Record<string, string>): Promise<FixAllOutcome> => {
-    const project = currentProject();
-    const lang = uiLanguage();
-    if (!project) return { status: 'error', message: t(lang, 'noWorkspace') };
+  ipcMain.handle('lint:fixAll', async (_e, id: number, files: string[], kinds: string[], texts: Record<string, string>): Promise<FixAllOutcome> => {
+    const project = projectOf(id);
+    const root = project.root;
     const s = getSettings();
     const chosen = new Set(kinds);
     const out: Record<string, string> = {};
@@ -367,41 +368,37 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     try {
       for (const rel of files) {
         const open = texts[rel];
-        const file = open === undefined ? await readText(root(), rel) : null;
+        const file = open === undefined ? await readText(root, rel) : null;
         const r = fixFile(project, rel, open ?? file!.text, chosen, { markdownlint: s.lint, appRules: s.lintRules });
         if (!r.fixed) continue;
         fixed += r.fixed;
         changed++;
         if (open !== undefined) out[rel] = r.text;
-        else await writeText(root(), rel, { ...file!, text: r.text });
+        else await writeText(root, rel, { ...file!, text: r.text });
       }
-      const ws = await reloadWorkspace();
-      if (!ws) return { status: 'error', message: t(lang, 'noWorkspace') };
+      const ws = await reloadWorkspace(id);
       return { status: 'done', ws, fixed, files: changed, texts: out };
     } catch (e) {
       return { status: 'error', message: (e as Error).message };
     }
   });
-  ipcMain.handle('print:move', async (_e, to: 'yaml' | 'block'): Promise<SaveSettingsOutcome> => {
-    const project = currentProject();
+  ipcMain.handle('print:move', async (_e, id: number, to: 'yaml' | 'block'): Promise<SaveSettingsOutcome> => {
     const lang = uiLanguage();
-    if (!project) return { status: 'error', message: t(lang, 'noWorkspace') };
     try {
+      const project = projectOf(id);
       const files = await moveConfig(project, to, { intro: { yaml: configIntro(lang, false), block: configIntro(lang, true) } });
-      const ws = await reloadWorkspace();
-      if (!ws) return { status: 'error', message: t(lang, 'noWorkspace') };
+      const ws = await reloadWorkspace(id);
       return { status: 'saved', ws, files: files.map((f) => relative(project.root, f).split(sep).join('/')) };
     } catch (e) {
       return { status: 'error', message: (e as Error).message };
     }
   });
-  ipcMain.handle('print:preview', async (_e, values: PrintSettings): Promise<PrintPreviewOutcome> => {
+  ipcMain.handle('print:preview', async (_e, id: number, values: PrintSettings): Promise<PrintPreviewOutcome> => {
     const lang = uiLanguage();
     if (exporting) return { status: 'error', message: t(lang, 'exportRunning') };
-    const opened = currentProject();
-    if (!opened) return { status: 'error', message: t(lang, 'noWorkspace') };
     exporting = true;
     try {
+      const opened = projectOf(id);
       const project = await withSettings(opened, values as unknown as Record<string, unknown>);
       if (!project.files.length) return { status: 'error', message: t(lang, 'noFiles') };
       const blocked = await blockedMessage(project);
@@ -441,9 +438,8 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     return { status: 'saved', path: out, pages: 0, seconds: 0, warnings: [] };
   });
   // "PDF folder" of the print panel: relative to the root when inside it
-  ipcMain.handle('print:pickFolder', async (_e, current: string) => {
-    const project = currentProject();
-    if (!project) return null;
+  ipcMain.handle('print:pickFolder', async (_e, id: number, current: string) => {
+    const project = projectOf(id);
     const start = join(project.root, current || '.');
     const r = await dialog.showOpenDialog(win(), {
       title: t(uiLanguage(), 'ppOutputDirPick'), defaultPath: start, properties: ['openDirectory', 'createDirectory'],

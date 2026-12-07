@@ -416,3 +416,44 @@ export function replaceText(view: EditorView, next: string): boolean {
   }
   return true;
 }
+
+export type CaseMode = 'lower' | 'upper' | 'sentence' | 'title';
+
+/** Text in one of the case modes: all lower, ALL UPPER, First letter of each sentence (and line), Each Word. */
+export function convertCase(text: string, mode: CaseMode): string {
+  if (mode === 'upper') return text.toUpperCase();
+  const low = text.toLowerCase();
+  if (mode === 'lower') return low;
+  if (mode === 'sentence') {
+    // the first letter of the text, of each line (after its Markdown marks) and after . ! ?
+    return low.replace(/(^[^\p{L}]*|[.!?]\s+[^\p{L}\n]*|\n[^\p{L}\n]*)(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase());
+  }
+  // every word: a letter after anything that is not a letter, a digit or an apostrophe (l'anno -> L'anno)
+  return low.replace(/(^|[^\p{L}\p{N}'’])(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase());
+}
+
+/** Changes the case of the selections (of the word at the cursor when nothing is selected); the text stays selected. */
+export function changeCase(view: EditorView, mode: CaseMode): boolean {
+  const { state } = view;
+  const ranges = state.selection.ranges.map((r) => {
+    if (!r.empty) return { from: r.from, to: r.to };
+    const w = state.wordAt(r.head);
+    return w ? { from: w.from, to: w.to } : null;
+  }).filter((r): r is { from: number; to: number } => !!r);
+  if (!ranges.length) return false;
+  // (ß -> SS: the length can change, the selections follow)
+  let delta = 0;
+  const changes = ranges.map((r) => ({ from: r.from, to: r.to, insert: convertCase(state.sliceDoc(r.from, r.to), mode) }));
+  const selected = changes.map((c) => {
+    const from = c.from + delta;
+    delta += c.insert.length - (c.to - c.from);
+    return EditorSelection.range(from, from + c.insert.length);
+  });
+  view.dispatch({
+    changes,
+    selection: EditorSelection.create(selected),
+    userEvent: 'input.format',
+  });
+  view.focus();
+  return true;
+}

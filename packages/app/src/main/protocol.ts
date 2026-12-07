@@ -1,5 +1,5 @@
 // bmd:// protocol, used by the interface and the live preview:
-//   bmd://workspace/<path>   files of the open workspace (images in the tree and in the preview); only inside its root
+//   bmd://workspace/<id>/<path>   files of an open workspace (images in the tree and in the preview); only inside its root
 //   bmd://app/assets/<file>  bundled assets (preview page, CSS, scripts)
 //   bmd://app/fonts/<file>   bundled fonts
 //   bmd://app/fonts.css      @font-face rules pointing to bmd://app/fonts/
@@ -8,7 +8,7 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { fontFaceCss } from '@bindmd/core';
 import { resolveResources } from './resources.js';
-import { currentProject } from './workspace.js';
+import { isOpen, projectOf } from './workspace.js';
 
 export const SCHEME = 'bmd';
 
@@ -50,9 +50,9 @@ export function handleProtocol() {
     const url = new URL(req.url);
     const path = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
     if (url.hostname === 'workspace') {
-      const project = currentProject();
-      if (!project) return new Response(null, { status: 404 });
-      return serveFrom(project.root, path);
+      const [, id, rest] = /^(\d+)\/(.*)$/s.exec(path) ?? [];
+      if (!id || !isOpen(Number(id))) return new Response(null, { status: 404 });
+      return serveFrom(projectOf(Number(id)).root, rest);
     }
     if (url.hostname === 'app') {
       const res = resolveResources();
