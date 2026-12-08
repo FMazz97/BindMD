@@ -1,5 +1,5 @@
-// Command line: bindmd --export <folder|file.md> [-o <file.pdf>] [--config <file.yaml>] [--as-project] [--keep] [--open]
-// Generates the PDF without showing any window. Exit code 0 on success, 1 on error.
+// Command line: bindmd --export [<folder|file.md>] [-o <file.pdf>] [--config <file.yaml>] [--as-project] [--keep] [--open]
+// Generates the PDF without showing any window (without a folder or file: the current folder). Exit code 0 on success, 1 on error.
 import { shell } from 'electron';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -23,7 +23,11 @@ export function parseArgs(argv: string[]): CliArgs {
   const a: CliArgs = { asProject: false, keep: false, open: false };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
-    if (v === '--export') a.export = argv[++i];
+    if (v === '--export') {
+      // the folder or file is optional: without it, the current folder
+      const next = argv[i + 1];
+      if (next !== undefined && !next.startsWith('-')) { a.export = next; i++; } else a.export = '.';
+    }
     else if (v === '-o' || v === '--output') a.output = argv[++i];
     else if (v === '--config') a.config = argv[++i];
     else if (v === '--as-project') a.asProject = true;

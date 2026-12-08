@@ -1,4 +1,4 @@
-; BindMD: additions to the electron-builder NSIS installer (per user, no administrator rights).
+﻿; BindMD: additions to the electron-builder NSIS installer (per user, no administrator rights).
 ; - a page of options after the folder: .md and .txt associations ("Open with"), the bindmd command in the PATH,
 ;   "Open with BindMD" in the right-click menu;
 ; - the choices are kept in HKCU\Software\BindMD\Installer and applied again by silent updates (electron-updater);
@@ -12,16 +12,20 @@ LangString bmdPageTitle 1033 "Integration with Windows"
 LangString bmdPageTitle 1040 "Integrazione con Windows"
 LangString bmdPageSub 1033 "Choose how BindMD works with files and folders."
 LangString bmdPageSub 1040 "Scegli come BindMD lavora con file e cartelle."
-LangString bmdMd 1033 "Offer BindMD for Markdown files (.md) in $\"Open with$\""
-LangString bmdMd 1040 "Proponi BindMD per i file Markdown (.md) in $\"Apri con$\""
-LangString bmdTxt 1033 "Offer BindMD for text files (.txt) in $\"Open with$\""
-LangString bmdTxt 1040 "Proponi BindMD per i file di testo (.txt) in $\"Apri con$\""
-LangString bmdPath 1033 "Add the bindmd command to the PATH (bindmd <folder>, bindmd --export <folder>)"
-LangString bmdPath 1040 "Aggiungi il comando bindmd al PATH (bindmd <cartella>, bindmd --export <cartella>)"
-LangString bmdCtx 1033 "Add $\"Open with BindMD$\" to the right-click menu of folders and of .md and .txt files"
-LangString bmdCtx 1040 "Aggiungi $\"Apri con BindMD$\" al menu del tasto destro di cartelle e file .md e .txt"
-LangString bmdNote 1033 "To make BindMD the default app, choose it once with $\"Open with$\" > $\"Always use this app$\"."
-LangString bmdNote 1040 "Per rendere BindMD l'app predefinita, sceglila una volta da $\"Apri con$\" > $\"Usa sempre questa app$\"."
+LangString bmdGroupAssoc 1033 "Associations and menus"
+LangString bmdGroupAssoc 1040 "Associazioni e menu"
+LangString bmdGroupCli 1033 "Command line"
+LangString bmdGroupCli 1040 "Riga di comando"
+LangString bmdMd 1033 "Register BindMD in the $\"Open with$\" menu for Markdown files (.md)"
+LangString bmdMd 1040 "Registra BindMD nel menu $\"Apri con$\" per i file Markdown (.md)"
+LangString bmdTxt 1033 "Register BindMD in the $\"Open with$\" menu for text files (.txt)"
+LangString bmdTxt 1040 "Registra BindMD nel menu $\"Apri con$\" per i file di testo (.txt)"
+LangString bmdCtx 1033 "Add $\"Open with BindMD$\" to the context menu of files (.md, .txt) and folders"
+LangString bmdCtx 1040 "Aggiungi $\"Apri con BindMD$\" al menu contestuale di file (.md, .txt) e cartelle"
+LangString bmdPath 1033 "Add BindMD to the PATH (for use from the terminal)"
+LangString bmdPath 1040 "Aggiungi BindMD al PATH (per l'uso da terminale)"
+LangString bmdNote 1033 "To make BindMD the default app, right-click a .md or .txt file, choose $\"Open with$\" > $\"BindMD$\" and select $\"Always$\"."
+LangString bmdNote 1040 "Per impostare BindMD come app predefinita, fai clic destro su un file .md o .txt, scegli $\"Apri con...$\" > $\"BindMD$\" e seleziona $\"Sempre$\"."
 LangString bmdOpenWith 1033 "Open with BindMD"
 LangString bmdOpenWith 1040 "Apri con BindMD"
 LangString bmdMdType 1033 "Markdown document"
@@ -76,6 +80,7 @@ LangString bmdTxtType 1040 "Documento di testo"
   Var bmdBoxTxt
   Var bmdBoxPath
   Var bmdBoxCtx
+  Var bmdBold
 
   ; Choices of the last installation, or the defaults (.md yes, .txt no, PATH yes, menu yes)
   !macro customInit
@@ -107,15 +112,23 @@ LangString bmdTxtType 1040 "Documento di testo"
       !insertmacro MUI_HEADER_TEXT "$(bmdPageTitle)" "$(bmdPageSub)"
       nsDialogs::Create 1018
       Pop $0
-      ${NSD_CreateCheckbox} 0 0u 100% 14u "$(bmdMd)"
+      ; small bold titles over the two groups
+      CreateFont $bmdBold "$(^Font)" "$(^FontSize)" 700
+      ${NSD_CreateLabel} 0 0u 100% 10u "$(bmdGroupAssoc)"
+      Pop $0
+      SendMessage $0 ${WM_SETFONT} $bmdBold 0
+      ${NSD_CreateCheckbox} 8u 12u -8u 12u "$(bmdMd)"
       Pop $bmdBoxMd
-      ${NSD_CreateCheckbox} 0 18u 100% 14u "$(bmdTxt)"
+      ${NSD_CreateCheckbox} 8u 26u -8u 12u "$(bmdTxt)"
       Pop $bmdBoxTxt
-      ${NSD_CreateCheckbox} 0 36u 100% 14u "$(bmdPath)"
-      Pop $bmdBoxPath
-      ${NSD_CreateCheckbox} 0 54u 100% 22u "$(bmdCtx)"
+      ${NSD_CreateCheckbox} 8u 40u -8u 12u "$(bmdCtx)"
       Pop $bmdBoxCtx
-      ${NSD_CreateLabel} 0 90u 100% 24u "$(bmdNote)"
+      ${NSD_CreateLabel} 0 62u 100% 10u "$(bmdGroupCli)"
+      Pop $0
+      SendMessage $0 ${WM_SETFONT} $bmdBold 0
+      ${NSD_CreateCheckbox} 8u 74u -8u 12u "$(bmdPath)"
+      Pop $bmdBoxPath
+      ${NSD_CreateLabel} 0 112u 100% 24u "$(bmdNote)"
       Pop $0
       ${if} $bmdOptMd == "1"
         ${NSD_Check} $bmdBoxMd

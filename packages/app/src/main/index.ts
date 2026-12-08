@@ -1,5 +1,7 @@
 import { app, BrowserWindow, ipcMain, Menu, screen, shell, type MenuItemConstructorOptions } from 'electron';
 import { computeGeometry, DEFAULTS } from '@bindmd/core';
+import { readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs, runExport } from './cli.js';
 import { applyTheme, guardClose, open, registerIpc, uiLanguage } from './ipc.js';
@@ -24,6 +26,17 @@ function argsOf(commandLine: string[]): string[] {
 const args = parseArgs(argsOf(process.argv));
 
 if (args.export) {
+  // Its own folder for the browser data (cache, storage): the profile may be in use by an open BindMD window, and
+  // Chromium would print errors about the locked cache; the settings stay in the usual profile
+  const session = join(tmpdir(), `BindMD-export-${process.pid}`);
+  app.setPath('sessionData', session);
+  app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
+  // folders of earlier exports (still locked while they run: those stay)
+  for (const name of readdirSync(tmpdir())) {
+    if (/^BindMD-export-\d+$/.test(name) && name !== `BindMD-export-${process.pid}`) {
+      try { rmSync(join(tmpdir(), name), { recursive: true, force: true }); } catch { /* in use */ }
+    }
+  }
   // Headless export: no window, no single-instance lock
   app.whenReady().then(async () => {
     const code = await runExport(args);

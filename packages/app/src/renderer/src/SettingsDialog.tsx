@@ -1,8 +1,8 @@
 // Application settings (saved in the user's profile, never in the project).
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { FONT_SIZES, type AppSettings, type LanguageSetting, type ThemeSetting } from '../../shared/types';
 import { IconClose } from './icons';
-import { useT } from './i18n';
+import { LanguageContext, useT } from './i18n';
 import { RuleList } from './RuleList';
 import { MarkerChoice } from './MarkerChoice';
 
@@ -15,7 +15,19 @@ interface Props {
 }
 
 type Flag = 'autosave' | 'scrollSync' | 'previewCodeColors' | 'lint' | 'linkCheck' | 'treeShowOtherFiles' | 'treeOpenOtherFolders' | 'openPdfAfterExport' | 'autoUpdate';
-const FLAGS: Flag[] = ['autosave', 'scrollSync', 'previewCodeColors', 'lint', 'linkCheck', 'treeShowOtherFiles', 'treeOpenOtherFolders', 'openPdfAfterExport', 'autoUpdate'];
+
+/** Guide of BindMD on GitHub, in the language of the interface */
+const README = { en: 'https://github.com/FMazz97/BindMD/blob/main/README.md', it: 'https://github.com/FMazz97/BindMD/blob/main/README-it.md' };
+
+/** A group of settings under a small title */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="settings-group">
+      <div className="settings-group-title">{title}</div>
+      {children}
+    </section>
+  );
+}
 
 /** markdownlint rules on or off: the user's choices are kept only where they differ from the defaults. */
 function LintRules({ settings, onChange }: Pick<Props, 'settings' | 'onChange'>) {
@@ -42,7 +54,17 @@ function LintRules({ settings, onChange }: Pick<Props, 'settings' | 'onChange'>)
 
 export function SettingsDialog({ settings, version, platform, onChange, onClose }: Props) {
   const t = useT();
+  const lang = useContext(LanguageContext);
   const [page, setPage] = useState<'main' | 'rules'>('main');
+  const flag = (k: Flag, extra?: ReactNode) => (
+    <div key={k} className="check-row">
+      <label className="check">
+        <input type="checkbox" checked={settings[k]} onChange={(e) => onChange({ [k]: e.target.checked })} />
+        {t(k)}
+      </label>
+      {extra}
+    </div>
+  );
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -61,49 +83,54 @@ export function SettingsDialog({ settings, version, platform, onChange, onClose 
           <button className="btn icon small" onClick={onClose} title={t('dismiss')}><IconClose /></button>
         </div>
         {page === 'main' ? (
-          <div className="dialog-body">
-            <label className="field">
-              {t('language')}
-              <select value={settings.language} onChange={(e) => onChange({ language: e.target.value as LanguageSetting })}>
-                <option value="system">{t('system')}</option>
-                <option value="it">Italiano</option>
-                <option value="en">English</option>
-              </select>
-            </label>
-            <label className="field">
-              {t('theme')}
-              <select value={settings.theme} onChange={(e) => onChange({ theme: e.target.value as ThemeSetting })}>
-                <option value="system">{t('system')}</option>
-                <option value="light">{t('light')}</option>
-                <option value="dark">{t('dark')}</option>
-              </select>
-            </label>
-            <label className="field">
-              {t('editorFontSize')}
-              <select value={settings.editorFontSize} onChange={(e) => onChange({ editorFontSize: Number(e.target.value) })}>
-                {FONT_SIZES.map((n) => <option key={n} value={n}>{n} px</option>)}
-              </select>
-            </label>
-            {FLAGS.map((k) => (
-              <div key={k} className="check-row">
-                <label className="check">
-                  <input type="checkbox" checked={settings[k]} onChange={(e) => onChange({ [k]: e.target.checked })} />
-                  {t(k)}
-                </label>
-                {k === 'lint' && (
-                  <button className="btn small" disabled={!settings.lint} onClick={() => setPage('rules')}>{t('lintRules')}</button>
-                )}
-              </div>
-            ))}
-            {platform === 'win32' && (
-              <>
-                <div className="field top">
+          <div className="dialog-body settings">
+            <Group title={t('settingsGroupGeneral')}>
+              <label className="field">
+                {t('language')}
+                <select value={settings.language} onChange={(e) => onChange({ language: e.target.value as LanguageSetting })}>
+                  <option value="system">{t('system')}</option>
+                  <option value="it">Italiano</option>
+                  <option value="en">English</option>
+                </select>
+              </label>
+              <label className="field">
+                {t('theme')}
+                <select value={settings.theme} onChange={(e) => onChange({ theme: e.target.value as ThemeSetting })}>
+                  <option value="system">{t('system')}</option>
+                  <option value="light">{t('light')}</option>
+                  <option value="dark">{t('dark')}</option>
+                </select>
+              </label>
+              <label className="field">
+                {t('editorFontSize')}
+                <select value={settings.editorFontSize} onChange={(e) => onChange({ editorFontSize: Number(e.target.value) })}>
+                  {FONT_SIZES.map((n) => <option key={n} value={n}>{n} px</option>)}
+                </select>
+              </label>
+            </Group>
+            <Group title={t('settingsGroupEditor')}>
+              {flag('autosave')}
+              {flag('scrollSync')}
+              {flag('previewCodeColors')}
+            </Group>
+            <Group title={t('settingsGroupChecks')}>
+              {flag('lint', <button className="btn small" disabled={!settings.lint} onClick={() => setPage('rules')}>{t('lintRules')}</button>)}
+              {flag('linkCheck')}
+            </Group>
+            <Group title={t('settingsGroupTree')}>
+              {flag('treeShowOtherFiles')}
+              {flag('treeOpenOtherFolders')}
+            </Group>
+            <Group title={t('settingsGroupSystem')}>
+              {flag('openPdfAfterExport')}
+              {flag('autoUpdate')}
+              {platform === 'win32' && (
+                <div className="check-row">
                   <span>{t('defaultApps')}</span>
                   <button className="btn small" onClick={() => void window.bindmd.openDefaultApps()}>{t('defaultAppsOpen')}</button>
                 </div>
-                <div className="hint">{t('defaultAppsHint')}</div>
-              </>
-            )}
+              )}
+            </Group>
           </div>
         ) : (
           <div className="dialog-body">
@@ -115,7 +142,10 @@ export function SettingsDialog({ settings, version, platform, onChange, onClose 
             <button className="btn" disabled={!Object.keys(settings.lintRules).length} onClick={() => onChange({ lintRules: {} })}>{t('lintRulesReset')}</button>
           </div>
         ) : (
-          <div className="dialog-foot">BindMD · {t('version', version)}</div>
+          <div className="dialog-foot">
+            BindMD · {t('version', version)} ·{' '}
+            <button className="btn link" title={t('guideTip')} onClick={() => void window.bindmd.openExternal(README[lang])}>{t('guide')}</button>
+          </div>
         )}
       </div>
     </div>

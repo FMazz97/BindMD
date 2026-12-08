@@ -1,15 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-<!-- BindMD icon: a crimson down arrow (Markdown -> PDF, VS Code style with the notch on top) holding a cream B,
-     whose spine has three cuts like a binding (the middle one two thirds long). PNG and ICO: npm run icons -->
+<!-- BindMD icon: a down arrow (Markdown -> PDF, VS Code style with the notch on top), blue at the top and violet
+     at the tip, holding a white B whose spine has three cuts like a binding (the middle one two thirds long).
+     PNG and ICO: npm run icons -->
 <defs>
- <linearGradient id="ar" gradientUnits="userSpaceOnUse" x1="60" y1="14" x2="196" y2="244"><stop offset="0" stop-color="#e0606f"/><stop offset="0.5" stop-color="#c03548"/><stop offset="1" stop-color="#8f1f33"/></linearGradient>
- <linearGradient id="bc" gradientUnits="userSpaceOnUse" x1="80" y1="30" x2="220" y2="220"><stop offset="0" stop-color="#fbf7ef"/><stop offset="1" stop-color="#e3dccd"/></linearGradient>
+ <linearGradient id="ar" gradientUnits="userSpaceOnUse" x1="60" y1="14" x2="196" y2="244"><stop offset="0" stop-color="#4f86ff"/><stop offset="0.5" stop-color="#6a5cf6"/><stop offset="1" stop-color="#7c3aed"/></linearGradient>
+ <linearGradient id="bc" gradientUnits="userSpaceOnUse" x1="80" y1="30" x2="220" y2="220"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ece9f7"/></linearGradient>
 </defs>
 <path d="M68 14 L128 38 L188 14 V130 H238 L128 244 L18 130 H68 Z" fill="url(#ar)" stroke="url(#ar)" stroke-width="8" stroke-linejoin="round"/>
-<g transform="translate(134 122) scale(0.72) translate(-156 -126)">
+<g transform="translate(134 119) scale(0.72) translate(-156 -126)">
 <path d="M106 56 H160 a34 34 0 0 1 0 68 H106 M106 124 H170 a36 36 0 0 1 0 72 H106" fill="none" stroke="url(#bc)" stroke-width="36" stroke-linejoin="round"/>
 <rect x="88" y="38" width="36" height="176" rx="4" fill="url(#bc)"/>
 </g>
 <!-- binding: three cuts through the spine, the middle one shorter -->
-<g transform="translate(134 122) scale(0.72) translate(-156 -126)"><rect x="84" y="84" width="44" height="8" fill="url(#ar)"/><rect x="84" y="122" width="28" height="8" fill="url(#ar)"/><rect x="84" y="160" width="44" height="8" fill="url(#ar)"/></g>
+<g transform="translate(134 119) scale(0.72) translate(-156 -126)"><rect x="84" y="84" width="44" height="8" fill="url(#ar)"/><rect x="84" y="122" width="28" height="8" fill="url(#ar)"/><rect x="84" y="160" width="44" height="8" fill="url(#ar)"/></g>
 </svg>

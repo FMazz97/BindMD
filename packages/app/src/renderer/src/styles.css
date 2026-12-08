@@ -570,3 +570,10 @@ body.resizing iframe { pointer-events: none; }
 .fix-files { display: flex; flex-wrap: wrap; gap: 2px 12px; font: 11px "JetBrains Mono", Consolas, monospace; color: var(--fg-muted); }
 .fix-total { flex: 1; margin: 0 !important; }
 .warnings-head .fix-all-btn { margin-left: 8px; }
+
+/* Settings: groups under a small title */
+.dialog-body.settings { gap: 16px; }
+.settings-group { display: grid; gap: 8px; }
+.settings-group + .settings-group { padding-top: 12px; border-top: 1px solid var(--border-muted); }
+.settings-group-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); }
+.dialog-foot .btn.link { font-size: 12px; }

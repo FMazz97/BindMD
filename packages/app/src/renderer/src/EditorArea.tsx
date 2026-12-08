@@ -8,7 +8,7 @@ import type { ConfirmRequest } from './ConfirmDialog';
 import { t as translate } from '../../shared/i18n';
 import { warningText } from '../../shared/warnings';
 import { editorExtensions, phrasesCompartment, phrasesFor, yamlExtensions } from './editor/extensions';
-import { anchors, editorHeadings, mapPosition, normalize, type Anchor, type PreviewHeading } from './editor/sync';
+import { anchors, editorHeadings, normalize, syncScroll, type Anchor, type PreviewHeading } from './editor/sync';
 import { IconArrow, IconClose, IconFile, IconImage, IconMarkdown } from './icons';
 import { useT } from './i18n';
 import { Preview, type PreviewHandle } from './Preview';
@@ -234,7 +234,9 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     const v = view.current;
     if (!v || !propsRef.current.settings.scrollSync) return;
     ignorePreviewScroll.current = Date.now() + 250;
-    preview.current?.scrollTo(mapPosition(getAnchors(), v.scrollDOM.scrollTop, 'editor'));
+    const d = v.scrollDOM;
+    preview.current?.scrollTo(syncScroll(getAnchors(), 'editor', d.scrollTop, { viewport: d.clientHeight, total: d.scrollHeight },
+      { viewport: preview.current.viewportHeight() || d.clientHeight }));
   }, []);
 
   // ---------- autosave ----------
@@ -325,6 +327,8 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
 
   const extensions = useMemo(() => [...editorExtensions({
     onDocChanged: (v) => onDocChangedRef.current(v),
+    // the editor measured lines it had only estimated: the pairs of headings are computed again at the next sync
+    onHeightChanged: () => { anchorCache.current = null; },
     onOpenLink: (url) => openLinkRef.current(url),
     onFormat: () => formatRef.current(),
   }, propsRef.current.lang),
@@ -699,6 +703,20 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     return () => window.removeEventListener('keydown', onKey);
   }, [save, closeTab, activate]);
 
+  // Hidden side for the text files (.txt): the preview starts hidden every time one becomes the active tab, and
+  // what is done there does not change the other files, which share one state (hidden preview for a .md is hidden
+  // for an .svg too)
+  type Pane = 'editor' | 'preview' | null;
+  const lastActive = useRef(active);
+  const activation = useRef(0);
+  if (lastActive.current !== active) { lastActive.current = active; activation.current++; }
+  const [txtPane, setTxtPane] = useState<{ at: number; side: Pane }>({ at: -1, side: 'preview' });
+  const activeIsTxt = !!active && docs.current.get(active)?.kind === 'md' && /\.txt$/i.test(active);
+  const pane: Pane = activeIsTxt ? (txtPane.at === activation.current ? txtPane.side : 'preview') : collapsed;
+  const setPane = (side: Pane) => {
+    if (activeIsTxt) setTxtPane({ at: activation.current, side }); else setCollapsed(side);
+  };
+
   // Splitter between editor and preview. Each side stops at its smallest width (editor: its first row of buttons;
   // preview: 20%); dragging on until the side would be 10% of that width hides it in a thin bar. The split of the
   // start of the drag comes back when the side opens again.
@@ -708,8 +726,8 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     const box = panes.current!.getBoundingClientRect();
     const target = e.currentTarget as HTMLElement;
     const startSplit = split;
-    const startCollapsed = collapsed;
-    let state = collapsed;
+    const startCollapsed = pane;
+    let state = pane;
     target.classList.add('dragging');
     document.body.classList.add('resizing');
     const move = (ev: MouseEvent) => {
@@ -718,7 +736,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
       const minP = w * PREVIEW_MIN;
       const minE = Math.min(editorMin, w - minP);
       state = x <= minE * COLLAPSE_AT ? 'editor' : w - x <= minP * COLLAPSE_AT ? 'preview' : null;
-      setCollapsed(state);
+      setPane(state);
       if (!state) setSplit(Math.min(w - minP, Math.max(minE, x)) / w);
     };
     const up = () => {
@@ -732,10 +750,10 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     window.addEventListener('mouseup', up);
   };
   /** Buttons of the splitter and of the bars: hide a side, or open the hidden one again */
-  const collapse = (side: 'editor' | 'preview') => { restoreSplit.current = split; setCollapsed(side); };
-  const expand = () => { setSplit(restoreSplit.current); setCollapsed(null); };
+  const collapse = (side: 'editor' | 'preview') => { restoreSplit.current = split; setPane(side); };
+  const expand = () => { setSplit(restoreSplit.current); setPane(null); };
   // an editor shown again measures itself
-  useEffect(() => { if (collapsed !== 'editor') view.current?.requestMeasure(); }, [collapsed]);
+  useEffect(() => { if (pane !== 'editor') view.current?.requestMeasure(); }, [pane]);
 
   // ---------- tab strip: scrolling (arrows, wheel, position bar), reordering by dragging, menu ----------
   const tabsBox = useRef<HTMLDivElement>(null);
@@ -836,12 +854,12 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   const both = isMd || isSvg;
   const isText = both || activeDoc?.kind === 'yaml';
   const columns = !both ? '1fr 0 0'
-    : collapsed === 'editor' ? `${BAR_PX}px ${SPLITTER_PX}px 1fr`
-      : collapsed === 'preview' ? `1fr ${SPLITTER_PX}px ${BAR_PX}px`
+    : pane === 'editor' ? `${BAR_PX}px ${SPLITTER_PX}px 1fr`
+      : pane === 'preview' ? `1fr ${SPLITTER_PX}px ${BAR_PX}px`
         : `minmax(${isMd ? editorMin : SVG_EDITOR_MIN}px, ${split}fr) ${SPLITTER_PX}px minmax(0, ${1 - split}fr)`;
   // hide a side: two small buttons side by side across the splitter, at its top; gone while a side is hidden (its
   // bar opens it again)
-  const toggles = !collapsed && (
+  const toggles = !pane && (
     <div className="pane-toggles" onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); }} onDoubleClick={(e) => e.stopPropagation()}>
       <button title={t('collapseEditor')} onClick={() => collapse('editor')}><IconArrow dir="left" /></button>
       <button title={t('collapsePreview')} onClick={() => collapse('preview')}><IconArrow dir="right" /></button>
@@ -911,12 +929,12 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
         </div>
       )}
       <div ref={panes} className="panes" style={{ gridTemplateColumns: columns, display: isText ? 'grid' : 'none' }}>
-        <div className={`editor-col${both && collapsed === 'editor' ? ' collapsed' : ''}`}>
-          {both && collapsed === 'editor' && (
+        <div className={`editor-col${both && pane === 'editor' ? ' collapsed' : ''}`}>
+          {both && pane === 'editor' && (
             <button className="pane-bar" title={t('expandEditor')} onClick={expand}><IconArrow dir="right" /><span>{t('paneEditor')}</span></button>
           )}
           {isMd && <FormatBar view={() => view.current} onFormat={formatDocument} onImage={openImageDialog} markers={() => markersOf(activeRef.current)}
-            onMinWidth={setEditorMin} endSpace={collapsed ? 0 : 24} />}
+            onMinWidth={setEditorMin} endSpace={pane ? 0 : 24} />}
           {isSvg && <div className="format-bar svg-bar"><span className="svg-label">SVG</span></div>}
           <div ref={host} className="editor-host" style={{ ['--editor-font-size' as string]: `${settings.editorFontSize}px` }}
             onKeyDown={(e) => {
@@ -928,10 +946,10 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
               fontStep(dir);
             }} />
         </div>
-        <div className="splitter" onMouseDown={startResize} onDoubleClick={() => { setCollapsed(null); setSplit(0.5); }}
+        <div className="splitter" onMouseDown={startResize} onDoubleClick={() => { setPane(null); setSplit(0.5); }}
           style={both ? undefined : { display: 'none' }}>{toggles}</div>
-        <div className={`preview-host${collapsed === 'preview' ? ' collapsed' : ''}${isSvg ? ' svg' : ''}`} style={both ? undefined : { display: 'none' }}>
-          {collapsed === 'preview' && (
+        <div className={`preview-host${pane === 'preview' ? ' collapsed' : ''}${isSvg ? ' svg' : ''}`} style={both ? undefined : { display: 'none' }}>
+          {pane === 'preview' && (
             <button className="pane-bar" title={t('expandPreview')} onClick={expand}><IconArrow dir="left" /><span>{t('panePreview')}</span></button>
           )}
           {isSvg && <div className="svg-preview"><img src={svgUrl(svgText)} alt={activeDoc?.path} /></div>}
@@ -946,7 +964,9 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
               const v = view.current;
               if (!v || !propsRef.current.settings.scrollSync || Date.now() < ignorePreviewScroll.current) return;
               ignoreEditorScroll.current = Date.now() + 250;
-              v.scrollDOM.scrollTop = mapPosition(getAnchors(), top, 'preview');
+              const ph = preview.current?.viewportHeight() || v.scrollDOM.clientHeight;
+              v.scrollDOM.scrollTop = syncScroll(getAnchors(), 'preview', top, { viewport: ph, total: previewLayout.current.height },
+                { viewport: v.scrollDOM.clientHeight });
             }}
             onOpen={(file, frag) => openLinkRef.current('/' + file + (frag ? '#' + frag : ''))}
             onExternal={(url) => void api.openExternal(url)}

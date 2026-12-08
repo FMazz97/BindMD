@@ -73,3 +73,28 @@ export function mapPosition(list: Anchor[], y: number, from: 'editor' | 'preview
   }
   return y;
 }
+
+/** Height of the line looked at, as a fraction of the visible area from the top: the two sides are aligned there. */
+export const FOCUS = 0.25;
+
+/**
+ * Where the aligned line sits in the visible area (fraction from the top): FOCUS in the middle of the document,
+ * going to 0 at the very top and to 1 at the very bottom, so both sides start and end together.
+ */
+export function focusAt(scroll: number, viewport: number, total: number): number {
+  if (viewport <= 0) return 0;
+  const max = Math.max(0, total - viewport);
+  if (scroll < FOCUS * viewport) return Math.max(0, scroll / viewport);
+  if (max - scroll < (1 - FOCUS) * viewport) return Math.min(1, 1 - (max - scroll) / viewport);
+  return FOCUS;
+}
+
+/**
+ * Scroll position of the other side: the line at the focus height of the side scrolled (`from`) is brought to the
+ * same height of the other side.
+ */
+export function syncScroll(list: Anchor[], from: 'editor' | 'preview', scroll: number,
+  src: { viewport: number; total: number }, dst: { viewport: number }): number {
+  const f = focusAt(scroll, src.viewport, src.total);
+  return Math.max(0, mapPosition(list, scroll + f * src.viewport, from) - f * dst.viewport);
+}

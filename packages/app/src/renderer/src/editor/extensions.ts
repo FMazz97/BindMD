@@ -245,6 +245,8 @@ export interface EditorCallbacks {
   onOpenLink: (url: string) => void;
   /** Alt+Shift+F: automatic formatting of the document */
   onFormat: (view: EditorView) => void;
+  /** Line heights changed (lines measured after scrolling, wrapping, folding): positions computed earlier are stale */
+  onHeightChanged?: () => void;
 }
 
 /** Extensions shared by all the editor tabs. */
@@ -278,7 +280,10 @@ export function editorExtensions(cb: EditorCallbacks, lang: Language): Extension
       { key: 'Shift-Alt-f', run: (v) => { cb.onFormat(v); return true; }, preventDefault: true }, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab]),
     ctrlClickLinks(cb.onOpenLink),
     linkTooltip(cb.onOpenLink),
-    EditorView.updateListener.of((u) => { if (u.docChanged) cb.onDocChanged(u.view); }),
+    EditorView.updateListener.of((u) => {
+      if (u.docChanged) cb.onDocChanged(u.view);
+      if (u.heightChanged || u.geometryChanged) cb.onHeightChanged?.();
+    }),
     editorTheme,
   ];
 }

@@ -12,6 +12,8 @@ export interface PreviewHandle {
   render(html: string, scrollTop?: number): void;
   scrollTo(top: number): void;
   reveal(frag: string): void;
+  /** Height of the visible part of the page */
+  viewportHeight(): number;
 }
 
 interface Props {
@@ -52,6 +54,7 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview(props, 
     },
     scrollTo: (top) => post({ type: 'scrollTo', top }),
     reveal: (frag) => post({ type: 'reveal', frag }),
+    viewportHeight: () => frame.current?.clientHeight ?? 0,
   }), []);
 
   useEffect(() => {

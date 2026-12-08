@@ -9,13 +9,14 @@ import { getSettings } from './settings.js';
 export function startUpdater(getWindow: () => BrowserWindow | null) {
   if (!app.isPackaged || process.env.BINDMD_NO_UPDATE || !getSettings().autoUpdate) return;
   const { autoUpdater } = electronUpdater;
+  // no log of its own on the console (it would show up in the terminal of `bindmd`): only short messages below
+  autoUpdater.logger = null;
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   // "Restart now": the window closes as usual (with the question about unsaved changes, which can cancel it);
   // once BindMD quits the installer runs silently and starts it again
   let restart = false;
   app.on('will-quit', () => { if (restart) autoUpdater.quitAndInstall(true, true); });
-  autoUpdater.on('error', (e) => console.error('Update:', e?.message ?? e));
   autoUpdater.on('update-downloaded', async (info) => {
     const lang = uiLanguage();
     const win = getWindow();
@@ -35,5 +36,7 @@ export function startUpdater(getWindow: () => BrowserWindow | null) {
     if (w) w.close();
     else app.quit();
   });
-  autoUpdater.checkForUpdates().catch((e) => console.error('Update check:', e?.message ?? e));
+  // no release published yet, no network, GitHub not reachable: nothing to say, the next start tries again
+  autoUpdater.on('error', () => {});
+  autoUpdater.checkForUpdates().catch(() => {});
 }
