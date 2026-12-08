@@ -1,0 +1,103 @@
+# Getting started
+
+[← Back to the README](../../README.md) · [Italiano](../it/primi-passi.md)
+
+This page explains the main window, the difference between a single file and a project, and how to get the first PDF.
+
+## Opening something
+
+At start BindMD shows the welcome screen with the last 10 files and folders opened. A file or folder can be opened in several ways:
+
+- **Open file** (Ctrl+O): a `.md` or `.txt` file;
+- **Open folder** (Ctrl+Shift+O): a folder with Markdown files;
+- dragging files or folders onto the window;
+- from Windows: double click (if BindMD is the default app), **Open with › BindMD**, or the right-click entry **Open with BindMD**;
+- from a terminal: `bindmd <folder or file>`.
+
+What is opened is **added** to what is already open: several projects and files can stay open together, each with its own section in the sidebar. Opening the same thing again only reloads it.
+
+BindMD runs as a single instance: a file opened from Windows while BindMD is running goes to the window already open.
+
+## The main window
+
+```text
+┌───────────────────────────────────────────────────────────────────────┐
+│ Open file · Open folder · Save · Undo · Redo          Print… · ⚙      │  toolbar
+├──────────────┬───────────────────────────────┬────────────────────────┤
+│ Project      │ README.md × │ 01-intro.md ×   │                        │  tabs
+│ My guide     ├───────────────────────────────┤                        │
+│ 1.2.0 · 4 f. │ B I <> {} Aa ❝ ⊞ 🖼 • 1. ☐ …   │      Live preview      │  formatting bar
+│──────────────│                               │                        │
+│ ▾ chapters   │        Editor                 │                        │
+│   01-intro.md│                               │                        │
+│   02-use.md  │                               │                        │
+├──────────────┴───────────────────────────────┴────────────────────────┤
+│ Warnings (2)   02-use.md  14  Spaces inside code span   [Fix] [Turn off]│  warnings panel
+└───────────────────────────────────────────────────────────────────────┘
+```
+
+| Area | Purpose |
+| --- | --- |
+| Toolbar | Open, **Save** (active tab only, like Ctrl+S), **Undo** / **Redo**; on the right **Print…** (Ctrl+P) and **Settings** (Ctrl+,) |
+| Sidebar | For each open project or file: a summary (type, title, version, files in the PDF, where the settings come from) and the file tree |
+| Tabs | One per open file; a dot marks unsaved changes |
+| Formatting bar | Buttons that write Markdown (see [Editor and preview](editor.md)) |
+| Editor | The text of the file, with Markdown colors |
+| Preview | The document as it will look in the PDF, updated while typing |
+| Warnings panel | Broken links, configuration problems, optional markdownlint rules (see [Warnings and formatting](warnings.md)) |
+
+Editor and preview are separated by a bar that can be dragged; dragging it to the end hides one side. A double click on the bar splits them in half again.
+
+## Single file or project
+
+BindMD works in two ways.
+
+| | Single file | Project |
+| --- | --- | --- |
+| What it is | One `.md` or `.txt` file | A folder with one or more `.md` files, also in subfolders |
+| Tree | Only that file | All the folder |
+| PDF | That file | All the `.md` files of the folder, in print order, as one document |
+| Settings | A `<!--bindmd` block at the top of the file | `bindmd.yaml` in the folder, or blocks in the files |
+
+A file opened on its own opens as a single file, with two exceptions that open the whole folder as a project:
+
+- the folder contains `bindmd.yaml`;
+- the file is a **main file** (`README.md`, `LEGGIMI.md`, `index.md` or `indice.md`) and starts with a `<!--bindmd` block.
+
+The button **Open the folder as a project**, at the top of the tree of a single file, switches to the project at any time. The other way round, right-click a tab and choose **Open as single file**.
+
+### Which files go in the PDF of a project
+
+Unless the order is set by hand, BindMD takes:
+
+1. the main file of the root first (`README.md`, then `LEGGIMI.md`, `index.md`, `indice.md`), then the other `.md` files of the root;
+2. then every subfolder with the same rule: main files first, then files, then subfolders;
+3. in natural order (`2-...` before `10-...`), ignoring upper and lower case;
+4. leaving out hidden folders (such as `.git`) and `node_modules`.
+
+`.txt` files are not included automatically but can be added by name. In the tree, `.md` files not included in the PDF are shown in grey italics.
+
+Order and exclusions can be changed by dragging in the print panel (see [PDF export](pdf-export.md#files-and-print-order)).
+
+## The first PDF
+
+1. Open a file or a folder.
+2. Press **Ctrl+P** (or click **Print…**). A double click on the project summary in the sidebar opens the same panel.
+3. On the **Document** page, check the title. When empty, BindMD uses the first `# heading` of the main file (or of the file), otherwise the folder name.
+4. Optionally adjust cover, table of contents, page size, header and footer.
+5. Click **Print preview** to see the whole PDF, or **Generate PDF…** to save it directly.
+6. Choose where to save it. The proposed name is `<Title>_<Version>.pdf`.
+
+A progress window shows the five stages (converting the files, laying out the pages, table of contents page numbers, final print, header and footer). At the end the PDF opens in the default reader; this can be turned off in the settings.
+
+The print settings are used even if not saved. To keep them for next time, click **Save settings** in the panel: the first time, BindMD asks whether to write them into `bindmd.yaml` or into a block at the top of the main file (see [Configuration](configuration.md)).
+
+## Closing
+
+- **Ctrl+W** closes the active tab, the middle click closes any tab.
+- The **×** in the project summary (or **Ctrl+Q**) closes the project of the active file.
+- When something has unsaved changes, a dialog lists the files, grouped by project and folder, each with a checkbox: **Save chosen**, **Don't save** or **Cancel**.
+
+---
+
+Previous: [Installation](installation.md) · Next: [Markdown basics](markdown-basics.md)
