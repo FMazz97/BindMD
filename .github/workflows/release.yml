@@ -1,5 +1,6 @@
-# Release: on a tag vX.Y.Z builds the installer and uploads it, with latest.yml for electron-updater, to a draft
-# release on GitHub. The draft is published by hand after trying the installer; only then do the installed apps see it.
+# Release: on a tag vX.Y.Z builds the installer and uploads it, with its blockmap and latest.yml for electron-updater,
+# to a draft release on GitHub. The draft is published by hand after trying the installer; only then do the installed
+# apps see it.
 name: Release
 on:
   push:
@@ -21,7 +22,16 @@ jobs:
       - name: Resources (Pandoc and fonts, SHA-256 verified)
         run: npm run fetch-resources
       - run: npm run check
-      - name: Installer and draft release
-        run: npm run release
+      - name: Installer
+        run: npm run dist
+      # One step creates the draft with all the files: electron-builder uploading them by itself (--publish always)
+      # creates one draft per file when the release does not exist yet
+      - name: Draft release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cd packages/app/dist
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$version" --generate-notes \
+            "BindMD-Setup-$version.exe" "BindMD-Setup-$version.exe.blockmap" latest.yml

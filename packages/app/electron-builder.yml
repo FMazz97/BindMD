@@ -1,4 +1,5 @@
-# Windows installer (NSIS, per user) and publication on GitHub Releases for electron-updater.
+# Windows installer (NSIS, per user). The publish block tells electron-updater where to look for updates (it ends up in
+# resources/app-update.yml); the upload to GitHub Releases is done by .github/workflows/release.yml.
 # Build: npm run dist (from the repository root; needs npm run fetch-resources first). Output in packages/app/dist.
 appId: io.github.fmazz97.bindmd
 productName: BindMD
@@ -49,4 +50,3 @@ publish:
   provider: github
   owner: FMazz97
   repo: BindMD
-  releaseType: draft

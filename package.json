@@ -16,7 +16,6 @@
     "check": "npm run typecheck && npm run test && npm run build",
     "icons": "electron scripts/make-icons.cjs",
     "dist": "npm run dist -w @bindmd/app",
-    "release": "npm run release -w @bindmd/app",
     "check-version": "node scripts/check-version.mjs"
   },
   "devDependencies": {
