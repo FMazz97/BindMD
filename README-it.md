@@ -33,7 +33,7 @@ Requisiti: Windows 10 o 11 a 64 bit. I dettagli, compreso l'avviso SmartScreen c
 | Area | Cosa fa |
 | --- | --- |
 | Editor | Schede, albero dei file, colori della sintassi, cerca e sostituisci, salvataggio automatico, annulla/rifai per file, file ricaricati se cambiati da altri programmi |
-| Barra di formattazione | Grassetto, corsivo, codice, blocchi di codice con linguaggio, citazioni e avvisi, elenchi ed elenchi di attività, tabelle, immagini, sezioni comprimibili, maiuscole/minuscole, rientro |
+| Barra di formattazione | Grassetto, corsivo, barrato, codice, blocchi di codice con linguaggio, citazioni e avvisi, elenchi puntati, numerati e di attività, tabelle con allineamento delle colonne, immagini, sezioni comprimibili, maiuscole/minuscole, rientro |
 | Anteprima | Live, affiancata, scorrimento sincronizzato, caselle delle attività cliccabili, zoom, tema chiaro e scuro |
 | PDF | Copertina, indice con numeri di pagina, intestazione e piè di pagina con segnaposto, logo e immagine nel piè di pagina, formato e margini, segnalibri del PDF, ultime pagine bilanciate |
 | Progetti | Più progetti aperti insieme, ordine di stampa con il trascinamento, file esclusi dal PDF, zone di testo escluse dal PDF |

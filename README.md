@@ -33,7 +33,7 @@ Requirements: Windows 10 or 11, 64-bit. Details, including the SmartScreen warni
 | Area | What it does |
 | --- | --- |
 | Editor | Tabs, file tree, syntax colors, search and replace, automatic save, undo/redo per file, files reloaded when changed by other programs |
-| Formatting bar | Bold, italic, code, code blocks with language, quotes and alerts, lists and task lists, tables, images, collapsible sections, upper/lower case, indentation |
+| Formatting bar | Bold, italic, strikethrough, code, code blocks with language, quotes and alerts, bulleted and numbered lists and task lists, tables with column alignment, images, collapsible sections, upper/lower case, indentation |
 | Preview | Live, side by side, synchronized scrolling, clickable task boxes, zoom, light and dark theme |
 | PDF | Cover, table of contents with page numbers, header and footer with placeholders, logo and footer image, page size and margins, PDF bookmarks, balanced last pages |
 | Projects | Several projects open at once, print order by drag and drop, files left out of the PDF, zones of text left out of the PDF |

@@ -47,6 +47,7 @@
 | → / ← | Apri / chiudi una cartella |
 | Invio | Apri il file e passa all'editor |
 | F2 | Rinomina |
+| Tasto Menu, Shift+F10 | Menu contestuale della riga selezionata |
 
 ## Zoom
 

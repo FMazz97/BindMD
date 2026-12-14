@@ -31,6 +31,8 @@ Footer overlaps are **errors**: they block the print preview and the PDF until t
 
 The two marks of the same italic or bold text (rules MD049, MD050) are one warning and are fixed together: `*text*` becomes `_text_` with one click.
 
+A collapsible section counts as one block, and so does a group of quotes or alerts separated only by empty lines: the markers go before the first and after the last (useful for MD028, the rule about empty lines between quotes).
+
 **Turn off** never disables a rule for the whole project. If markers are already around the block, the rule is added to them.
 
 Example of what **Turn off** writes for rule MD033:

@@ -39,7 +39,7 @@ I titoli sono l'ossatura del PDF: da loro nascono l'indice, i segnalibri del PDF
 | `_corsivo_` | _corsivo_ | _I_, Ctrl+I |
 | `**_entrambi_**` | **_entrambi_** | B e poi I |
 | `` `codice` `` | `codice` | Codice |
-| `~~barrato~~` | ~~barrato~~ | (a mano) |
+| `~~barrato~~` | ~~barrato~~ | ~~S~~ |
 
 Con del testo selezionato, digitando `*`, `_` o `` ` `` la selezione viene racchiusa invece che sostituita: `*` due volte dà il grassetto.
 
@@ -55,7 +55,7 @@ Con del testo selezionato, digitando `*`, `_` o `` ` `` la selezione viene racch
 3. Terzo passo
 ```
 
-Pulsanti: **Elenco puntato**, **Elenco numerato**. Agiscono su tutte le righe selezionate e trasformano un tipo di elenco nell'altro. **Tab** e **Shift+Tab** aumentano e riducono il rientro.
+Pulsanti: **Elenco puntato**, **Elenco numerato**. Agiscono sulle righe selezionate oppure, con il solo cursore su una voce, su tutto l'elenco, a ogni livello, e trasformano un tipo di elenco nell'altro (vedi [Editor e anteprima](editor.md#barra-di-formattazione)). **Tab** e **Shift+Tab** aumentano e riducono il rientro.
 
 ### Elenchi di attività
 
@@ -63,9 +63,12 @@ Pulsanti: **Elenco puntato**, **Elenco numerato**. Agiscono su tutte le righe se
 - [ ] Da fare
 - [x] Fatto
 - [-] Fatto in parte
+
+1. [ ] Anche le attività numerate
+2. [x] Con le stesse caselle
 ```
 
-In anteprima le caselle sono cliccabili: il testo cambia da solo. Quando una voce ha delle sotto-voci, spuntarla spunta anche quelle; la voce superiore diventa `[x]` quando tutte le sotto-voci sono fatte, `[ ]` quando non lo è nessuna e `[-]` negli altri casi.
+Pulsante: **Elenco di attività**, con un menu per attività puntate o numerate. In anteprima le caselle sono cliccabili: il testo cambia da solo. Quando una voce ha delle sotto-voci, spuntarla spunta anche quelle; la voce superiore diventa `[x]` quando tutte le sotto-voci sono fatte, `[ ]` quando non lo è nessuna e `[-]` negli altri casi.
 
 > [!NOTE]
 > `[-]` è un'estensione di BindMD: GitHub e gli altri visualizzatori la mostrano come testo.
@@ -91,7 +94,7 @@ Nell'editor, **Ctrl+clic** su un link lo apre.
 ![Descrizione dell'immagine](immagini/schema.png)
 ```
 
-Il testo tra parentesi quadre è il **testo alternativo**: descrive l'immagine a chi non può vederla e compare se l'immagine manca. Il percorso è relativo al documento.
+Il testo tra parentesi quadre è il **testo alternativo**: descrive l'immagine a chi non può vederla e compare se l'immagine manca. Il percorso è relativo al documento. Un percorso con spazi va tra `<` e `>`: `![Schema](<immagini/mio schema.png>)` (la finestra **Immagine…** lo scrive così).
 
 Per dimensioni, allineamento e didascalia conviene il pulsante **Immagine…**: apre una finestra e scrive il codice giusto, HTML compreso quando serve. Vedi [Editor e anteprima](editor.md#immagini).
 
@@ -106,7 +109,7 @@ Per dimensioni, allineamento e didascalia conviene il pulsante **Immagine…**: 
 
 La seconda riga separa i titoli dalle righe; i `:` indicano l'allineamento (`:---` a sinistra, `:---:` al centro, `---:` a destra). Non serve allineare le colonne a mano: ci pensa **Formatta** (Alt+Shift+F).
 
-Il pulsante **Tabella** inserisce una tabella pronta e ne rende facile la compilazione: **Tab** passa alla cella successiva, **Invio** aggiunge una riga, uno spazio dopo l'ultima `|` dei titoli aggiunge una colonna. Vedi [Editor e anteprima](editor.md#tabelle).
+Il pulsante **Tabella** apre un menu: **Nuova tabella** inserisce una tabella pronta, le altre voci impostano l'allineamento della colonna del cursore. Anche la compilazione è facile: **Tab** passa alla cella successiva, **Invio** aggiunge una riga, uno spazio dopo l'ultima `|` dei titoli aggiunge una colonna. Vedi [Editor e anteprima](editor.md#tabelle).
 
 ## Citazioni e avvisi
 
@@ -233,6 +236,7 @@ BindMD aggiunge qualcosa al Markdown standard e al comportamento abituale di un 
 | --- | --- | --- |
 | Titolo personalizzato negli avvisi | `> [!TIP] Scorciatoia` | Il titolo sostituisce "Suggerimento"; senza, il titolo predefinito segue la lingua del documento |
 | Attività fatta in parte | `- [-] Voce` | Mostrata come casella con un trattino; altrove compare il testo `[-]` |
+| Elenco di attività numerato | `1. [ ] Voce` | Mostrato con numero e casella in anteprima e nel PDF, come su GitHub |
 | Attività ad albero | Sotto-voci sotto un'attività | Spuntando una voce si spuntano le sotto-voci; la voce superiore diventa `[x]`, `[ ]` o `[-]` in base a loro |
 | Caselle cliccabili | Clic nell'anteprima | Il testo nell'editor cambia da solo |
 | Zone escluse dal PDF | `<!--START_no_print_zone-->` … `<!--STOP_no_print_zone-->` | I nomi dei marcatori si cambiano per progetto |
@@ -246,12 +250,13 @@ BindMD aggiunge qualcosa al Markdown standard e al comportamento abituale di un 
 
 | Cosa | Come funziona |
 | --- | --- |
-| Pulsanti **B**, _I_, Codice (Ctrl+B, Ctrl+I) | Con una selezione la racchiudono. Senza selezione inseriscono la coppia (`****`, `__`, ` `` `) con il cursore in mezzo. Premuti di nuovo su un testo già formattato, tolgono la formattazione |
+| Pulsanti **B**, _I_, ~~S~~, Codice (Ctrl+B, Ctrl+I) | Con una selezione la racchiudono. Senza selezione inseriscono la coppia (`****`, `__`, ` `` `) con il cursore in mezzo. Premuti di nuovo su un testo già formattato, tolgono la formattazione |
 | Digitare `*` `_` `` ` `` `[` `(` `{` `"` `<` su una selezione | La racchiude invece di sostituirla; `*` due volte dà il grassetto, `[` e poi `(` preparano un link |
 | Digitare `(` `[` `{` `"` `<` senza selezione | Scrive anche il segno di chiusura, con il cursore in mezzo; Backspace subito dopo li toglie entrambi. L'apostrofo non viene mai raddoppiato |
 | Pulsante Blocco di codice | Linguaggio scelto da un menu; usa `~~~` quando la selezione contiene già ` ``` `; dentro un blocco esistente ne cambia il linguaggio |
 | Citazione o avviso | Dentro un avviso esistente ne cambia il tipo sul posto |
-| Elenchi | Lo stesso pulsante converte tra elenco puntato, numerato e di attività, o riporta a righe semplici |
+| Elenchi | I pulsanti convertono tutto l'elenco del cursore, a ogni livello, tra puntato, numerato e di attività (puntate o numerate), mantenendo le spunte; premuti di nuovo riportano a righe semplici |
+| Allineamento delle tabelle | Menu **Tabella**: colonna del cursore senza allineamento, a sinistra, al centro o a destra |
 | Aa (maiuscole/minuscole) | Rispetta gli apostrofi: "l'anno" diventa "L'anno", non "L'Anno" |
 | Tabelle | Tab / Shift+Tab tra le celle, Invio per una nuova riga, spazio dopo l'ultima `\|` per una nuova colonna |
 | Ctrl+clic | Apre i link: i file del progetto al titolo indicato, gli indirizzi web nel browser |

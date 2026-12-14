@@ -39,7 +39,7 @@ Headings are the backbone of the PDF: they make the table of contents, the PDF b
 | `_italic_` | _italic_ | _I_, Ctrl+I |
 | `**_both_**` | **_both_** | B then I |
 | `` `code` `` | `code` | Code |
-| `~~struck~~` | ~~struck~~ | (by hand) |
+| `~~struck~~` | ~~struck~~ | ~~S~~ |
 
 With some text selected, typing `*`, `_` or `` ` `` wraps the selection instead of replacing it: `*` twice gives bold.
 
@@ -55,7 +55,7 @@ With some text selected, typing `*`, `_` or `` ` `` wraps the selection instead 
 3. Third step
 ```
 
-Buttons: **Bulleted list**, **Numbered list**. They work on all the selected lines and turn one kind of list into the other. **Tab** and **Shift+Tab** indent and outdent.
+Buttons: **Bulleted list**, **Numbered list**. They work on the selected lines or, with just the cursor on an item, on the whole list, at every level, and turn one kind of list into the other (see [Editor and preview](editor.md#formatting-bar)). **Tab** and **Shift+Tab** indent and outdent.
 
 ### Task lists
 
@@ -63,9 +63,12 @@ Buttons: **Bulleted list**, **Numbered list**. They work on all the selected lin
 - [ ] To do
 - [x] Done
 - [-] Partly done
+
+1. [ ] Numbered tasks work too
+2. [x] With the same boxes
 ```
 
-In the preview the boxes can be clicked: the text changes by itself. When an item has sub-items, ticking it ticks them all; the parent item becomes `[x]` when all sub-items are done, `[ ]` when none is and `[-]` otherwise.
+Button: **Task list**, with a menu for bulleted or numbered tasks. In the preview the boxes can be clicked: the text changes by itself. When an item has sub-items, ticking it ticks them all; the parent item becomes `[x]` when all sub-items are done, `[ ]` when none is and `[-]` otherwise.
 
 > [!NOTE]
 > `[-]` is a BindMD extension: GitHub and other viewers show it as plain text.
@@ -91,7 +94,7 @@ In the editor, **Ctrl+click** on a link opens it.
 ![Description of the image](images/diagram.png)
 ```
 
-The text in square brackets is the **alternative text**: it describes the image to those who cannot see it and appears if the image is missing. The path is relative to the document.
+The text in square brackets is the **alternative text**: it describes the image to those who cannot see it and appears if the image is missing. The path is relative to the document. A path with spaces goes between `<` and `>`: `![Diagram](<images/my diagram.png>)` (the **Image…** dialog writes it this way).
 
 For size, alignment and caption, use the **Image…** button: it opens a dialog and writes the right code, including the HTML when needed. See [Editor and preview](editor.md#images).
 
@@ -106,7 +109,7 @@ For size, alignment and caption, use the **Image…** button: it opens a dialog 
 
 The second line separates the titles from the rows; `:` sets the alignment (`:---` left, `:---:` center, `---:` right). Columns do not need to be aligned by hand: **Format** (Alt+Shift+F) tidies them up.
 
-The **Table** button inserts a ready table and makes it easy to fill: **Tab** moves to the next cell, **Enter** adds a row, a space after the last `|` of the titles adds a column. See [Editor and preview](editor.md#tables).
+The **Table** button opens a menu: **New table** inserts a ready table, the other entries set the alignment of the column at the cursor. Filling it is easy too: **Tab** moves to the next cell, **Enter** adds a row, a space after the last `|` of the titles adds a column. See [Editor and preview](editor.md#tables).
 
 ## Quotes and alerts
 
@@ -230,6 +233,7 @@ BindMD adds a few things to standard Markdown and to the usual editor behavior. 
 | --- | --- | --- |
 | Custom alert title | `> [!TIP] Shortcut` | The title replaces "Tip"; without it, the default title follows the document language |
 | Partly done task | `- [-] Item` | Shown as a box with a dash; other viewers show `[-]` as text |
+| Numbered task list | `1. [ ] Item` | Shown with number and box in preview and PDF, as on GitHub |
 | Task tree | Sub-items under a task | Ticking a parent ticks its sub-items; the parent becomes `[x]`, `[ ]` or `[-]` according to them |
 | Clickable boxes | Click in the preview | The text in the editor changes by itself |
 | Zones left out of the PDF | `<!--START_no_print_zone-->` … `<!--STOP_no_print_zone-->` | Marker names can be changed per project |
@@ -243,12 +247,13 @@ BindMD adds a few things to standard Markdown and to the usual editor behavior. 
 
 | What | How it works |
 | --- | --- |
-| **B**, _I_, Code buttons (Ctrl+B, Ctrl+I) | With a selection: wrap it. Without: insert the pair (`****`, `__`, ` `` `) with the cursor in the middle. Pressed again on formatted text: remove the formatting |
+| **B**, _I_, ~~S~~, Code buttons (Ctrl+B, Ctrl+I) | With a selection: wrap it. Without: insert the pair (`****`, `__`, ` `` `) with the cursor in the middle. Pressed again on formatted text: remove the formatting |
 | Typing `*` `_` `` ` `` `[` `(` `{` `"` `<` on a selection | Wraps the selection instead of replacing it; `*` twice gives bold, `[` then `(` prepares a link |
 | Typing `(` `[` `{` `"` `<` without a selection | Writes the closing sign too, cursor in the middle; Backspace right after removes both. The apostrophe is never doubled |
 | Code block button | Language chosen from a menu; uses `~~~` when the selection already contains ` ``` `; inside an existing block, changes its language |
 | Quote or alert | Inside an existing alert, changes its type on the spot |
-| Lists | The same button converts between bulleted, numbered and task lists, or back to plain lines |
+| Lists | Buttons convert the whole list at the cursor, at every level, between bulleted, numbered and task lists (bulleted or numbered), keeping the ticks; pressed again they return to plain lines |
+| Table alignment | **Table** menu: column at the cursor without alignment, left, centered or right |
 | Aa (case) | Respects apostrophes: "l'anno" becomes "L'anno", not "L'Anno" |
 | Tables | Tab / Shift+Tab between cells, Enter for a new row, a space after the last `\|` for a new column |
 | Ctrl+click | Opens links: files of the project at the given heading, web addresses in the browser |

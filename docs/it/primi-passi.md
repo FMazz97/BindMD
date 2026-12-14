@@ -26,7 +26,7 @@ BindMD funziona come istanza unica: un file aperto da Windows mentre BindMD è g
 ├──────────────┬───────────────────────────────┬────────────────────────┤
 │ Progetto     │ README.md × │ 01-intro.md ×   │                        │  schede
 │ La mia guida ├───────────────────────────────┤                        │
-│ 1.2.0 · 4 f. │ B I <> {} Aa ❝ ⊞ 🖼 • 1. ☐ …   │    Anteprima live      │  barra di formattazione
+│ 1.2.0 · 4 f. │‹ B I S <> {} Aa ❝ ⊞ 🖼 • 1. ☐  │    Anteprima live      │  barra di formattazione
 │──────────────│                               │                        │
 │ ▾ capitoli   │        Editor                 │                        │
 │   01-intro.md│                               │                        │

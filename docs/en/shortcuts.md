@@ -47,6 +47,7 @@
 | → / ← | Open / close a folder |
 | Enter | Open the file and move to the editor |
 | F2 | Rename |
+| Menu key, Shift+F10 | Context menu of the selected row |
 
 ## Zoom
 

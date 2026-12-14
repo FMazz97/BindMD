@@ -16,12 +16,15 @@ The sidebar shows a section for each open project or file: a summary at the top 
 | Double click or Enter | Opens it and moves the keyboard to the editor |
 | Arrow keys | Move in the tree; Right/Left open and close folders |
 | F2 | Renames the selected file or folder |
-| Hover on a folder | Buttons **New file**, **New folder**, **Rename** |
+| Menu key or Shift+F10 | Opens the context menu of the selected row |
+| Hover on a folder, or folder selected while the tree has the keyboard | Buttons **New file**, **New folder**, **Rename** (only **Rename** on a file) |
 | Hover on the project summary | **New file in the root**, **New folder in the root**, **×** to close |
 | Double click on the summary | Opens the print panel on the Document page |
 | Right click | New file, New folder, Rename, Delete (to the recycle bin), Show in folder, Expand all, Collapse all |
 
-A new file can only be `.md`, `.txt` or `.yaml`/`.yml`; without an extension `.md` is added. No operation can go outside the open folder.
+A new file can only be `.md`, `.txt` or `.yaml`/`.yml`; without an extension `.md` is added. No operation can go outside the open folder. After a dialog closes (rename, confirmation, settings…), the keyboard goes back to where it was, so arrows and F2 keep working in the tree.
+
+**Width of the tree.** The bar between tree and editor can be dragged, but not narrower than the **Open the folder as a project** button. Lines of the project summary that are too long (several settings sources, long file names) end with "…": hovering shows them in full.
 
 **Files changed outside BindMD.** The tree and the settings update by themselves. A file open without changes is reloaded; a file with unsaved changes shows a message with **Load from disk** or **Keep my changes**. A file deleted from outside stays open and marked as modified, so it can be saved again.
 
@@ -44,27 +47,32 @@ A new file can only be `.md`, `.txt` or `.yaml`/`.yml`; without an extension `.m
 
 ## Formatting bar
 
-The buttons write Markdown in the editor; they do not take the keyboard focus, so the selection stays. When the editor is narrow the bar moves indentation and **Format** to a second row.
+The buttons write Markdown in the editor; they do not take the keyboard focus, so the selection stays. All buttons have the same width. When the editor gets narrow, indentation and **Format** move to a second row, then the list buttons too; the second row starts under **B**. The first row, from **B** to **Collapsible section**, never wraps and sets the minimum width of the editor.
+
+The arrow at the far left of the bar hides the editor (see [Hiding a side](#live-preview)).
 
 | Button | What it does |
 | --- | --- |
-| **B** / _I_ | Bold `**…**` / italic `_…_` around the selection; without a selection, the pair with the cursor in the middle; removes them if already there |
+| **B** / _I_ / ~~S~~ | Bold `**…**` / italic `_…_` / strikethrough `~~…~~` around the selection; without a selection, the pair with the cursor in the middle; removes them if already there |
 | Code | `` `…` `` around the selection, or the pair with the cursor in the middle |
 | Code block | A fenced block with a language chosen from a menu (`~~~` if the selection already contains ` ``` `); inside an existing block, changes its language |
 | Aa | all lower case, ALL UPPER CASE, First letter upper case, Each Word Capitalized; on the selection or on the word at the cursor |
 | Quote or alert | `>` quote, or Note / Tip / Important / Warning / Caution alert; inside an alert, changes its type |
-| Table | Inserts a two-column table (see below) |
+| Table | Menu: **New table** (two columns, see below) and the alignment of the column at the cursor |
 | Image… | Opens the image dialog (see below) |
-| Bulleted / Numbered / Task list | Turns the selected lines into that list, or back into plain lines |
 | Collapsible section | Puts the selected lines inside `<details>` with a title |
+| Bulleted / Numbered list | Converts the list to that kind (see below) |
+| Task list | Menu: **Bulleted** (`- [ ]`) or **Numbered** (`1. [ ]`); converts the list like the other list buttons |
 | Outdent / Indent | Like Shift+Tab / Tab, on all the selected lines |
 | Format | Tidies the whole document (Alt+Shift+F, see [Warnings and formatting](warnings.md#automatic-formatting)) |
+
+**List buttons.** They work on the selected lines or, with just the cursor on an item, on the whole list it belongs to. Every item, at every level, takes the new marker; numbering restarts from 1 at each level; task boxes keep their state between bulleted and numbered tasks; sub-items move with their parent so they stay nested; plain lines become items. If the block is already all of that kind, the markers are removed and the lines stay where they are.
 
 **Typing around a selection.** With text selected, `*` `_` `` ` `` `[` `(` `{` `"` `<` are written before and after it instead of replacing it. Without a selection, `(` `[` `{` `"` `<` also write the closing sign; Backspace right after removes both.
 
 ### Tables
 
-The **Table** button inserts a header row, the separator row and one row, with the cursor in the first title. Empty cells show a grey hint ("Title 1", "Text") that disappears with the first character.
+**Table › New table** inserts a header row, the separator row and one row, with the cursor in the first title. Empty cells show a grey hint ("Title 1", "Text") that disappears with the first character.
 
 | Key | Inside a table |
 | --- | --- |
@@ -72,6 +80,8 @@ The **Table** button inserts a header row, the separator row and one row, with t
 | Enter | New empty row below |
 | Enter on an empty row | Leaves the table |
 | Space after the last `\|` of the title row | Adds a column to every row |
+
+The other entries of the **Table** menu set the alignment of the column where the cursor is, in the separator row: **Column without alignment** `---`, **Column aligned left** `:---`, **Column centered** `:---:`, **Column aligned right** `---:`. Outside a table they are disabled.
 
 ### Images
 
@@ -85,7 +95,7 @@ The **Image…** button opens a dialog; with the cursor on an existing image it 
 | Position | Left, Center, Right |
 | Width / Height | In px, or width in % of the text; empty = original size, reduced if wider than the page; with one value only the proportions stay |
 
-The dialog shows the original size of the image and the exact text it will write. Without size, caption and alignment it writes plain Markdown (`![alt](file)`); otherwise the HTML that GitHub understands too.
+The dialog shows the original size of the image and the exact text it will write. Without size, caption and alignment it writes plain Markdown (`![alt](file)`, with the path in `<…>` when it contains spaces or brackets: `![alt](<my image.png>)`); otherwise the HTML that GitHub understands too.
 
 An image outside the project folder cannot be shown in the preview and would not travel with the documents: the dialog says so and offers to copy it next to the document (never over an existing file).
 
@@ -102,7 +112,7 @@ The preview converts the active file with the same converter and stylesheet as t
 
 The preview follows the light or dark theme; the PDF is always light. Zones excluded from the PDF are not shown.
 
-**Hiding a side.** The two small arrow buttons at the top of the dividing bar hide the editor or the preview; dragging the bar beyond the minimum width does the same. The hidden side becomes a thin bar: one click brings it back. `.txt` files start with the preview hidden.
+**Hiding a side.** The arrow at the far left of the formatting bar hides the editor; the arrow at the top right of the preview, after the zoom, hides the preview. Dragging the dividing bar beyond the minimum width does the same. The hidden side becomes a thin bar: one click brings it back. The reading position is kept: both sides come back on the same point of the document, and scrolling the preview while the editor is hidden moves the point where the editor will reopen. `.txt` files start with the preview hidden.
 
 ## Search and replace
 

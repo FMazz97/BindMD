@@ -26,7 +26,7 @@ BindMD runs as a single instance: a file opened from Windows while BindMD is run
 ├──────────────┬───────────────────────────────┬────────────────────────┤
 │ Project      │ README.md × │ 01-intro.md ×   │                        │  tabs
 │ My guide     ├───────────────────────────────┤                        │
-│ 1.2.0 · 4 f. │ B I <> {} Aa ❝ ⊞ 🖼 • 1. ☐ …   │      Live preview      │  formatting bar
+│ 1.2.0 · 4 f. │‹ B I S <> {} Aa ❝ ⊞ 🖼 • 1. ☐  │      Live preview      │  formatting bar
 │──────────────│                               │                        │
 │ ▾ chapters   │        Editor                 │                        │
 │   01-intro.md│                               │                        │

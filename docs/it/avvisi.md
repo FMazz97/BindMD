@@ -31,6 +31,8 @@ Le sovrapposizioni nel piè di pagina sono **errori**: bloccano l'anteprima di s
 
 I due segni di uno stesso corsivo o grassetto (regole MD049, MD050) sono un solo avviso e si correggono insieme: `*testo*` diventa `_testo_` con un clic.
 
+Una sezione comprimibile conta come un blocco solo, e lo stesso vale per un gruppo di citazioni o avvisi separati solo da righe vuote: i marcatori vanno prima del primo e dopo l'ultimo (utile per MD028, la regola sulle righe vuote tra citazioni).
+
 **Spegni** non disattiva mai una regola per tutto il progetto. Se attorno al blocco ci sono già dei marcatori, la regola si aggiunge a quelli.
 
 Esempio di ciò che scrive **Spegni** per la regola MD033:

@@ -16,12 +16,15 @@ La barra laterale ha una sezione per ogni progetto o file aperto: in alto un rie
 | Doppio clic o Invio | Lo apre e porta la tastiera nell'editor |
 | Frecce | Spostamento nell'albero; destra/sinistra aprono e chiudono le cartelle |
 | F2 | Rinomina il file o la cartella selezionati |
-| Mouse su una cartella | Pulsanti **Nuovo file**, **Nuova cartella**, **Rinomina** |
+| Tasto Menu o Shift+F10 | Apre il menu contestuale della riga selezionata |
+| Mouse su una cartella, o cartella selezionata mentre l'albero ha la tastiera | Pulsanti **Nuovo file**, **Nuova cartella**, **Rinomina** (solo **Rinomina** su un file) |
 | Mouse sul riepilogo del progetto | **Nuovo file in radice**, **Nuova cartella in radice**, **×** per chiudere |
 | Doppio clic sul riepilogo | Apre il pannello Stampa sulla pagina Documento |
 | Clic destro | Nuovo file, Nuova cartella, Rinomina, Elimina (nel cestino), Mostra nella cartella, Espandi tutto, Comprimi tutto |
 
-Un nuovo file può essere solo `.md`, `.txt` o `.yaml`/`.yml`; senza estensione viene aggiunto `.md`. Nessuna operazione può uscire dalla cartella aperta.
+Un nuovo file può essere solo `.md`, `.txt` o `.yaml`/`.yml`; senza estensione viene aggiunto `.md`. Nessuna operazione può uscire dalla cartella aperta. Quando una finestra si chiude (rinomina, conferma, impostazioni…), la tastiera torna dov'era, così frecce e F2 continuano a funzionare nell'albero.
+
+**Larghezza dell'albero.** La barra tra albero ed editor si trascina, ma non oltre la larghezza del pulsante **Apri la cartella come progetto**. Le righe del riepilogo del progetto troppo lunghe (più fonti di impostazioni, nomi di file lunghi) finiscono con "…": passandoci sopra con il mouse compaiono per intero.
 
 **File modificati fuori da BindMD.** Albero e impostazioni si aggiornano da soli. Un file aperto senza modifiche viene ricaricato; un file con modifiche non salvate mostra un messaggio con **Carica dal disco** o **Mantieni le mie modifiche**. Un file eliminato da fuori resta aperto e segnato come modificato, così lo si può salvare di nuovo.
 
@@ -44,27 +47,32 @@ Le **immagini** si aprono in una scheda di sola visualizzazione. Gli **SVG** si 
 
 ## Barra di formattazione
 
-I pulsanti scrivono Markdown nell'editor; non prendono il focus della tastiera, quindi la selezione resta. Con l'editor stretto, il rientro e **Formatta** passano su una seconda riga.
+I pulsanti scrivono Markdown nell'editor; non prendono il focus della tastiera, quindi la selezione resta. Tutti i pulsanti hanno la stessa larghezza. Quando l'editor si stringe, il rientro e **Formatta** passano su una seconda riga, poi anche i pulsanti degli elenchi; la seconda riga parte sotto **B**. La prima riga, da **B** a **Sezione comprimibile**, non va mai a capo e fissa la larghezza minima dell'editor.
+
+La freccia all'estrema sinistra della barra nasconde l'editor (vedi [Nascondere un lato](#anteprima-live)).
 
 | Pulsante | Cosa fa |
 | --- | --- |
-| **B** / _I_ | Grassetto `**…**` / corsivo `_…_` attorno alla selezione; senza selezione, la coppia con il cursore in mezzo; li toglie se ci sono già |
+| **B** / _I_ / ~~S~~ | Grassetto `**…**` / corsivo `_…_` / barrato `~~…~~` attorno alla selezione; senza selezione, la coppia con il cursore in mezzo; li toglie se ci sono già |
 | Codice | `` `…` `` attorno alla selezione, oppure la coppia con il cursore in mezzo |
 | Blocco di codice | Un blocco con il linguaggio scelto da un menu (`~~~` se la selezione contiene già ` ``` `); dentro un blocco esistente, ne cambia il linguaggio |
 | Aa | tutto minuscolo, TUTTO MAIUSCOLO, Prima iniziale maiuscola, Iniziali Maiuscole; sulla selezione o sulla parola al cursore |
 | Citazione o avviso | Citazione `>`, oppure avviso Nota / Suggerimento / Importante / Avvertenza / Attenzione; dentro un avviso, ne cambia il tipo |
-| Tabella | Inserisce una tabella a due colonne (vedi sotto) |
+| Tabella | Menu: **Nuova tabella** (due colonne, vedi sotto) e allineamento della colonna del cursore |
 | Immagine… | Apre la finestra delle immagini (vedi sotto) |
-| Elenco puntato / numerato / di attività | Trasforma le righe selezionate in quell'elenco, o di nuovo in righe semplici |
 | Sezione comprimibile | Mette le righe selezionate dentro `<details>` con un titolo |
+| Elenco puntato / numerato | Converte l'elenco in quel tipo (vedi sotto) |
+| Elenco di attività | Menu: **Puntato** (`- [ ]`) o **Numerato** (`1. [ ]`); converte l'elenco come gli altri pulsanti degli elenchi |
 | Riduci / Aumenta rientro | Come Shift+Tab / Tab, su tutte le righe selezionate |
 | Formatta | Riordina l'intero documento (Alt+Shift+F, vedi [Avvisi e formattazione](avvisi.md#formattazione-automatica)) |
+
+**Pulsanti degli elenchi.** Agiscono sulle righe selezionate oppure, con il solo cursore su una voce, su tutto l'elenco in cui si trova. Tutte le voci, a ogni livello, prendono il nuovo segno; la numerazione riparte da 1 a ogni livello; le caselle mantengono il loro stato tra attività puntate e numerate; le sotto-voci si spostano con la loro voce, così restano annidate; le righe semplici diventano voci. Se il blocco è già tutto di quel tipo, i segni vengono tolti e le righe restano dove sono.
 
 **Scrivere attorno a una selezione.** Con del testo selezionato, `*` `_` `` ` `` `[` `(` `{` `"` `<` vengono scritti prima e dopo invece di sostituirlo. Senza selezione, `(` `[` `{` `"` `<` scrivono anche il segno di chiusura; Backspace subito dopo li toglie entrambi. L'apostrofo non viene raddoppiato, perché in italiano è frequente.
 
 ### Tabelle
 
-Il pulsante **Tabella** inserisce la riga dei titoli, la riga di separazione e una riga, con il cursore nel primo titolo. Le celle vuote mostrano un suggerimento in grigio ("Titolo 1", "Testo") che sparisce al primo carattere.
+**Tabella › Nuova tabella** inserisce la riga dei titoli, la riga di separazione e una riga, con il cursore nel primo titolo. Le celle vuote mostrano un suggerimento in grigio ("Titolo 1", "Testo") che sparisce al primo carattere.
 
 | Tasto | Dentro una tabella |
 | --- | --- |
@@ -72,6 +80,8 @@ Il pulsante **Tabella** inserisce la riga dei titoli, la riga di separazione e u
 | Invio | Nuova riga vuota sotto |
 | Invio su una riga vuota | Esce dalla tabella |
 | Spazio dopo l'ultima `\|` della riga dei titoli | Aggiunge una colonna a tutte le righe |
+
+Le altre voci del menu **Tabella** impostano l'allineamento della colonna dove si trova il cursore, nella riga di separazione: **Colonna senza allineamento** `---`, **Colonna allineata a sinistra** `:---`, **Colonna centrata** `:---:`, **Colonna allineata a destra** `---:`. Fuori da una tabella sono disattivate.
 
 ### Immagini
 
@@ -85,7 +95,7 @@ Il pulsante **Immagine…** apre una finestra; con il cursore su un'immagine esi
 | Posizione | Sinistra, Centro, Destra |
 | Larghezza / Altezza | In px, oppure larghezza in % del testo; vuote = dimensione originale, ridotta se più larga della pagina; con una sola misura le proporzioni restano |
 
-La finestra mostra le dimensioni originali dell'immagine e il testo esatto che scriverà. Senza misure, didascalia e allineamento scrive Markdown semplice (`![alt](file)`); altrimenti l'HTML che capisce anche GitHub.
+La finestra mostra le dimensioni originali dell'immagine e il testo esatto che scriverà. Senza misure, didascalia e allineamento scrive Markdown semplice (`![alt](file)`, con il percorso tra `<…>` se contiene spazi o parentesi: `![alt](<mia immagine.png>)`); altrimenti l'HTML che capisce anche GitHub.
 
 Un'immagine fuori dalla cartella del progetto non si vede in anteprima e non viaggerebbe insieme ai documenti: la finestra lo dice e propone di copiarla accanto al documento (mai sopra un file esistente).
 
@@ -102,7 +112,7 @@ L'anteprima converte il file attivo con lo stesso convertitore e lo stesso fogli
 
 L'anteprima segue il tema chiaro o scuro; il PDF è sempre chiaro. Le zone escluse dal PDF non vengono mostrate.
 
-**Nascondere un lato.** I due piccoli pulsanti a freccia in cima alla barra di separazione nascondono l'editor o l'anteprima; lo stesso succede trascinando la barra oltre la larghezza minima. Il lato nascosto diventa una barra sottile: un clic lo riapre. I `.txt` partono con l'anteprima nascosta.
+**Nascondere un lato.** La freccia all'estrema sinistra della barra di formattazione nasconde l'editor; la freccia in alto a destra nell'anteprima, dopo lo zoom, nasconde l'anteprima. Lo stesso succede trascinando la barra di separazione oltre la larghezza minima. Il lato nascosto diventa una barra sottile: un clic lo riapre. Il punto di lettura resta: i due lati tornano sullo stesso punto del documento, e scorrendo l'anteprima mentre l'editor è nascosto si sposta il punto in cui l'editor si riaprirà. I `.txt` partono con l'anteprima nascosta.
 
 ## Cerca e sostituisci
 
