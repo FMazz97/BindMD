@@ -78,12 +78,31 @@ export function disableRuleAt(view: EditorView, lineNo: number, rule: string, ma
   const doc = state.doc;
   if (lineNo < 1 || lineNo > doc.lines) return false;
   const line = doc.line(lineNo);
-  // top-level block of the document that holds the line
-  let node = (ensureSyntaxTree(state, line.to, 200) ?? syntaxTree(state)).resolveInner(line.from + Math.min(line.length, /^\s*/.exec(line.text)![0].length), 1);
-  while (node.parent && node.parent.name !== 'Document') node = node.parent;
-  const isBlock = node.parent?.name === 'Document';
-  const first = isBlock ? doc.lineAt(node.from) : line;
-  let last = isBlock ? doc.lineAt(Math.max(node.from, node.to - 1)) : line;
+  const tree = ensureSyntaxTree(state, doc.length, 200) ?? syntaxTree(state);
+  /** Top-level block of the document that holds line n: its first and last line and its kind (null: none, a blank line) */
+  const blockOf = (n: number) => {
+    const l = doc.line(n);
+    let node = tree.resolveInner(l.from + Math.min(l.length, /^\s*/.exec(l.text)![0].length), 1);
+    while (node.parent && node.parent.name !== 'Document') node = node.parent;
+    if (node.parent?.name !== 'Document') return null;
+    return { first: doc.lineAt(node.from), last: doc.lineAt(Math.max(node.from, node.to - 1)), name: node.name };
+  };
+  const block = blockOf(lineNo);
+  let first = block ? block.first : line;
+  let last = block ? block.last : line;
+  // quotes separated only by blank lines are one group for the reader (MD028 reports the blank line between them):
+  // the markers go above the first quote and below the last one, never between them
+  if (!block || block.name === 'Blockquote') {
+    const quoteFrom = (n: number, step: 1 | -1) => {
+      while (n >= 1 && n <= doc.lines && !doc.line(n).text.trim()) n += step;
+      const b = n >= 1 && n <= doc.lines ? blockOf(n) : null;
+      return b?.name === 'Blockquote' ? b : null;
+    };
+    for (let b = quoteFrom(first.number - 1, -1); b; b = quoteFrom(b.first.number - 1, -1)) first = b.first;
+    for (let b = quoteFrom(last.number + 1, 1); b; b = quoteFrom(b.last.number + 1, 1)) last = b.last;
+    // a blank line with no quote on both sides stays on its own
+    if (!block && (!doc.line(first.number).text.trim() || !doc.line(last.number).text.trim())) { first = line; last = line; }
+  }
   // a <details> section is one block for the reader, but for the parser its HTML ends at the first blank line:
   // the markers go around the whole section, after its </details>
   const section = detailsEnd(state, first.number, last.number);

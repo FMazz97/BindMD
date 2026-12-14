@@ -44,6 +44,15 @@ describe('Turn off', () => {
     expect(disableRuleAt(v, 5, 'MD049', markers)).toBe(false);
     expect(v.state.doc.toString()).toBe('# T\n\n<!--START_no_lint MD038 MD049-->\n\nUse ` code` and *x*.\n\n<!--STOP_no_lint MD038 MD049-->\n');
   });
+  it('puts the markers around the whole group of quotes, not on the blank line between them (MD028)', () => {
+    const v = fakeView('# T\n\n> a\n> b\n\n> c\n\n> d\n\nend\n');
+    disableRuleAt(v, 5, 'MD028', markers);
+    expect(v.state.doc.toString()).toBe(
+      '# T\n\n<!--START_no_lint MD028-->\n\n> a\n> b\n\n> c\n\n> d\n\n<!--STOP_no_lint MD028-->\n\nend\n');
+    const w = fakeView('# T\n\n> a\n\n> b\n\n> c\n');
+    disableRuleAt(w, 6, 'MD028', markers);
+    expect(w.state.doc.toString()).toBe('# T\n\n<!--START_no_lint MD028-->\n\n> a\n\n> b\n\n> c\n\n<!--STOP_no_lint MD028-->\n');
+  });
   it('adds the blank lines a paragraph touching other text needs', () => {
     const v = fakeView('# T\nUse ` code`.\n');
     disableRuleAt(v, 2, 'MD038', markers);
