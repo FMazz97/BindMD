@@ -32,8 +32,9 @@ const unescAttr = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<')
 const escText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escAlt = (s: string) => s.replace(/([\\[\]])/g, '\\$1');
 const unescAlt = (s: string) => s.replace(/\\([\\[\]])/g, '$1');
-/** Spaces would end the address in Markdown */
-const encSrc = (s: string) => s.trim().replace(/ /g, '%20');
+/** Address in Markdown: between <...> when it has spaces or brackets, which would end it (CommonMark), so the path
+ *  stays as it is; %20 written by earlier versions or by hand is still read */
+const mdSrc = (s: string) => (/[\s()]/.test(s) ? `<${s}>` : s);
 const decSrc = (s: string) => s.replace(/%20/g, ' ');
 
 /** The HTML block between the markers that turn MD033 off (markdownlint would report the HTML) */
@@ -41,9 +42,10 @@ export const wrapNoHtmlLint = (text: string, m: LintMarkers) => `${markerComment
 
 /** Text of an image; `block` when it needs lines of its own (HTML). */
 export function imageMarkup(s: ImageSpec): { text: string; block: boolean } {
-  const src = encSrc(s.src);
+  // in HTML the address is in quotes: spaces stay as they are
+  const src = s.src.trim();
   const caption = s.caption.trim();
-  if (!s.width && !s.height && !caption && s.align === 'left') return { text: `![${escAlt(s.alt.trim())}](${src})`, block: false };
+  if (!s.width && !s.height && !caption && s.align === 'left') return { text: `![${escAlt(s.alt.trim())}](${mdSrc(src)})`, block: false };
   const attrs = [`src="${escAttr(src)}"`, `alt="${escAttr(s.alt.trim())}"`];
   if (s.width) attrs.push(`width="${s.width}"`);
   if (s.height) attrs.push(`height="${s.height}"`);

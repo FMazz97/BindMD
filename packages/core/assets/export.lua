@@ -37,9 +37,16 @@ local function is_external(t)
   return t:match('^%a[%w+.-]*:') ~= nil or t:match('^//') ~= nil
 end
 
+-- %XX sequences back to their characters: an address may write a space as %20 (the Image button does, Markdown needs
+-- it without <...>), or as a real space (<my image.png>, src="my image.png"); both name the same file
+local function url_decode(s)
+  return (s:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end))
+end
+
 -- Local images: absolute file:// path (only used by the browser to load them; not visible in the PDF)
 local function resolve_src(src)
   if is_external(src) then return src end
+  src = url_decode(src)
   local p = (src:sub(1, 1) == '/') and norm(src) or norm(dir_of(fpath) .. '/' .. src)
   -- characters with a meaning in URLs are percent-encoded; root is already encoded by BindMD
   p = p:gsub('[%%%s#?]', function(c) return string.format('%%%02X', c:byte()) end)
@@ -159,8 +166,8 @@ return {
       local t = l.target
       if is_external(t) or t:sub(1, 1) == '#' then return nil end  -- web/mailto links and same-file anchors: unchanged
       local path, frag = t:match('^([^#]*)#?(.*)$')
-      path = path:gsub('%%20', ' ')
-      frag = frag:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)
+      path = url_decode(path)
+      frag = url_decode(frag)
       local target = (path:sub(1, 1) == '/') and norm(path) or norm(dir_of(fpath) .. '/' .. path)
       if preview then
         l.target = '#'

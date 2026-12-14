@@ -18,11 +18,12 @@ const spec = (s: Partial<ImageSpec>): ImageSpec => ({ src: 'img/a b.png', alt: '
 
 describe('images', () => {
   it('plain Markdown without size or caption on the left, HTML otherwise', () => {
-    expect(imageMarkup(spec({})).text).toBe('![Logo](img/a%20b.png)');
+    expect(imageMarkup(spec({})).text).toBe('![Logo](<img/a b.png>)');
+    expect(imageMarkup(spec({ src: 'img/a.png' })).text).toBe('![Logo](img/a.png)');
     expect(imageMarkup(spec({ align: 'center', width: '50%', alt: 'A "b"' })).text)
-      .toBe('<p align="center">\n  <img src="img/a%20b.png" alt="A &quot;b&quot;" width="50%">\n</p>');
+      .toBe('<p align="center">\n  <img src="img/a b.png" alt="A &quot;b&quot;" width="50%">\n</p>');
     expect(imageMarkup(spec({ caption: 'Vista <1>' })).text)
-      .toBe('<p align="left">\n  <img src="img/a%20b.png" alt="Logo"><br>\n  <sub>Vista &lt;1&gt;</sub>\n</p>');
+      .toBe('<p align="left">\n  <img src="img/a b.png" alt="Logo"><br>\n  <sub>Vista &lt;1&gt;</sub>\n</p>');
   });
   it('reads back the image under the cursor, also between markers and with a caption', () => {
     const html = 'x\n\n<p align="right">\n  <img src="a.png" alt="A" width="300" height="200">\n</p>\n';
@@ -31,12 +32,13 @@ describe('images', () => {
     expect(imageAt(fakeView(gh, 40).state)?.spec).toEqual({ src: 'b.jpg', alt: 'B', align: 'center', width: '550', height: '', caption: 'Purple (left).' });
     const md = 'Testo ![A \\[1\\]](img/a%20b.png) fine';
     expect(imageAt(fakeView(md, 10).state)?.spec).toEqual({ src: 'img/a b.png', alt: 'A [1]', align: 'left', width: '', height: '', caption: '' });
+    expect(imageAt(fakeView('![A](<img/a b.png>)', 5).state)?.spec.src).toBe('img/a b.png');
     expect(imageAt(fakeView('solo testo', 3).state)).toBeNull();
   });
   it('a block goes on lines of its own, with blank lines, between the MD033 markers', () => {
     const v = fakeView('Testo\nAltro\n', 2);
     insertImage(v, spec({ align: 'center' }), null, M);
-    expect(v.state.doc.toString()).toBe('Testo\n\n<!--START_no_lint MD033-->\n<p align="center">\n  <img src="img/a%20b.png" alt="Logo">\n</p>\n<!--STOP_no_lint MD033-->\n\nAltro\n');
+    expect(v.state.doc.toString()).toBe('Testo\n\n<!--START_no_lint MD033-->\n<p align="center">\n  <img src="img/a b.png" alt="Logo">\n</p>\n<!--STOP_no_lint MD033-->\n\nAltro\n');
   });
   it('editing keeps the markers of a block; back to Markdown they go with it', () => {
     const v = fakeView('![Logo](a.png)\n', 3);
