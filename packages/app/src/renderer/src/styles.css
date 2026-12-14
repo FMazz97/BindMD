@@ -141,7 +141,9 @@ button, select, input { font: inherit; color: inherit; }
 .btn:hover:not(:disabled) { background: var(--btn-hover); }
 .btn:disabled { opacity: 0.5; cursor: default; }
 .btn.primary { background: var(--success-emphasis); border-color: #1f232826; color: #fff; }
-.btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
+/* hover: the same colour, brighter and more vivid (the grey of .btn:hover made the white text unreadable in the light
+   theme; a lighter colour looked faded) */
+.btn.primary:hover:not(:disabled) { background: var(--success-emphasis); filter: saturate(1.5) brightness(1.12); }
 .btn.icon { padding: 0 6px; }
 .btn.small { height: 24px; padding: 0 8px; font-size: 12px; }
 .btn.link { border: none; background: none; color: var(--accent); padding: 0; height: auto; }
@@ -432,7 +434,7 @@ body.resizing iframe { pointer-events: none; }
   font: 11px "JetBrains Mono", Consolas, monospace; }
 .confirm-items { margin: 4px 0 8px; padding-left: 18px; max-height: 140px; overflow: auto; font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; }
 .btn.danger { background: var(--danger); border-color: #1f232826; color: #fff; }
-.btn.danger:hover:not(:disabled) { filter: brightness(1.08); }
+.btn.danger:hover:not(:disabled) { background: var(--danger); filter: saturate(1.5) brightness(1.12); }
 
 /* Image dialog */
 .image-dialog .field { grid-template-columns: 150px 1fr; }
