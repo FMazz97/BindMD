@@ -28,6 +28,8 @@
   var pendingReveal = '';
 
   function post(m) { window.parent.postMessage(m, '*'); }
+  // task boxes, in bullet lists (.task-list) and in numbered lists (no class: found by their place, as in github-pdf.css)
+  var TASK_BOX = 'li > label:first-child > input[type=checkbox]:first-child, li > p:first-child > label:first-child > input[type=checkbox]:first-child';
 
   var lastZoom = 0;
   function fit() {
@@ -130,11 +132,12 @@
       post({ type: 'scroll', top: window.scrollY });
     }, { passive: true });
     document.addEventListener('click', function (e) {
-      var box = e.target.closest && e.target.closest('.task-list input[type=checkbox]');
+      var box = e.target.closest && e.target.closest('input[type=checkbox]');
+      if (box && !box.matches(TASK_BOX)) box = null;
       if (box) {
         // the text is changed by the editor, then rendered again
         e.preventDefault();
-        var all = Array.prototype.slice.call(doc.querySelectorAll('.task-list input[type=checkbox]'));
+        var all = Array.prototype.slice.call(doc.querySelectorAll(TASK_BOX));
         // during the click the box already shows its new state (preventDefault puts the old one back afterwards)
         post({ type: 'task', index: all.indexOf(box), checked: box.checked });
         return;

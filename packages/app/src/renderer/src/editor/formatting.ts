@@ -73,7 +73,6 @@ function selectedLines(state: EditorState): { from: number; to: number; text: st
   return out.sort((a, b) => a.from - b.from);
 }
 
-const LIST_MARK = /^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[[ xX-]\]\s+)?/;
 
 /**
  * Replaces whole lines. Every cursor and selection end keeps its distance from the end of its line, so a cursor at the
@@ -99,29 +98,115 @@ function replaceLines(view: EditorView, lines: { from: number; to: number; text:
   return true;
 }
 
-export type ListKind = 'bullet' | 'ordered' | 'task';
+export type ListKind = 'bullet' | 'ordered' | 'task' | 'orderedTask';
 
-/** Turns the selected lines into a list of the given kind, or back into plain lines when they already are. */
-export function toggleList(view: EditorView, kind: ListKind): boolean {
-  const lines = selectedLines(view.state);
-  const is = {
-    bullet: /^\s*[-*+]\s+(?!\[[ xX-]\])/,
-    ordered: /^\s*\d+[.)]\s+/,
-    task: /^\s*[-*+]\s+\[[ xX-]\]\s+/,
-  }[kind];
-  const content = lines.filter((l) => l.text.trim());
-  if (content.length && content.every((l) => is.test(l.text))) {
-    return replaceLines(view, lines, lines.map((l) => l.text.replace(LIST_MARK, '$1')));
+/** Start of a list item: indentation, marker (- * + or 1. 1)), task box with its state */
+const ITEM_RE = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(?:\[([ xX-])\]([ \t]+|$))?/;
+const kindOf = (m: RegExpExecArray): ListKind => (/\d/.test(m[2]) ? (m[4] !== undefined ? 'orderedTask' : 'ordered') : m[4] !== undefined ? 'task' : 'bullet');
+const widthOf = (s: string) => { let c = 0; for (const ch of s) c = ch === '\t' ? c + 4 - (c % 4) : c + 1; return c; };
+const isItem = (text: string) => ITEM_RE.test(text);
+
+/**
+ * Lines of the list the cursor is in (no selection): its items and their continuation lines, also across the blank
+ * lines of a loose list. A list ends where an item at its level has another kind of marker (- * + each, 1. or 1)),
+ * which in Markdown starts a new list. Null when the cursor line is not a list item.
+ */
+function listBlock(state: EditorState): { from: number; to: number; text: string }[] | null {
+  const doc = state.doc;
+  const at = doc.lineAt(state.selection.main.head).number;
+  const start = ITEM_RE.exec(doc.line(at).text);
+  if (!start) return null;
+  const family = (m: RegExpExecArray) => (/\d/.test(m[2]) ? m[2].slice(-1) : m[2]);
+  let rootIndent = widthOf(start[1]);
+  let rootFamily = family(start);
+  /** Whether line n belongs to the list (updating its root level when an item further out is found, going up) */
+  const belongs = (n: number, up: boolean) => {
+    const t = doc.line(n).text;
+    const m = ITEM_RE.exec(t);
+    if (!m) return /^[ \t]+\S/.test(t);
+    const w = widthOf(m[1]);
+    if (w > rootIndent) return true;
+    if (w < rootIndent) {
+      if (!up) return false;
+      rootIndent = w;
+      rootFamily = family(m);
+      return true;
+    }
+    return family(m) === rootFamily;
+  };
+  const blank = (n: number) => !doc.line(n).text.trim();
+  let first = at;
+  for (let n = at - 1; n >= 1; n--) {
+    if (blank(n)) continue;
+    if (!belongs(n, true)) break;
+    first = n;
   }
-  let n = 0;
-  return replaceLines(view, lines, lines.map((l) => {
-    if (!l.text.trim() && lines.length > 1) return l.text;
-    const m = LIST_MARK.exec(l.text);
-    const indent = m ? m[1] : (/^\s*/.exec(l.text)?.[0] ?? '');
-    const body = m ? l.text.slice(m[0].length) : l.text.slice(indent.length);
-    const marker = kind === 'bullet' ? '- ' : kind === 'task' ? '- [ ] ' : `${++n}. `;
-    return indent + marker + body;
-  }));
+  while (first < at && !isItem(doc.line(first).text)) first++;
+  let last = at;
+  for (let n = at + 1; n <= doc.lines; n++) {
+    if (blank(n)) continue;
+    if (!belongs(n, false)) break;
+    last = n;
+  }
+  const out: { from: number; to: number; text: string }[] = [];
+  for (let n = first; n <= last; n++) { const l = doc.line(n); out.push({ from: l.from, to: l.to, text: l.text }); }
+  return out;
+}
+
+/**
+ * List buttons. The selected lines (or, with only the cursor in a list, the whole list) become a list of the given
+ * kind: list items of any kind are converted, at every level (task boxes keep their state between the two task
+ * kinds, numbers restart from 1 at each level), other lines become items. When the items are all of that kind
+ * already, the markers go away (the lines keep their indentation). The sub-items and continuation lines move with the text of their item,
+ * since the width of the marker changes ("- " / "1. " / "- [ ] ") and they must stay inside it.
+ */
+export function toggleList(view: EditorView, kind: ListKind): boolean {
+  const lines = (view.state.selection.main.empty && view.state.selection.ranges.length === 1 && listBlock(view.state)) || selectedLines(view.state);
+  // first pass: what the lines are, to choose between converting and removing
+  let allOfKind = true;
+  {
+    const stack: number[] = [];
+    for (const l of lines) {
+      if (!l.text.trim()) continue;
+      const m = ITEM_RE.exec(l.text);
+      const w = widthOf(/^[ \t]*/.exec(l.text)![0]);
+      while (stack.length && stack[stack.length - 1] > w) stack.pop();
+      if (m) { if (kindOf(m) !== kind) allOfKind = false; stack.push(widthOf(m[1] + m[2] + m[3])); }
+      else if (!stack.length) allOfKind = false;
+    }
+  }
+  const remove = allOfKind && lines.some((l) => l.text.trim());
+  const task = kind === 'task' || kind === 'orderedTask';
+  const ordered = kind === 'ordered' || kind === 'orderedTask';
+  // second pass: the new lines. Items in the stack: content column before and after, numbers of their sub-items
+  const stack: { old: number; now: number; n: number }[] = [];
+  let rootN = 0;
+  const next = lines.map((l) => {
+    if (!l.text.trim() && (lines.length > 1 || remove)) return l.text;
+    const lead = /^[ \t]*/.exec(l.text)![0];
+    const w = widthOf(lead);
+    while (stack.length && stack[stack.length - 1].old > w) stack.pop();
+    const top = stack[stack.length - 1];
+    // inside an item: same distance from its text as before; outside: the indentation stays
+    const base = top ? top.now + (w - top.old) : w;
+    // removing the markers leaves every line where it was
+    const indent = top && !remove ? ' '.repeat(Math.max(0, base)) : lead;
+    const m = ITEM_RE.exec(l.text);
+    const body = l.text.slice(m ? m[0].length : lead.length);
+    if (!m && (top || remove)) return indent + body;   // continuation line, or plain line when removing
+    let marker = '';
+    let box = '';
+    if (!remove) {
+      const n = top ? ++top.n : ++rootN;
+      const state = m && m[4] !== undefined ? (m[4] === 'X' ? 'x' : m[4]) : ' ';
+      marker = ordered ? `${n}. ` : '- ';
+      box = task ? `[${state}] ` : '';
+    }
+    // the text of an item starts after its marker: the task box is part of it, and sub-items line up with the box
+    if (m) stack.push({ old: widthOf(m[1] + m[2] + m[3]), now: widthOf(indent) + marker.length, n: 0 });
+    return indent + marker + box + body;
+  });
+  return replaceLines(view, lines, next);
 }
 
 /** Adds "> " to the selected lines, or removes it when they all have it. */

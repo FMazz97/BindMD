@@ -79,15 +79,27 @@ local lang_alias = {
   rb = 'ruby', golang = 'go', hcl = 'terraform', tf = 'terraform', conf = 'ini', cfg = 'ini', toml = 'toml',
 }
 
--- Partially done tasks "- [-]" (BindMD extension, not GitHub Markdown): Pandoc reads "[-]" as text. The item becomes
--- an unticked box followed by a marker span; the page script shows that box as indeterminate (a dash).
-local function partial_tasks(list)
+-- Task boxes Pandoc leaves as text: "[-]" (partially done, BindMD extension, not GitHub Markdown) in any list, and every
+-- box of a numbered list ("1. [ ]", "1. [x]": GitHub shows them, Pandoc reads tasks only in bullet lists). They become
+-- the box characters Pandoc writes as checkboxes; a "[-]" box is followed by a marker span, and the page script shows
+-- it as indeterminate (a dash).
+local function list_tasks(list)
+  local ordered = list.t == 'OrderedList'
   for _, item in ipairs(list.content) do
     local b = item[1]
-    if b and (b.t == 'Plain' or b.t == 'Para') and b.content[1] and b.content[1].t == 'Str'
-        and b.content[1].text == '[-]' and b.content[2] and b.content[2].t == 'Space' then
-      b.content[1] = pandoc.Str('\u{2610}')
-      b.content:insert(3, pandoc.RawInline('html', '<span class="task-partial"></span>'))
+    local c = b and (b.t == 'Plain' or b.t == 'Para') and b.content
+    local s = c and c[1] and c[1].t == 'Str' and c[1].text
+    if s and c[2] and c[2].t == 'Space' then
+      if s == '[-]' then
+        c[1] = pandoc.Str('\u{2610}')
+        c:insert(3, pandoc.RawInline('html', '<span class="task-partial"></span>'))
+      elseif ordered and (s == '[x]' or s == '[X]') then
+        c[1] = pandoc.Str('\u{2612}')
+      elseif ordered and s == '[' and c[3] and c[3].t == 'Str' and c[3].text == ']' and c[4] and c[4].t == 'Space' then
+        -- "[ ]" is read as "[", space, "]"
+        c:remove(1); c:remove(1)
+        c[1] = pandoc.Str('\u{2610}')
+      end
     end
   end
   return list
@@ -117,8 +129,8 @@ local function join_task_lists(blocks)
 end
 
 return {
-  -- 0) Partially done tasks, then the task lists split by Pandoc joined again
-  { BulletList = partial_tasks, OrderedList = partial_tasks },
+  -- 0) Task boxes Pandoc leaves as text, then the task lists split by Pandoc joined again
+  { BulletList = list_tasks, OrderedList = list_tasks },
   { Blocks = join_task_lists },
 
   -- 1) Metadata reading (must happen before everything else)

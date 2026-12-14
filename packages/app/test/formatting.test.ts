@@ -48,6 +48,29 @@ describe('lines', () => {
     toggleList(v, 'bullet');
     expect(v.state.doc.toString()).toBe('- one\n  - two\n- three');
   });
+  it('converts a list into another kind at every level, moving sub-items with the text of their item', () => {
+    const v = fakeView('- [x] one\n  - [-] sub\n    more text\n- [ ] two\n\nafter', 3);
+    toggleList(v, 'orderedTask');
+    expect(v.state.doc.toString()).toBe('1. [x] one\n   1. [-] sub\n      more text\n2. [ ] two\n\nafter');
+    toggleList(v, 'ordered');
+    expect(v.state.doc.toString()).toBe('1. one\n   1. sub\n      more text\n2. two\n\nafter');
+    toggleList(v, 'bullet');
+    expect(v.state.doc.toString()).toBe('- one\n  - sub\n    more text\n- two\n\nafter');
+    toggleList(v, 'task');
+    expect(v.state.doc.toString()).toBe('- [ ] one\n  - [ ] sub\n    more text\n- [ ] two\n\nafter');
+    toggleList(v, 'task');
+    expect(v.state.doc.toString()).toBe('one\n  sub\n    more text\ntwo\n\nafter');
+  });
+  it('with only the cursor, takes the whole list, also across the blank lines of a loose list', () => {
+    const v = fakeView('text\n\n1. a\n\n2. b\n   - c\n\nend', 15);
+    toggleList(v, 'bullet');
+    expect(v.state.doc.toString()).toBe('text\n\n- a\n\n- b\n  - c\n\nend');
+  });
+  it('with only the cursor, stops where a list with another kind of marker starts', () => {
+    const v = fakeView('- a\n\n1. b\n   - c\n\n2. d\n\n* e', 6);
+    toggleList(v, 'bullet');
+    expect(v.state.doc.toString()).toBe('- a\n\n- b\n  - c\n\n- d\n\n* e');
+  });
   it('leaves the cursor after the characters added in front of the line', () => {
     const v = fakeView('word', 0);
     toggleList(v, 'task');

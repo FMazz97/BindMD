@@ -184,7 +184,13 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, endSpa
       <span className="fmt-sep" />
       <B icon={I.bullet} title={t('fmtBullet')} act={(v) => toggleList(v, 'bullet')} />
       <B icon={I.ordered} title={t('fmtOrdered')} act={(v) => toggleList(v, 'ordered')} />
-      <B icon={I.task} title={t('fmtTask')} act={(v) => toggleList(v, 'task')} />
+      <Menu icon={I.task} title={t('fmtTask')}>
+        {(close) => ([['task', 'fmtTaskBullet', '- [ ]'], ['orderedTask', 'fmtTaskOrdered', '1. [ ]']] as const).map(([kind, key, code]) => (
+          <button key={kind} className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run((v) => toggleList(v, kind)); }}>
+            {t(key)}<span className="fmt-alert-code">{code}</span>
+          </button>
+        ))}
+      </Menu>
       <B icon={I.details} title={t('fmtDetails')} act={(v) => insertDetails(v, t('detailsTitle'), t('detailsBody'), markers())} />
       </div>
       <div className="fmt-tail" ref={tail}>
