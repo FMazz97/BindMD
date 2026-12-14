@@ -938,7 +938,9 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   const columns = !both ? '1fr 0 0'
     : pane === 'editor' ? `${BAR_PX}px ${SPLITTER_PX}px 1fr`
       : pane === 'preview' ? `1fr ${SPLITTER_PX}px ${BAR_PX}px`
-        : `minmax(${isMd ? editorMin : SVG_EDITOR_MIN}px, ${split}fr) ${SPLITTER_PX}px minmax(0, ${1 - split}fr)`;
+        // (fractions out of 100: with fractions of 1, when the editor stops at its smallest width the preview's
+        // share would be less than 1fr and the grid would leave the rest of the row empty)
+        : `minmax(${isMd ? editorMin : SVG_EDITOR_MIN}px, ${split * 100}fr) ${SPLITTER_PX}px minmax(0, ${(1 - split) * 100}fr)`;
   // hide a side: an arrow at the far left of the editor (first in its bar, before Bold) and one at the far right of the
   // preview, borderless, the same arrows as the bars of a hidden side; gone while a side is hidden (its bar opens it)
   const editorArrow = !pane && (

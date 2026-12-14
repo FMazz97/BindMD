@@ -1,9 +1,10 @@
-// Formatting toolbar above the editor: bold, italic, code, code block (language menu), case (menu); quote, alert (kind menu,
-// in the colors of the preview), table, image; lists and task lists, details; indentation, automatic formatting of the document.
+// Formatting toolbar above the editor: bold, italic, strikethrough, code, code block (language menu), case (menu); quote,
+// alert (kind menu, in the colors of the preview), table (menu: new table, column alignment), image, details; lists and
+// task lists; indentation, automatic formatting of the document.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { indentLess, indentMore } from '@codemirror/commands';
-import { insertTable } from './editor/tables';
+import { ALIGN_MARKS, alignColumn, columnAt, insertTable, type ColumnAlign } from './editor/tables';
 import {
   ALERTS, changeCase, insertAlert, insertCodeBlock, insertDetails, toggleInline, toggleList, toggleQuote, type AlertKind, type CaseMode,
 } from './editor/formatting';
@@ -34,6 +35,7 @@ const svg = (d: ReactNode) => (
 const I = {
   bold: <span className="fmt-glyph" style={{ fontWeight: 700 }}>B</span>,
   italic: <span className="fmt-glyph" style={{ fontStyle: 'italic', fontFamily: 'Georgia, serif' }}>I</span>,
+  strike: <span className="fmt-glyph" style={{ textDecoration: 'line-through' }}>S</span>,
   code: svg(<><path d="M5.5 4.5 2 8l3.5 3.5" /><path d="M10.5 4.5 14 8l-3.5 3.5" /></>),
   block: svg(<><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5" /><path d="M5.5 6.5 4 8l1.5 1.5M10.5 6.5 12 8l-1.5 1.5" /></>),
   quote: svg(<><path d="M3 3v10" /><path d="M6 5.5h7M6 8h7M6 10.5h5" /></>),
@@ -91,15 +93,25 @@ interface Props {
 const PAD = 6;
 const LEAD_PX = 20 + 2 - PAD;
 
-// Layout: the arrow that hides the editor, then the first row (inline, quote/alert, lists up to "Details"), which never
-// breaks. When the whole bar does not fit in one row, the indentation group and "Format" go together to a second row,
-// starting under Bold (not under the arrow); only then the buttons of the first row get narrower. The separators stay.
+const ALIGNS: { align: ColumnAlign; key: TextKey }[] = [
+  { align: 'none', key: 'alignNone' }, { align: 'left', key: 'alignLeft' }, { align: 'center', key: 'alignCenter' }, { align: 'right', key: 'alignRight' },
+];
+
+/** How the bar is laid out: one row; the indentation group and "Format" on a second row; the lists too */
+type Rows = 'one' | 'tail' | 'lists';
+
+// Layout: the arrow that hides the editor, then the first row (inline marks and code, quote/alert, table, image,
+// details), which never breaks; then the lists, then the indentation group and "Format". All buttons are as wide as
+// the ones with a menu. When the bar does not fit in one row, the indentation group and "Format" go to a second row;
+// narrower still, the lists go there too, before them. The second row starts under Bold (not under the arrow); the
+// separator that would start it is hidden.
 export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, lead }: Props) {
   const t = useT();
   const bar = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLDivElement>(null);
+  const lists = useRef<HTMLDivElement>(null);
   const tail = useRef<HTMLDivElement>(null);
-  const [wrapped, setWrapped] = useState(false);
+  const [rows, setRows] = useState<Rows>('one');
   const minWidth = useRef(onMinWidth);
   minWidth.current = onMinWidth;
   const leadBox = useRef<HTMLSpanElement>(null);
@@ -111,8 +123,8 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, lead }
   const [indent, setIndent] = useState(0);
   const checkRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
-    const b = bar.current, m = main.current, tl = tail.current;
-    if (!b || !m || !tl) return;
+    const b = bar.current, m = main.current, ls = lists.current, tl = tail.current;
+    if (!b || !m || !ls || !tl) return;
     const cs = getComputedStyle(b);
     // Smallest width of the editor, measured while the bar is shown: hidden (editor folded away when the bar appears,
     // on opening a file) everything measures 0 and the editor could then be dragged down to nothing. It always keeps
@@ -125,11 +137,11 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, lead }
       m.style.width = '';
       if (min !== lastMin) { lastMin = min; minWidth.current?.(min); }
     };
-    // one row while both parts fit at their natural width (measured, so the choice does not depend on itself)
-    // (flex: none, else the second row's flex-basis 100% would count; the separator hidden on two rows counts too)
+    // the parts at their natural width (measured, so the choice does not depend on itself) (flex: none, else the
+    // second row's flex-basis 100% would count; the separator hidden at the start of the second row counts too)
     const natural = (el: HTMLElement) => {
       const css = el.style.cssText;
-      const sep = el === tl ? (tl.firstElementChild as HTMLElement) : null;
+      const sep = el !== m ? (el.firstElementChild as HTMLElement) : null;
       const sepCss = sep?.style.cssText ?? '';
       el.style.flex = 'none';
       el.style.width = 'max-content';
@@ -144,7 +156,8 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, lead }
       const lw = leadWidth();
       const room = b.clientWidth - parseFloat(cs.paddingLeft) - PAD - lw;
       setIndent(lw);
-      setWrapped(natural(m) + natural(tl) + 2 > room);
+      const mw = natural(m), lsw = natural(ls), tw = natural(tl);
+      setRows(mw + lsw + tw + 2 <= room ? 'one' : mw + lsw + 1 <= room ? 'tail' : 'lists');
     };
     checkRef.current = check;
     const ro = new ResizeObserver(check);
@@ -159,11 +172,13 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, lead }
     <button className="btn icon small" title={title} onMouseDown={(e) => e.preventDefault()} onClick={() => run(act)}>{icon}</button>
   );
   return (
-    <div className={`format-bar${wrapped ? ' two-rows' : ''}`} ref={bar} style={{ ['--fmt-indent' as string]: `${indent}px` }}>
+    <div className={`format-bar${rows !== 'one' ? ' two-rows' : ''}${rows === 'lists' ? ' wrap-lists' : ''}`} ref={bar}
+      style={{ ['--fmt-indent' as string]: `${indent}px` }}>
       {lead && <span className="fmt-lead" ref={leadBox}>{lead}</span>}
       <div className="fmt-main" ref={main}>
       <B icon={I.bold} title={t('fmtBold')} act={(v) => toggleInline(v, '**')} />
       <B icon={I.italic} title={t('fmtItalic')} act={(v) => toggleInline(v, '_')} />
+      <B icon={I.strike} title={t('fmtStrike')} act={(v) => toggleInline(v, '~~')} />
       <B icon={I.code} title={t('fmtCode')} act={(v) => toggleInline(v, '`')} />
       <Menu icon={I.block} title={t('fmtCodeBlock')}>
         {(close) => CODE_LANGUAGES.map((lang) => (
@@ -193,19 +208,40 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, lead }
           )),
         ]}
       </Menu>
-      <B icon={I.table} title={t('fmtTable')} act={(v) => insertTable(v)} />
-      <button className="btn icon small" title={t('fmtImage')} onMouseDown={(e) => e.preventDefault()} onClick={onImage}>{I.image}</button>
-      <span className="fmt-sep" />
-      <B icon={I.bullet} title={t('fmtBullet')} act={(v) => toggleList(v, 'bullet')} />
-      <B icon={I.ordered} title={t('fmtOrdered')} act={(v) => toggleList(v, 'ordered')} />
-      <Menu icon={I.task} title={t('fmtTask')}>
-        {(close) => ([['task', 'fmtTaskBullet', '- [ ]'], ['orderedTask', 'fmtTaskOrdered', '1. [ ]']] as const).map(([kind, key, code]) => (
-          <button key={kind} className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run((v) => toggleList(v, kind)); }}>
-            {t(key)}<span className="fmt-alert-code">{code}</span>
-          </button>
-        ))}
+      <Menu icon={I.table} title={t('fmtTable')}>
+        {(close) => {
+          // the alignments act on the column of the cursor: only inside a table
+          const v = view();
+          const inTable = !!v && !!columnAt(v.state);
+          return [
+            <button key="new" className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run((w) => insertTable(w)); }}>
+              {t('fmtTableNew')}
+            </button>,
+            <div key="sep" className="fmt-item-sep" />,
+            ...ALIGNS.map(({ align, key }) => (
+              <button key={align} className="fmt-item" disabled={!inTable} title={inTable ? undefined : t('alignOutside')}
+                onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run((w) => alignColumn(w, align)); }}>
+                {t(key)}<span className="fmt-alert-code">{ALIGN_MARKS[align]}</span>
+              </button>
+            )),
+          ];
+        }}
       </Menu>
+      <button className="btn icon small" title={t('fmtImage')} onMouseDown={(e) => e.preventDefault()} onClick={onImage}>{I.image}</button>
       <B icon={I.details} title={t('fmtDetails')} act={(v) => insertDetails(v, t('detailsTitle'), t('detailsBody'), markers())} />
+      </div>
+      <span className="fmt-break" />
+      <div className="fmt-lists" ref={lists}>
+        <span className="fmt-sep" />
+        <B icon={I.bullet} title={t('fmtBullet')} act={(v) => toggleList(v, 'bullet')} />
+        <B icon={I.ordered} title={t('fmtOrdered')} act={(v) => toggleList(v, 'ordered')} />
+        <Menu icon={I.task} title={t('fmtTask')}>
+          {(close) => ([['task', 'fmtTaskBullet', '- [ ]'], ['orderedTask', 'fmtTaskOrdered', '1. [ ]']] as const).map(([kind, key, code]) => (
+            <button key={kind} className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run((v) => toggleList(v, kind)); }}>
+              {t(key)}<span className="fmt-alert-code">{code}</span>
+            </button>
+          ))}
+        </Menu>
       </div>
       <div className="fmt-tail" ref={tail}>
         <span className="fmt-sep" />

@@ -195,6 +195,50 @@ function enterInTable(view: EditorView): boolean {
   return true;
 }
 
+export type ColumnAlign = 'none' | 'left' | 'center' | 'right';
+
+/** Delimiter of each alignment: "---", ":---", ":---:", "---:" */
+export const ALIGN_MARKS: Record<ColumnAlign, string> = { none: '---', left: ':---', center: ':---:', right: '---:' };
+
+/** Column of the cursor in its table (0 = first), with the table; null outside tables. */
+export function columnAt(state: EditorState): { table: TableLines; col: number } | null {
+  const pos = state.selection.main.head;
+  const table = tableAt(state, pos);
+  if (!table) return null;
+  const line = state.doc.lineAt(pos);
+  const before = pipesOf(line.text).filter((p) => p < pos - line.from).length;
+  const col = before - (line.text.trimStart().startsWith('|') ? 1 : 0);
+  return { table, col: Math.max(0, Math.min(col, cellCount(table.delimiter.text) - 1)) };
+}
+
+/**
+ * Table menu: aligns the column of the cursor, changing its cell of the delimiter row ("---" none, ":---" left,
+ * ":---:" centre, "---:" right). The dashes keep their number, at least the three of the mark.
+ */
+export function alignColumn(view: EditorView, align: ColumnAlign): boolean {
+  const at = columnAt(view.state);
+  if (!at) return false;
+  const d = at.table.delimiter;
+  const text = d.text;
+  const pipes = pipesOf(text);
+  // the cells of the delimiter row, leading and trailing pipes optional
+  const bounds = [text.trimStart().startsWith('|') ? [] : [-1], pipes, text.trimEnd().endsWith('|') ? [] : [text.length]].flat();
+  const from = bounds[at.col] + 1;
+  const to = bounds[at.col + 1];
+  if (to === undefined || to < from) return false;
+  const cell = text.slice(from, to);
+  const core = cell.trim();
+  const lead = cell.slice(0, cell.length - cell.trimStart().length);
+  const tail = cell.slice(cell.trimEnd().length);
+  const mark = ALIGN_MARKS[align];
+  const dashes = Math.max(core.replace(/[^-]/g, '').length, mark.replace(/[^-]/g, '').length);
+  const next = (mark.startsWith(':') ? ':' : '') + '-'.repeat(dashes) + (mark.endsWith(':') ? ':' : '');
+  if (next === core) { view.focus(); return true; }
+  view.dispatch({ changes: { from: d.from + from + lead.length, to: d.from + to - tail.length, insert: next }, userEvent: 'input.format' });
+  view.focus();
+  return true;
+}
+
 /** Cells of a row: content range (in the document) between two pipes. */
 function cellsOf(line: Line): { from: number; to: number }[] {
   const pipes = pipesOf(line.text);

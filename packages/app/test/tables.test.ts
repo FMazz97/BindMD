@@ -2,7 +2,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { EditorSelection, EditorState, type Transaction, type TransactionSpec } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { describe, expect, it } from 'vitest';
-import { insertTable, moveCell, pipesOf } from '../src/renderer/src/editor/tables';
+import { alignColumn, insertTable, moveCell, pipesOf } from '../src/renderer/src/editor/tables';
 import { insertDetails } from '../src/renderer/src/editor/formatting';
 import { disableRuleAt } from '../src/renderer/src/editor/lint';
 
@@ -20,6 +20,22 @@ function fakeView(doc: string, anchor = 0) {
 const M = { start: 'START_no_lint', stop: 'STOP_no_lint' };
 
 describe('tables', () => {
+  it('aligns the column of the cursor in the delimiter row', () => {
+    const doc = '| A | B |\n| --- | :--- |\n| 1 | 2 |\n';
+    const v = fakeView(doc, doc.indexOf('2'));
+    alignColumn(v, 'center');
+    expect(v.state.doc.toString()).toBe('| A | B |\n| --- | :---: |\n| 1 | 2 |\n');
+    alignColumn(v, 'right');
+    expect(v.state.doc.toString()).toBe('| A | B |\n| --- | ---: |\n| 1 | 2 |\n');
+    v.dispatch({ selection: { anchor: 2 } });
+    alignColumn(v, 'left');
+    expect(v.state.doc.toString()).toBe('| A | B |\n| :--- | ---: |\n| 1 | 2 |\n');
+    const bare = fakeView('A | B\n--|--\n1 | 2\n', 15);
+    alignColumn(bare, 'none');
+    alignColumn(bare, 'right');
+    expect(bare.state.doc.toString()).toBe('A | B\n--|---:\n1 | 2\n');
+    expect(alignColumn(fakeView('text', 1), 'left')).toBe(false);
+  });
   it('finds the cell separators, skipping escaped pipes and code', () => {
     expect(pipesOf('| a \\| b | `x|y` |')).toEqual([0, 9, 17]);
   });

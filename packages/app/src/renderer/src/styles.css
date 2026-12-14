@@ -357,17 +357,24 @@ body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; }
 .svg-preview img { max-width: 100%; max-height: 100%; }
 .editor-host { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 .format-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 3px 2px; padding: 3px 6px; border-bottom: 1px solid var(--border); background: var(--bg-subtle); }
-/* first row never breaks (its buttons get narrower); indentation, Format and the pane buttons go together to a
-   second row, starting under the first one, when the bar does not fit in one row */
-.fmt-main, .fmt-tail { display: flex; align-items: center; gap: 2px; }
-.fmt-main { flex: 0 1 auto; }
+/* first row never breaks; when the bar does not fit in one row, indentation and Format go to a second row, starting
+   under Bold; narrower still, the lists go there too (after a break), before them */
+.fmt-main, .fmt-lists, .fmt-tail { display: flex; align-items: center; gap: 2px; }
+.fmt-main, .fmt-lists { flex: none; }
 .fmt-tail { flex: 1 0 auto; }
+.fmt-break { display: none; }
 .format-bar.two-rows { flex-wrap: wrap; }
 .format-bar.two-rows .fmt-tail { flex-basis: 100%; padding-left: var(--fmt-indent, 0); }
 .format-bar.two-rows .fmt-tail > .fmt-sep:first-child { display: none; }
+.format-bar.wrap-lists .fmt-break { display: block; flex-basis: 100%; height: 0; }
+.format-bar.wrap-lists .fmt-lists { padding-left: var(--fmt-indent, 0); }
+.format-bar.wrap-lists .fmt-lists > .fmt-sep:first-child { display: none; }
+.format-bar.wrap-lists .fmt-tail { flex-basis: auto; padding-left: 0; }
+.format-bar.wrap-lists .fmt-tail > .fmt-sep:first-child { display: block; }
 .fmt-format { flex: none; }
-.format-bar .btn.icon { flex: 0 1 28px; min-width: 20px; padding: 0; justify-content: center; }
-.format-bar .fmt-menu .btn.icon { flex: none; padding: 0 3px; }
+/* every button as wide as the ones with a menu (icon, caret and their padding) */
+.format-bar .btn.icon { flex: none; width: 34px; padding: 0; justify-content: center; }
+.format-bar .fmt-menu .btn.icon { padding: 0 3px; }
 .format-bar .btn.pressed { background: var(--btn-hover, var(--btn-bg)); }
 .format-bar .spacer { flex: 1; }
 .fmt-glyph { display: inline-block; width: 16px; text-align: center; font-size: 14px; line-height: 16px; }
@@ -380,7 +387,9 @@ body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; }
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
 .fmt-item { white-space: nowrap; display: flex; align-items: center; gap: 8px; text-align: left; padding: 4px 8px; border: none; border-radius: 4px; background: none;
   color: var(--fg); font: inherit; font-size: 12px; cursor: pointer; }
-.fmt-item:hover { background: var(--bg-subtle); }
+.fmt-item:hover:not(:disabled) { background: var(--bg-subtle); }
+.fmt-item:disabled { opacity: 0.5; cursor: default; }
+.fmt-item-sep { height: 1px; margin: 4px 2px; background: var(--border); }
 .fmt-alert-bar { width: 3px; align-self: stretch; border-radius: 2px; background: currentColor; }
 .fmt-alert-code { margin-left: auto; font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; color: var(--fg-muted); }
 /* alert colors of the preview (github-pdf.css / preview.css) */
