@@ -5,6 +5,7 @@ import { IconClose } from './icons';
 import { LanguageContext, useT } from './i18n';
 import { RuleList } from './RuleList';
 import { MarkerChoice } from './MarkerChoice';
+import { useRestoreFocus } from './restoreFocus';
 
 interface Props {
   settings: AppSettings;
@@ -53,6 +54,7 @@ function LintRules({ settings, onChange }: Pick<Props, 'settings' | 'onChange'>)
 }
 
 export function SettingsDialog({ settings, version, platform, onChange, onClose }: Props) {
+  useRestoreFocus();
   const t = useT();
   const lang = useContext(LanguageContext);
   const [page, setPage] = useState<'main' | 'rules'>('main');

@@ -1,6 +1,6 @@
 // File tree of the workspace: folders, Markdown files (dimmed when not in the PDF), images and YAML. Other files and the
 // folders without any of those are dimmed: other files never open, those folders open only if the setting says so.
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import type { TreeNode } from '../../shared/types';
 import { IconChevron, IconFile, IconImage, IconMarkdown, IconNewFile, IconNewFolder, IconRename } from './icons';
 import { useT } from './i18n';
@@ -16,8 +16,8 @@ interface Props {
   /** Opens a file: click (the keyboard stays in the tree, focus false), Enter or double click (to the editor) */
   onActivate: (node: TreeNode, focus: boolean) => void;
   onToggle: (path: string) => void;
-  /** Right click on a row, or on the empty area (null) */
-  onContextMenu?: (node: TreeNode | null) => void;
+  /** Right click on a row, or on the empty area (null); menu key: on the selected row, `at` under the start of its name */
+  onContextMenu?: (node: TreeNode | null, at?: { x: number; y: number }) => void;
   /** Buttons of a folder row (hover) and F2: new file, new folder, rename */
   onAction?: (node: TreeNode, action: TreeRowAction) => void;
   /** Folders without documents, YAML or images open too (app setting) */
@@ -56,9 +56,24 @@ export function Tree({ nodes, selected, active, expanded, onSelect, onActivate, 
   const t = useT();
   const rows = useMemo(() => flatten(nodes, expanded, openMuted, showOther), [nodes, expanded, openMuted, showOther]);
 
+  const box = useRef<HTMLDivElement>(null);
+  /** Time of the last menu key (or Shift+F10): the context menu event that follows comes from the keyboard */
+  const menuKey = useRef(0);
+  /** Context menu of the selected row, under the start of its name */
+  const keyboardMenu = () => {
+    const row = rows.find((r) => r.node.path === selected);
+    const el = box.current?.querySelector<HTMLElement>('.tree-row.selected');
+    if (!onContextMenu) return;
+    if (!row || !el) { onContextMenu(null); return; }
+    const r = el.getBoundingClientRect();
+    const name = el.querySelector('.name')?.getBoundingClientRect() ?? r;
+    onContextMenu(row.node, { x: Math.round(name.left), y: Math.round(r.bottom) });
+  };
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     const i = rows.findIndex((r) => r.node.path === selected);
     const row = rows[i];
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { menuKey.current = Date.now(); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       // other files cannot be chosen: the arrows skip them
@@ -84,8 +99,13 @@ export function Tree({ nodes, selected, active, expanded, onSelect, onActivate, 
   );
 
   return (
-    <div className="tree" tabIndex={0} onKeyDown={onKeyDown} role="tree"
-      onContextMenu={(e) => { if (onContextMenu) { e.preventDefault(); onContextMenu(null); } }}>
+    <div className="tree" ref={box} tabIndex={0} onKeyDown={onKeyDown} role="tree"
+      onContextMenu={(e) => {
+        if (!onContextMenu) return;
+        e.preventDefault();
+        // the menu key sends the event to the tree (it has the keyboard), not to a row
+        if (Date.now() - menuKey.current < 1000) { menuKey.current = 0; keyboardMenu(); } else onContextMenu(null);
+      }}>
       {rows.map(({ node, depth }) => {
         // Markdown files left out of the PDF are dimmed; .txt files are notes, in the PDF only when listed by hand: never dimmed
         const excluded = node.kind === 'md' && !node.included && !/\.txt$/i.test(node.name);

@@ -9,6 +9,7 @@ import { LanguageContext, useT } from './i18n';
 import { RuleList } from './RuleList';
 import { MarkerChoice, type MarkerValue } from './MarkerChoice';
 import { IconClose } from './icons';
+import { useRestoreFocus } from './restoreFocus';
 
 export type PrintPage = 'document' | 'files' | 'page' | 'headerFooter' | 'warnings';
 type Page = PrintPage;
@@ -262,6 +263,7 @@ function footerProblems(f: PrintSettings['footer'], hasImage: boolean): WarningI
 }
 
 export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, initialPage, saveAll, onSaveAll, onMove }: Props) {
+  useRestoreFocus();
   const t = useT();
   const lang = useContext(LanguageContext);
   const info = ws.print;

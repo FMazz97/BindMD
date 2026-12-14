@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { useT } from './i18n';
+import { useRestoreFocus } from './restoreFocus';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export function PrintPreview({ pdf, pages, name, onSave, onClose }: Props) {
+  useRestoreFocus();
   const t = useT();
   const scroller = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<pdfjs.PDFDocumentProxy | null>(null);

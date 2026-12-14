@@ -5,6 +5,7 @@ import { ruleDescription, warningText } from '../../shared/warnings';
 import type { Language, WarningInfo } from '../../shared/types';
 import { useT } from './i18n';
 import { IconClose } from './icons';
+import { useRestoreFocus } from './restoreFocus';
 
 /** Rules whose fix changes words, links or code spans: chosen by hand, not by default */
 const CONTENT_RULES = new Set(['MD026', 'MD038', 'MD044', 'MD051', 'MD053']);
@@ -27,6 +28,7 @@ interface Props {
 }
 
 export function FixAllDialog({ warnings, lang, busy, onFix, onClose }: Props) {
+  useRestoreFocus();
   const t = useT();
   const kinds = useMemo(() => {
     const map = new Map<string, Kind>();

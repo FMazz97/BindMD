@@ -1,6 +1,7 @@
 // Small dialog asking for a name (new file, new folder, rename).
 import { useEffect, useRef, useState } from 'react';
 import { useT } from './i18n';
+import { useRestoreFocus } from './restoreFocus';
 
 export interface PromptRequest {
   title: string;
@@ -12,6 +13,7 @@ export interface PromptRequest {
 }
 
 export function PromptDialog({ req, onClose }: { req: PromptRequest; onClose: () => void }) {
+  useRestoreFocus();
   const t = useT();
   const [value, setValue] = useState(req.initial);
   const [error, setError] = useState<string | null>(null);

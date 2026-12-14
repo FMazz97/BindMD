@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ImagePick } from '../../shared/types';
 import { imageMarkup, type ImageAlign, type ImageSpec } from './editor/images';
 import { useT } from './i18n';
+import { useRestoreFocus } from './restoreFocus';
 
 export interface ImageRequest {
   /** Document the image goes in (path from the root) */
@@ -17,6 +18,7 @@ const api = window.bindmd;
 const WHOLE = /^[1-9]\d{0,4}$/;
 
 export function ImageDialog({ req, onSubmit, onClose }: { req: ImageRequest; onSubmit: (spec: ImageSpec) => void; onClose: () => void }) {
+  useRestoreFocus();
   const t = useT();
   const init = req.initial;
   const [src, setSrc] = useState(init.src);

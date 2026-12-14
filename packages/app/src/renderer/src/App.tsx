@@ -324,14 +324,14 @@ export function App() {
     }
   }, [lang, byId, refresh, openInEditor, toast, ask, setExpandedOf, renameSingle]);
 
-  const treeMenu = useCallback(async (id: number, node: TreeNode | null) => {
+  const treeMenu = useCallback(async (id: number, node: TreeNode | null, at?: { x: number; y: number }) => {
     const w = byId(id);
     if (!w) return;
     setCurrentId(id);
     // single file: only Rename and Show in folder on the file
     if (w.singleFile && !node) return;
     const kind = w.singleFile ? 'single' : node ? node.kind : 'root';
-    const action = await api.treeMenu(keyOf(id, node?.path ?? ''), kind);
+    const action = await api.treeMenu(keyOf(id, node?.path ?? ''), kind, at);
     if (action) void treeAction(id, node, action);
   }, [byId, treeAction]);
 
@@ -720,7 +720,7 @@ export function App() {
                     <Tree nodes={w.tree} selected={sel} active={act} expanded={expanded[w.id] ?? new Set()}
                       onSelect={(n) => setCursor(keyOf(w.id, n.path))}
                       onActivate={(n, focus) => { if (n.kind !== 'dir') openInEditor(keyOf(w.id, n.path), focus); }}
-                      onToggle={(p) => toggle(w.id, p)} onContextMenu={(n) => void treeMenu(w.id, n)}
+                      onToggle={(p) => toggle(w.id, p)} onContextMenu={(n, at) => void treeMenu(w.id, n, at)}
                       onAction={(n, a) => void treeAction(w.id, n, a)} openMuted={settings.treeOpenOtherFolders}
                       showOther={settings.treeShowOtherFiles} />
                     {w.treeTruncated && <div className="tree-note">{t('treeTruncated')}</div>}

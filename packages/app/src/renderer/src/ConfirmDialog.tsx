@@ -2,6 +2,7 @@
 // box is always light.
 import { useEffect, useRef } from 'react';
 import { IconAlert } from './icons';
+import { useRestoreFocus } from './restoreFocus';
 
 export interface ConfirmButton {
   label: string;
@@ -30,6 +31,7 @@ export interface ConfirmRequest {
 }
 
 export function ConfirmDialog({ req, onAnswer }: { req: ConfirmRequest; onAnswer: (value: string) => void }) {
+  useRestoreFocus();
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     first.current?.focus();

@@ -324,7 +324,8 @@ export interface BindmdApi {
   renameEntry(key: string, newName: string): Promise<string>;
   trashEntry(key: string): Promise<void>;
   /** Context menu of the tree (native); resolves with the chosen action ('single': the file of a single-file workspace) */
-  treeMenu(key: string, kind: TreeNode['kind'] | 'root' | 'single'): Promise<TreeAction | null>;
+  /** Context menu of the tree, at the mouse or at `at` (window coordinates, menu key) */
+  treeMenu(key: string, kind: TreeNode['kind'] | 'root' | 'single', at?: { x: number; y: number }): Promise<TreeAction | null>;
   /** Right click on a tab: number of tabs; `single`: offer "Open as single file" */
   tabMenu(count: number, single: boolean): Promise<TabAction | null>;
   /** Warnings of a file of the workspace from its current text (markdownlint, links) */

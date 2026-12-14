@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useT } from './i18n';
 import { IconClose, IconFolder, IconMarkdown } from './icons';
+import { useRestoreFocus } from './restoreFocus';
 
 export interface UnsavedFile {
   key: string;
@@ -21,6 +22,7 @@ interface Props {
 }
 
 export function UnsavedDialog({ files, onAnswer }: Props) {
+  useRestoreFocus();
   const t = useT();
   const [chosen, setChosen] = useState(() => new Set(files.map((f) => f.key)));
   // project -> folder -> files, in the order received

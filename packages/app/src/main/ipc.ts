@@ -143,7 +143,7 @@ async function exportFromInterface(win: BrowserWindow, id: number, values?: Prin
   }
 }
 
-async function treeMenu(win: BrowserWindow, key: string, kind: TreeNode['kind'] | 'root' | 'single'): Promise<TreeAction | null> {
+async function treeMenu(win: BrowserWindow, key: string, kind: TreeNode['kind'] | 'root' | 'single', at?: { x: number; y: number }): Promise<TreeAction | null> {
   const lang = uiLanguage();
   const action = await new Promise<TreeAction | null>((done) => {
     let chosen: TreeAction | null = null;
@@ -160,7 +160,8 @@ async function treeMenu(win: BrowserWindow, key: string, kind: TreeNode['kind'] 
     }
     items.push(item('menuReveal', 'reveal'));
     if (kind !== 'single') items.push({ type: 'separator' }, item('menuExpandAll', 'expandAll'), item('menuCollapseAll', 'collapseAll'));
-    Menu.buildFromTemplate(items).popup({ window: win, callback: () => setTimeout(() => done(chosen), 0) });
+    // at the mouse, or (menu key) at the place given by the tree
+    Menu.buildFromTemplate(items).popup({ window: win, ...(at ?? {}), callback: () => setTimeout(() => done(chosen), 0) });
   });
   if (action === 'reveal') {
     const f = fileOf(key);
@@ -267,7 +268,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
   });
   ipcMain.handle('file:rename', (_e, key: string, name: string) => { const f = fileOf(key); return localized(renameEntry(f.root, f.rel, name)).then(withId(f.id)); });
   ipcMain.handle('file:trash', (_e, key: string) => { const f = fileOf(key); return localized(trash(f.root, f.rel)); });
-  ipcMain.handle('tree:menu', (_e, key: string, kind: TreeNode['kind'] | 'root' | 'single') => treeMenu(win(), key, kind));
+  ipcMain.handle('tree:menu', (_e, key: string, kind: TreeNode['kind'] | 'root' | 'single', at?: { x: number; y: number }) => treeMenu(win(), key, kind, at));
   ipcMain.handle('tab:menu', (_e, count: number, single: boolean) => tabMenu(win(), count, single));
   ipcMain.handle('format', (_e, key: string, text: string) => {
     const project = fileOf(key).project;
