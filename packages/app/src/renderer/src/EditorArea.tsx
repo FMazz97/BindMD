@@ -144,6 +144,19 @@ const PREVIEW_MIN = 0.2;
 const COLLAPSE_AT = 0.5;
 const SVG_EDITOR_MIN = 200;
 
+/** Width of a vertical scrollbar (the preview page always has one; an SVG picture never does) */
+let scrollbarPx: number | null = null;
+function scrollbarWidth(): number {
+  if (scrollbarPx === null) {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:absolute;top:-200px;width:100px;height:100px;overflow:scroll';
+    document.body.appendChild(d);
+    scrollbarPx = d.offsetWidth - d.clientWidth;
+    d.remove();
+  }
+  return scrollbarPx;
+}
+
 const isDirty = (d: Doc) => d.kind !== 'image' && !!d.state && (d.missing || d.state.doc.toString() !== d.saved);
 
 interface TopLine { path: string | null; pos: number; offset: number }
@@ -926,13 +939,15 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     : pane === 'editor' ? `${BAR_PX}px ${SPLITTER_PX}px 1fr`
       : pane === 'preview' ? `1fr ${SPLITTER_PX}px ${BAR_PX}px`
         : `minmax(${isMd ? editorMin : SVG_EDITOR_MIN}px, ${split}fr) ${SPLITTER_PX}px minmax(0, ${1 - split}fr)`;
-  // hide a side: two small buttons side by side across the splitter, at its top; gone while a side is hidden (its
-  // bar opens it again)
-  const toggles = !pane && (
-    <div className="pane-toggles" onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); }} onDoubleClick={(e) => e.stopPropagation()}>
-      <button title={t('collapseEditor')} onClick={() => collapse('editor')}><IconArrow dir="left" /></button>
-      <button title={t('collapsePreview')} onClick={() => collapse('preview')}><IconArrow dir="right" /></button>
-    </div>
+  // hide a side: an arrow at the far left of the editor (first in its bar, before Bold) and one at the far right of the
+  // preview, borderless, the same arrows as the bars of a hidden side; gone while a side is hidden (its bar opens it)
+  const editorArrow = !pane && (
+    <button className="pane-arrow" title={t('collapseEditor')} onMouseDown={(e) => e.preventDefault()} onClick={() => collapse('editor')}>
+      <IconArrow dir="left" />
+    </button>
+  );
+  const previewArrow = !pane && (
+    <button className="pane-arrow preview-arrow" title={t('collapsePreview')} onClick={() => collapse('preview')}><IconArrow dir="right" /></button>
   );
   // tooltip of a tab: its path, with the workspace when several are open
   const tabTitle = (key: string) => {
@@ -1003,8 +1018,8 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
             <button className="pane-bar" title={t('expandEditor')} onClick={expand}><IconArrow dir="right" /><span>{t('paneEditor')}</span></button>
           )}
           {isMd && <FormatBar view={() => view.current} onFormat={formatDocument} onImage={openImageDialog} markers={() => markersOf(activeRef.current)}
-            onMinWidth={setEditorMin} endSpace={pane ? 0 : 24} />}
-          {isSvg && <div className="format-bar svg-bar"><span className="svg-label">SVG</span></div>}
+            onMinWidth={setEditorMin} lead={editorArrow || null} />}
+          {isSvg && <div className="format-bar svg-bar">{editorArrow}<span className="svg-label">SVG</span></div>}
           <div ref={host} className="editor-host" style={{ ['--editor-font-size' as string]: `${settings.editorFontSize}px` }}
             onKeyDown={(e) => {
               if (!e.ctrlKey || e.altKey) return;
@@ -1016,11 +1031,13 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
             }} />
         </div>
         <div className="splitter" onMouseDown={startResize} onDoubleClick={() => { setPane(null); setSplit(0.5); }}
-          style={both ? undefined : { display: 'none' }}>{toggles}</div>
-        <div className={`preview-host${pane === 'preview' ? ' collapsed' : ''}${isSvg ? ' svg' : ''}`} style={both ? undefined : { display: 'none' }}>
+          style={both ? undefined : { display: 'none' }} />
+        <div className={`preview-host${pane === 'preview' ? ' collapsed' : ''}${isSvg ? ' svg' : ''}`}
+          style={both ? { ['--scrollbar' as string]: `${isSvg ? 0 : scrollbarWidth()}px` } : { display: 'none' }}>
           {pane === 'preview' && (
             <button className="pane-bar" title={t('expandPreview')} onClick={expand}><IconArrow dir="left" /><span>{t('panePreview')}</span></button>
           )}
+          {previewArrow}
           {isSvg && <div className="svg-preview"><img src={svgUrl(svgText)} alt={activeDoc?.path} /></div>}
           <Preview ref={preview} dark={dark} mono={!settings.previewCodeColors} pageWidth={wsOf(active)?.pageWidthPx ?? 700}
             zoom={props.previewZoom} onZoom={props.onZoomChange}

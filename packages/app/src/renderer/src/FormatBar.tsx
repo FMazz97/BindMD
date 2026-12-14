@@ -82,19 +82,19 @@ interface Props {
   markers: () => LintMarkers;
   /** Smallest width of the bar: the first row of buttons (up to "Details") at their smallest */
   onMinWidth?: (px: number) => void;
-  /** Room kept free at the right end of the first row, for the pane buttons across the splitter (0 when they are
-   *  hidden); the second row and a bar without them reach the edge */
-  endSpace?: number;
+  /** Button at the left end, before Bold: the arrow that hides the editor (null while a side is hidden) */
+  lead?: ReactNode;
 }
 
-/** Padding of the bar (styles.css) and the room the pane buttons need at the right end */
+/** Padding of the bar (styles.css) and room of the arrow that hides the editor: 20 px wide (.pane-arrow), 2 px before
+ *  Bold, against the left edge (it takes back the 6 px of padding, .fmt-lead) */
 const PAD = 6;
-const END_SPACE = 24;
+const LEAD_PX = 20 + 2 - PAD;
 
-// Layout: the first row (inline, quote/alert, lists up to "Details") never breaks. When the whole bar does not fit in
-// one row, the indentation group and "Format" go together to a second row, starting under the
-// first one; only then the buttons of the first row get narrower. The separators stay.
-export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, endSpace = 0 }: Props) {
+// Layout: the arrow that hides the editor, then the first row (inline, quote/alert, lists up to "Details"), which never
+// breaks. When the whole bar does not fit in one row, the indentation group and "Format" go together to a second row,
+// starting under Bold (not under the arrow); only then the buttons of the first row get narrower. The separators stay.
+export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, lead }: Props) {
   const t = useT();
   const bar = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLDivElement>(null);
@@ -102,19 +102,29 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, endSpa
   const [wrapped, setWrapped] = useState(false);
   const minWidth = useRef(onMinWidth);
   minWidth.current = onMinWidth;
-  const end = Math.max(PAD, endSpace);
-  const endRef = useRef(end);
-  endRef.current = end;
+  const leadBox = useRef<HTMLSpanElement>(null);
+  /** Width of the arrow with its gap (0 without it): the second row starts after it, under Bold */
+  const leadWidth = () => {
+    const l = leadBox.current;
+    return l && l.offsetWidth ? l.offsetWidth + parseFloat(getComputedStyle(l).marginLeft || '0') + parseFloat(getComputedStyle(bar.current!).columnGap || '0') : 0;
+  };
+  const [indent, setIndent] = useState(0);
   const checkRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
     const b = bar.current, m = main.current, tl = tail.current;
     if (!b || !m || !tl) return;
     const cs = getComputedStyle(b);
-    m.style.width = 'min-content';
-    // the smallest editor always keeps the room of the pane buttons, so its width does not jump when they hide
-    const min = m.getBoundingClientRect().width + parseFloat(cs.paddingLeft) + END_SPACE + parseFloat(cs.borderRightWidth);
-    m.style.width = '';
-    minWidth.current?.(Math.ceil(min) + 1);
+    // Smallest width of the editor, measured while the bar is shown: hidden (editor folded away when the bar appears,
+    // on opening a file) everything measures 0 and the editor could then be dragged down to nothing. It always keeps
+    // the room of the arrow, so its width does not jump when the arrow hides.
+    let lastMin = 0;
+    const measureMin = () => {
+      if (!b.clientWidth) return;
+      m.style.width = 'min-content';
+      const min = Math.ceil(m.getBoundingClientRect().width + parseFloat(cs.paddingLeft) + PAD + LEAD_PX + parseFloat(cs.borderRightWidth)) + 1;
+      m.style.width = '';
+      if (min !== lastMin) { lastMin = min; minWidth.current?.(min); }
+    };
     // one row while both parts fit at their natural width (measured, so the choice does not depend on itself)
     // (flex: none, else the second row's flex-basis 100% would count; the separator hidden on two rows counts too)
     const natural = (el: HTMLElement) => {
@@ -130,7 +140,10 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, endSpa
       return px;
     };
     const check = () => {
-      const room = b.clientWidth - parseFloat(cs.paddingLeft) - endRef.current;
+      measureMin();
+      const lw = leadWidth();
+      const room = b.clientWidth - parseFloat(cs.paddingLeft) - PAD - lw;
+      setIndent(lw);
       setWrapped(natural(m) + natural(tl) + 2 > room);
     };
     checkRef.current = check;
@@ -139,15 +152,16 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, endSpa
     check();
     return () => ro.disconnect();
   }, []);
-  useLayoutEffect(() => checkRef.current(), [end]);
+  useLayoutEffect(() => checkRef.current(), [!!lead]);
   // the editor keeps its selection: buttons never take the focus
   const run = (f: (v: EditorView) => boolean) => { const v = view(); if (v) f(v); };
   const B = ({ icon, title, act }: { icon: ReactNode; title: string; act: (v: EditorView) => boolean }) => (
     <button className="btn icon small" title={title} onMouseDown={(e) => e.preventDefault()} onClick={() => run(act)}>{icon}</button>
   );
   return (
-    <div className={`format-bar${wrapped ? ' two-rows' : ''}`} ref={bar} style={{ paddingRight: wrapped ? PAD : end }}>
-      <div className="fmt-main" ref={main} style={wrapped && end > PAD ? { maxWidth: `calc(100% - ${end - PAD}px)` } : undefined}>
+    <div className={`format-bar${wrapped ? ' two-rows' : ''}`} ref={bar} style={{ ['--fmt-indent' as string]: `${indent}px` }}>
+      {lead && <span className="fmt-lead" ref={leadBox}>{lead}</span>}
+      <div className="fmt-main" ref={main}>
       <B icon={I.bold} title={t('fmtBold')} act={(v) => toggleInline(v, '**')} />
       <B icon={I.italic} title={t('fmtItalic')} act={(v) => toggleInline(v, '_')} />
       <B icon={I.code} title={t('fmtCode')} act={(v) => toggleInline(v, '`')} />
