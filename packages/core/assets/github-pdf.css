@@ -49,6 +49,9 @@ p, ul, ol, pre, table, blockquote { margin: 0 0 1em; }
 ul, ol { padding-left: 2em; }
 li + li { margin-top: .25em; }
 ul.task-list, ol.task-list { list-style: none; padding-left: 0; }
+/* task box as tall as a capital letter of the text, from the baseline to the top of the capitals, at any size or zoom
+   (font: inherit, or 1cap would be the cap height of the form controls' own font) */
+.task-list input[type=checkbox] { font: inherit; width: 1cap; height: 1cap; margin: 0 .4em 0 0; vertical-align: baseline; }
 /* sub-items of a task are indented (nested task lists included) */
 .task-list li ul, .task-list li ol { padding-left: 1.6em; }
 /* the first sub-item is as far from its task as the sub-items are from each other (li + li) */
