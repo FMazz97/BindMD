@@ -146,6 +146,14 @@ const SVG_EDITOR_MIN = 200;
 
 const isDirty = (d: Doc) => d.kind !== 'image' && !!d.state && (d.missing || d.state.doc.toString() !== d.saved);
 
+interface TopLine { path: string | null; pos: number; offset: number }
+/** The line at the top of an editor: where it starts in the document and how far it is scrolled into it */
+function topOf(v: EditorView, path: string | null): TopLine {
+  const top = v.scrollDOM.scrollTop;
+  const block = v.lineBlockAtHeight(top);
+  return { path, pos: block.from, offset: top - block.top };
+}
+
 export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorArea(props, ref) {
   const t = useT();
   const { settings, lang, dark, toast } = props;
@@ -199,6 +207,12 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   const previewSeq = useRef(0);
   const previewLayout = useRef<{ headings: PreviewHeading[]; height: number }>({ headings: [], height: 0 });
   const anchorCache = useRef<Anchor[] | null>(null);
+  /** Line at the top of the editor (document position, pixels into it) the last time it was shown, per file */
+  const editorTop = useRef<TopLine | null>(null);
+  /** Same, taken just before a side is hidden or shown, put back afterwards */
+  const restoreTop = useRef<TopLine | null>(null);
+  /** Height of the editor's visible area the last time it was shown (hidden, it is 0) */
+  const editorViewport = useRef(0);
   const pendingReveal = useRef<string>('');
   const ignoreEditorScroll = useRef(0);
   const ignorePreviewScroll = useRef(0);
@@ -232,11 +246,29 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
 
   const syncPreviewToEditor = useCallback(() => {
     const v = view.current;
-    if (!v || !propsRef.current.settings.scrollSync) return;
+    // a hidden editor is at 0: the preview stays where it is (it is the one being read)
+    if (!v || !propsRef.current.settings.scrollSync || v.scrollDOM.clientHeight === 0) return;
     ignorePreviewScroll.current = Date.now() + 250;
     const d = v.scrollDOM;
     preview.current?.scrollTo(syncScroll(getAnchors(), 'editor', d.scrollTop, { viewport: d.clientHeight, total: d.scrollHeight },
       { viewport: preview.current.viewportHeight() || d.clientHeight }));
+  }, []);
+
+  /** Editor hidden: brings the preview to the line where the editor will be when it comes back (`editorTop`, which
+   *  follows the preview while the editor is hidden), with the editor's last visible height */
+  const previewToEditorTop = useCallback(() => {
+    const v = view.current;
+    const p = preview.current;
+    const saved = editorTop.current;
+    if (!v || !p || !propsRef.current.settings.scrollSync) return;
+    if (!saved || saved.path !== activeRef.current || saved.pos > v.state.doc.length) return;
+    anchorCache.current = null;
+    const block = v.lineBlockAt(saved.pos);
+    const vh = editorViewport.current || p.viewportHeight();
+    ignorePreviewScroll.current = Date.now() + 300;
+    p.scrollTo(syncScroll(getAnchors(), 'editor', block.top + Math.min(saved.offset, block.height),
+      { viewport: vh, total: v.contentHeight }, { viewport: p.viewportHeight() || vh }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ---------- autosave ----------
@@ -361,6 +393,10 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     const v = new EditorView({ parent: host.current!, state: EditorState.create({ doc: '', extensions }) });
     view.current = v;
     const onScroll = () => {
+      // the line at the top, while the editor is shown (hidden, its scroll position drops to 0)
+      if (v.scrollDOM.clientHeight === 0) return;
+      editorTop.current = topOf(v, activeRef.current);
+      editorViewport.current = v.scrollDOM.clientHeight;
       if (Date.now() < ignoreEditorScroll.current) return;
       syncPreviewToEditor();
     };
@@ -714,6 +750,10 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   const activeIsTxt = !!active && docs.current.get(active)?.kind === 'md' && /\.txt$/i.test(active);
   const pane: Pane = activeIsTxt ? (txtPane.at === activation.current ? txtPane.side : 'preview') : collapsed;
   const setPane = (side: Pane) => {
+    // where the editor is, to put it back after the change (see the effect on `pane`)
+    const v = view.current;
+    restoreTop.current = v && v.scrollDOM.clientHeight > 0 ? topOf(v, activeRef.current) : editorTop.current;
+    if (v && v.scrollDOM.clientHeight > 0) editorViewport.current = v.scrollDOM.clientHeight;
     if (activeIsTxt) setTxtPane({ at: activation.current, side }); else setCollapsed(side);
   };
 
@@ -752,8 +792,37 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
   /** Buttons of the splitter and of the bars: hide a side, or open the hidden one again */
   const collapse = (side: 'editor' | 'preview') => { restoreSplit.current = split; setPane(side); };
   const expand = () => { setSplit(restoreSplit.current); setPane(null); };
-  // an editor shown again measures itself
-  useEffect(() => { if (pane !== 'editor') view.current?.requestMeasure(); }, [pane]);
+  // A side hidden or shown again: the editor changes width (lines wrap elsewhere) or comes back from display: none
+  // (scroll position lost), and the preview comes back at its top. The editor gets back the line it had at the top,
+  // then the preview follows it; the scroll events of the change itself are ignored, or they would move the other side.
+  useEffect(() => {
+    const v = view.current;
+    if (!v) return;
+    if (pane === 'editor') {
+      // editor hidden: the preview, now wider (and maybe zoomed), stays on the line the editor had at the top
+      restoreTop.current = null;
+      ignorePreviewScroll.current = Date.now() + 500;
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (view.current === v) previewToEditorTop(); }));
+      return;
+    }
+    v.requestMeasure();
+    const saved = restoreTop.current;
+    restoreTop.current = null;
+    ignorePreviewScroll.current = Date.now() + 500;
+    // two frames: the new width is laid out, then the editor has measured its lines again
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (view.current !== v) return;
+      if (saved && saved.path === activeRef.current && saved.pos <= v.state.doc.length) {
+        const block = v.lineBlockAt(saved.pos);
+        ignoreEditorScroll.current = Date.now() + 300;
+        v.scrollDOM.scrollTop = block.top + Math.min(saved.offset, block.height);
+      }
+      anchorCache.current = null;
+      ignorePreviewScroll.current = Date.now() + 300;
+      syncPreviewToEditor();
+    }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pane]);
 
   // ---------- tab strip: scrolling (arrows, wheel, position bar), reordering by dragging, menu ----------
   const tabsBox = useRef<HTMLDivElement>(null);
@@ -958,15 +1027,25 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
             onLayout={(headings, height) => {
               previewLayout.current = { headings, height };
               anchorCache.current = null;
-              syncPreviewToEditor();
+              // new layout (text changed, zoom, width): the preview goes back to the shared reading position
+              if (view.current && view.current.scrollDOM.clientHeight === 0) previewToEditorTop();
+              else syncPreviewToEditor();
             }}
             onScroll={(top) => {
               const v = view.current;
               if (!v || !propsRef.current.settings.scrollSync || Date.now() < ignorePreviewScroll.current) return;
+              const eh = v.scrollDOM.clientHeight || editorViewport.current;
+              const ph = preview.current?.viewportHeight() || eh;
+              const target = syncScroll(getAnchors(), 'preview', top, { viewport: ph, total: previewLayout.current.height },
+                { viewport: eh });
+              if (v.scrollDOM.clientHeight === 0) {
+                // editor hidden: it can't scroll, so remember where it has to be when it comes back
+                const block = v.lineBlockAtHeight(target);
+                editorTop.current = { path: activeRef.current, pos: block.from, offset: target - block.top };
+                return;
+              }
               ignoreEditorScroll.current = Date.now() + 250;
-              const ph = preview.current?.viewportHeight() || v.scrollDOM.clientHeight;
-              v.scrollDOM.scrollTop = syncScroll(getAnchors(), 'preview', top, { viewport: ph, total: previewLayout.current.height },
-                { viewport: v.scrollDOM.clientHeight });
+              v.scrollDOM.scrollTop = target;
             }}
             onOpen={(file, frag) => openLinkRef.current('/' + file + (frag ? '#' + frag : ''))}
             onExternal={(url) => void api.openExternal(url)}
