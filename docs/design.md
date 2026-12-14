@@ -438,10 +438,13 @@ Da fare solo dopo la prima release pubblicata. Pannello **nascosto di default**,
   7. Se qualcosa va storto prima di pubblicare: cancellare la bozza e il tag (`git push --delete origin vX.Y.Z`, `git tag -d vX.Y.Z`), correggere, ripartire dal punto 1 con lo stesso numero. Dopo la pubblicazione non si riusa un numero: si fa una nuova versione.
   
   Il repository deve essere pubblico: `electron-updater` legge le release senza credenziali.
-- **Versioni:** la prima pubblicazione è la **0.1.0**; le `0.x` dicono già che l'app non è ancora stabile. Le release non vanno segnate "Pre-release" su GitHub: `electron-updater` le ignora (salvo `allowPrerelease`, da usare solo per un futuro canale beta).
+- **Versioni:** la prima pubblicazione è la **0.1.0**, poi la **0.1.1** (correzioni e ritocchi, punti 1–11 della lista di cose da fare; con il barrato e il menu delle tabelle anticipati dalla 0.2.0). La prossima è la **0.2.0** (novità, punti 13 e 15–25); le `0.x` dicono già che l'app non è ancora stabile. Le release non vanno segnate "Pre-release" su GitHub: `electron-updater` le ignora (salvo `allowPrerelease`, da usare solo per un futuro canale beta).
 - **Icona:** freccia verso il basso (Markdown → PDF, con la V in alto come le frecce di VS Code), blu in alto e viola in punta, che contiene una B bianca (colori scelti per stare accanto alle icone azzurre di Windows senza confondersi; prima versione cremisi, scartata perché fuori contesto in una cartella); il dorso della B ha tre tagli come una rilegatura, quello centrale lungo due terzi. Originale in `resources/icons/icon.svg`; `npm run icons` ricava `icon.png` (512 px) e `icon.ico` (da 16 a 256 px).
 - **Pandoc:** versione fissata in `scripts/`, scaricata dalle release ufficiali con verifica SHA-256, inclusa con la sua licenza (GPL).
-- **Stato (fase 6 in corso):** installer, pagina delle opzioni, comando `bindmd`, aggiornamenti e workflow sono fatti; l'installer è stato provato in locale e restano da sistemare alcuni dettagli (icona compresa) prima del tag `v0.1.0`. Da verificare: installazione pulita su un PC senza Node, Pandoc o Git, e l'aggiornamento da una release di prova.
+- **Stato (fase 6 chiusa):** installer, pagina delle opzioni, comando `bindmd`, aggiornamenti e workflow sono fatti. Pubblicate su GitHub Releases la `v0.1.0` e la `v0.1.1`. ✅ **Aggiornamento automatico provato il 14/12/2026:** la 0.1.0 installata ha trovato la 0.1.1 all'avvio, l'ha scaricata, ha chiesto il riavvio e si è aggiornata; tutta la catena (tag → `release.yml` → bozza → pubblicazione a mano → `latest.yml` → `electron-updater`) funziona. ✅ **Installazione e disinstallazione pulite** provate su un PC senza Node, Pandoc o Git: funzionano. Restano in sospeso:
+  - casella nel disinstallatore per cancellare anche le preferenze dell'utente (punto 25, nella 0.2.0);
+  - peso dell'installer (circa 170 MB): togliere la tabella SVG dal font delle emoji e valutare la compressione di Pandoc (sezione 9);
+  - firma del codice (fase 9): finché manca, Windows mostra l'avviso SmartScreen al primo avvio dell'installer.
 - **Firma:** ultima fase; candidato SignPath Foundation. Senza firma Windows mostra l'avviso SmartScreen al primo avvio dell'installer.
 
 ## 8. Fasi di lavoro
@@ -454,7 +457,7 @@ Da fare solo dopo la prima release pubblicata. Pannello **nascosto di default**,
 | 3 ✅ | Editor: schede, colori, ricerca, salvataggio automatico, operazioni sui file, osservazione del disco, anteprima live, scorrimento sincronizzato | Modifica e salvataggio dei file del progetto di prova; anteprima uguale alla pagina corrispondente del PDF |
 | 4 ✅ | Pannello Stampa, scrittura della configurazione con commenti, scelta tra file e blocco, anteprima di stampa | Configurazione scritta e riletta senza perdite; anteprima uguale al PDF salvato |
 | 5 ✅ | Avvisi: link, configurazione, markdownlint, marcatori START/STOP, avvisi tradotti, Correggi / Spegni nel pannello e nell'editor | Avvisi corretti sul progetto di prova; regole spente rispettate |
-| 6 🔧 | Installer, associazioni, PATH, menu del tasto destro, aggiornamenti, GitHub Actions | Installazione e disinstallazione pulite su un PC senza Node, Pandoc o Git; aggiornamento da una release di prova |
+| 6 ✅ | Installer, associazioni, PATH, menu del tasto destro, aggiornamenti, GitHub Actions | ✅ Installazione e disinstallazione pulite su un PC senza Node, Pandoc o Git; ✅ aggiornamento dalla 0.1.0 alla 0.1.1 pubblicata (14/12/2026) |
 | 7 | Estensione VS Code: anteprima in webview, comando di esportazione tramite `bindmd --export` | Anteprima e PDF dal progetto di prova in VS Code |
 | 8 | Git integrato (6.6), solo dopo la prima release pubblicata: prima sola lettura, poi commit e branch, poi sincronizzazione con GitHub e con repository bare su disco di rete | Confronto e cronologia corretti sul progetto di prova; commit, pull e push verso GitHub e verso un repository bare in una cartella condivisa, letti poi senza errori da Git |
 | 9 | Firma del codice (se fattibile); poi Linux; poi valutazione dell'eliminazione di Pandoc | Secondo il caso |
@@ -514,3 +517,37 @@ Note:
 ### 10.2 Strumenti di verifica
 
 Strumenti di verifica in `scripts/`: `ui-shot.mjs` (avvia l'interfaccia con un profilo separato, esegue passi in JavaScript, tasti, clic e trascinamenti veri con il mouse (passo `drag` per il trascinamento HTML, tramite l'intercettazione dei trascinamenti di DevTools; passo `mouse` per quelli fatti con gli eventi del mouse, come barre di separazione e schede, con `hold` per fare una schermata a metà e il passo `release`), apre seconde istanze e salva schermate: `node scripts/ui-shot.mjs <cartella> <passi.json> -- <argomenti>`), `compare-pdf.mjs` (controllo dell'indice e confronto con un PDF di riferimento) e `render-pages` (pagine del PDF in PNG con pdf.js dentro Electron: `npx electron scripts/render-pages <pdf> <cartella> 1,2,5-7`). Progetti di prova in `test/fixtures/` (nel repository) e in `test/external/` (scaricati, non in Git): [dual-framework-library-guide](https://github.com/FMazz97/dual-framework-library-guide), tag 1.1.0, con il PDF prodotto da [md2pdf](https://github.com/FMazz97/md2pdf) preso dalla release. Né i progetti di prova né gli script di verifica finiscono nell'installer.
+
+## 11. Lista di cose da fare dopo la 0.1.0 (14/12/2026)
+
+Punti raccolti usando la 0.1.0 installata. Decisione: un commit per ogni punto (o piccolo gruppo), due release: **0.1.1** con le correzioni e i ritocchi (1–11), **0.2.0** con le novità (12–25). Barrato (12) e allineamento delle colonne (14) sono stati anticipati nella 0.1.1. Le proposte future (controllo ortografico, stampa a fascicolo, trova e sostituisci migliore, suggerimenti per link a immagini e ancore) restano per dopo.
+
+| # | Punto | Decisioni | Stato |
+| --- | --- | --- | --- |
+| 1 | Nascondere o riaprire editor o anteprima non perde il punto di lettura | Punto di lettura unico per i due lati; scorrendo l'anteprima con l'editor nascosto, l'editor si riapre lì | ✅ 0.1.1 |
+| 2 | Immagini con spazi nel percorso | La finestra Immagine scrive `<mia immagine.png>`; anteprima e PDF leggono anche `%20` | ✅ 0.1.1 |
+| 3 | `<!--` e `-->` diventano frecce nel codice | Legature spente nel codice (anteprima, PDF, editor) | ✅ 0.1.1 |
+| 4 | Pulsante verde (e rosso) al passaggio del mouse | Colore più brillante invece dello sfondo grigio | ✅ 0.1.1 |
+| 5 | Caselle di spunta più in alto del testo con poco zoom | Casella alta quanto una maiuscola (D, M), allineata al testo a ogni zoom | ✅ 0.1.1 |
+| 6 | Rientro sotto le caselle | Le righe a capo si allineano al testo; anche elenchi numerati con casella e conversione tra tipi di elenco | ✅ 0.1.1 |
+| 7 | F2 nell'albero sul file raggiunto con le frecce | Focus restituito dopo le finestre; riga selezionata con i suoi pulsanti; tasto Menu / Shift+F10 apre il menu sotto l'inizio del nome | ✅ 0.1.1 |
+| 8 | Riga vuota tra citazioni (MD028) | "Spegni" mette i marcatori attorno a tutto il gruppo di citazioni | ✅ 0.1.1 |
+| 9 | Frecce per nascondere editor e anteprima | Senza bordo, agli estremi: a sinistra del Grassetto (0 px dal bordo, 2 px dal Grassetto) e in alto a destra dell'anteprima | ✅ 0.1.1 |
+| 10 | Pulsanti della barra di formattazione tutti uguali | Larghi come quelli con menu; seconda riga sotto il Grassetto, prima rientro e Formatta, poi anche gli elenchi; sezione comprimibile nel gruppo di citazione, tabella, immagine | ✅ 0.1.1 |
+| 11 | Larghezza minima della colonna dei file | Larghezza misurata del pulsante "Apri la cartella come progetto"; riga delle impostazioni lunga con "…" | ✅ 0.1.1 |
+| 12 | Pulsante barrato | `~~…~~`, tra Corsivo e Codice | ✅ 0.1.1 (anticipato) |
+| 13 | Apostrofo doppio e backtick | L'apostrofo si chiude da solo solo dopo uno spazio o su una selezione, non dopo una lettera ("l'anno"); il backtick si chiude da solo come le parentesi | Da fare (0.2.0) |
+| 14 | Allineamento delle colonne delle tabelle | Il pulsante tabella diventa un menu: nuova tabella, `---`, `:---`, `:---:`, `---:` sulla colonna del cursore | ✅ 0.1.1 (anticipato) |
+| 15 | Caselle annidate | Aggiungendo una voce non spuntata sotto una madre spuntata, la madre (e quelle sopra) passa a `[-]` | Da fare (0.2.0) |
+| 16 | Menu a tendina per Annulla e Rifai | Voci con un nome dove possibile ("Digitazione", "Grassetto", …); scendendo con il mouse restano evidenziate anche le voci sopra, che verranno annullate o rifatte con quella | Da fare (0.2.0) |
+| 17 | File modificato fuori da BindMD | Oltre a "Carica dal disco" e "Mantieni le mie modifiche", "Salva con nome…" per tenere tutte e due le versioni | Da fare (0.2.0) |
+| 18 | Recenti su "Apri file" e "Apri cartella" | Menu a tendina | Da fare (0.2.0) |
+| 19 | Nuovo file o nuovo progetto all'avvio | Dalla pagina iniziale | Da fare (0.2.0) |
+| 20 | Distinguere nell'albero i file che vanno nel PDF | Icona stampante per i file in stampa, stampante barrata per gli altri; nome dei file supportati non in stampa sempre chiaro ma in corsivo; al passaggio del mouse l'icona della stampante e il pulsante di rinomina stanno affiancati | Da fare (0.2.0) |
+| 21 | Autore dal Git | Casella "prendi dal Git" sempre disponibile, non solo con il campo vuoto | Da fare (0.2.0) |
+| 22 | Data | Scelta liberamente; con il campo vuoto, casella "data di oggi" | Da fare (0.2.0) |
+| 23 | Lingua dei commenti nella configurazione | I commenti di `bindmd.yaml` e del blocco `<!--bindmd` nella lingua del progetto (`lang`), non in quella dell'interfaccia | Da fare (0.2.0) |
+| 24 | Impostazioni di un altro progetto | Nel pannello Stampa "Usa le impostazioni di un altro progetto", come `--config` da riga di comando | Da fare (0.2.0) |
+| 25 | Disinstallazione | Casella per cancellare anche le preferenze dell'utente | Da fare (0.2.0) |
+
+Esito: 0.1.1 pubblicata e arrivata alla 0.1.0 installata con l'aggiornamento automatico; installazione e disinstallazione pulite provate su un PC senza Node, Pandoc o Git (sezione 7).
