@@ -19,7 +19,7 @@ Editor Markdown con anteprima live ed esportazione in PDF di progetti di documen
 | Interfaccia | React + CodeMirror 6, compilazione con electron-vite |
 | Lingue | Italiano e inglese; predefinita quella di sistema, ripiego sull'inglese |
 | Temi | GitHub chiaro e scuro, automatico da sistema o fisso; vale per tutta l'interfaccia. La stampa è sempre chiara |
-| Font | Noto Sans (testo), JetBrains Mono (codice), Noto Color Emoji (emoji, COLRv1), tutti OFL e incorporati; versioni statiche (una per peso), non variabili |
+| Font | Noto Sans (testo), JetBrains Mono (codice), Noto Color Emoji (emoji, COLRv1), tutti OFL e incorporati; versioni statiche (una per peso), non variabili; JetBrains Mono **senza legature** (`calt`/`liga` spenti nel codice di anteprima e PDF, `no-contextual` in editor e interfaccia): il codice si vede come è scritto, `<!--` e `-->` non diventano frecce |
 | Colori del codice | Palette GitHub attuale; nessuna palette mdBook. Disattivabile: tutto il codice in `#1f2328` (anteprima scura: `#e6edf3`) |
 | Configurazione | `bindmd.yaml` nella radice **oppure** blocco `<!--bindmd ... -->` in testa al `.md`; stesso schema YAML |
 | Elenco predefinito | Tutti i `.md` di tutte le sottocartelle, ordine naturale (sezione 5.3) |

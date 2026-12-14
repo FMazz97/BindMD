@@ -1,5 +1,7 @@
 /* Interface colors: GitHub light and dark (Primer). The theme is set on <html data-theme>. */
 :root {
+  /* no code ligatures of JetBrains Mono (contextual alternates) in the editor and the interface: <!-- --> as written */
+  font-variant-ligatures: no-contextual;
   --bg: #ffffff;
   --bg-subtle: #f6f8fa;
   --bg-inset: #f6f8fa;
