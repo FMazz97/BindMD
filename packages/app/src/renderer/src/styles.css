@@ -163,8 +163,10 @@ button, select, input { font: inherit; color: inherit; }
 .ws-section:last-child > .tree { flex: 1; }
 .ws-kind { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); }
 .ws-title { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-meta { color: var(--fg-muted); font-size: 12px; }
-.ws-head .btn { margin-top: 8px; width: 100%; justify-content: center; }
+.ws-meta { color: var(--fg-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* copy of "Open the folder as a project", never seen: its width is the smallest width of the file column */
+.side-probe { position: fixed; top: 0; left: 0; width: max-content; visibility: hidden; pointer-events: none; }
+.ws-head .btn { margin-top: 8px; width: 100%; justify-content: center; white-space: nowrap; }
 
 .tree { padding: 4px 0 12px; outline: none; }
 .tree-row {

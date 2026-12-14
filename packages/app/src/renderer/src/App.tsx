@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   AppSettings, ExportOutcome, ExportStage, Language, PrintSettings, SystemInfo, TreeAction, TreeNode, WarningInfo, WorkspaceInfo,
 } from '../../shared/types';
@@ -78,6 +78,13 @@ export function App() {
   const [warningsOpen, setWarningsOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(280);
+  // smallest width of the file column: the "Open the folder as a project" button at its natural width (measured on a
+  // hidden copy, so also when only projects are open, and again when the language changes), with its margins
+  const [sidebarMin, setSidebarMin] = useState(180);
+  const sidebar = useRef<HTMLElement>(null);
+  const sideProbe = useRef<HTMLButtonElement>(null);
+  const sidebarMinRef = useRef(sidebarMin);
+  sidebarMinRef.current = sidebarMin;
   const wsRef = useRef<WorkspaceInfo[]>([]);
   const byId = useCallback((id: number | null | undefined) => wsRef.current.find((w) => w.id === id) ?? null, []);
 
@@ -604,7 +611,7 @@ export function App() {
     e.preventDefault();
     const target = e.currentTarget as HTMLElement;
     target.classList.add('dragging');
-    const move = (ev: MouseEvent) => setSidebarWidth(Math.min(600, Math.max(180, ev.clientX)));
+    const move = (ev: MouseEvent) => setSidebarWidth(Math.max(sidebarMinRef.current, Math.min(600, ev.clientX)));
     const up = () => {
       target.classList.remove('dragging');
       window.removeEventListener('mousemove', move);
@@ -656,6 +663,15 @@ export function App() {
     }
   };
 
+  useLayoutEffect(() => {
+    const p = sideProbe.current, a = sidebar.current;
+    if (!p || !a) return;
+    const head = getComputedStyle(a.querySelector('.ws-head') ?? a);
+    const min = Math.ceil(p.getBoundingClientRect().width + parseFloat(head.paddingLeft || '0') + parseFloat(head.paddingRight || '0')
+      + (a.offsetWidth - a.clientWidth));
+    if (min !== sidebarMinRef.current) setSidebarMin(min);
+  });
+
   if (!settings || !system) return null;
 
   const stageIndex = exportStage === 'start' ? -1 : exportStage ? STAGES.indexOf(exportStage) : -2;
@@ -681,9 +697,10 @@ export function App() {
           <button className="btn icon" onClick={() => setShowSettings(true)} title={`${t('settings')} (Ctrl+,)`}><IconGear /></button>
         </div>
 
-        <div className="body" style={{ ['--sidebar-width' as string]: `${any ? sidebarWidth : 0}px` }}>
+        <div className="body" style={{ ['--sidebar-width' as string]: `${any ? Math.max(sidebarWidth, sidebarMin) : 0}px` }}>
           {any ? (
-            <aside className="sidebar">
+            <aside className="sidebar" ref={sidebar}>
+              <button className="btn small side-probe" ref={sideProbe} tabIndex={-1} aria-hidden><IconFolder />{t('openAsProject')}</button>
               {workspaces.map((w) => {
                 const sel = selected && splitKey(selected).ws === w.id ? splitKey(selected).rel : null;
                 const act = activePath && splitKey(activePath).ws === w.id ? splitKey(activePath).rel : null;
@@ -710,7 +727,7 @@ export function App() {
                       <div className="ws-meta">
                         {[w.version, w.files.length === 1 ? t('fileInPdf') : t('filesInPdf', w.files.length)].filter(Boolean).join(' · ')}
                       </div>
-                      <div className="ws-meta">{configLabel(w)}</div>
+                      <div className="ws-meta" title={configLabel(w)}>{configLabel(w)}</div>
                       {w.singleFile && (
                         <button className="btn small" onClick={() => void openPath(w.target, true)} title={t('openAsProjectHint')}>
                           <IconFolder />{t('openAsProject')}
