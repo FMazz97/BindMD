@@ -146,7 +146,7 @@ Quando l'utente salva le impostazioni di stampa e la configurazione non esiste a
 - Chiavi di versioni precedenti (`links`, ora impostazione dell'app): lette senza avviso e tolte al salvataggio successivo.
 - Con più fonti il valore viene scritto in tutte (come "allinea le copie"), con i percorsi delle immagini riscritti relativi a ciascun file; la fonte esterna (`--config`) non viene mai scritta e il pannello lo dice.
 - Stessa tecnica dell'allineamento: valori sostituiti sul posto, chiavi mancanti aggiunte; commenti scritti a mano, virgolette, ordine, BOM e fine riga restano. Un elenco o una mappa non vuoti vengono scritti in forma a blocchi sotto la chiave (una mappa vuota resta `{}`); un valore scritto sulla riga della chiave che diventa un blocco mantiene il commento della riga. Prima la sostituzione di una mappa a blocchi con `{}` mangiava l'a capo e produceva YAML rotto (`rules: {}files:`), che poi non veniva più letto: il pannello mostrava i predefiniti invece delle impostazioni del blocco. Ora, se il risultato non è YAML valido, il salvataggio viene rifiutato invece di scrivere.
-- Le chiavi **aggiunte** ricevono un commento nella lingua dell'app (testi in `app/src/shared/configComments.ts`), allineato alla colonna 25; un file nuovo inizia con una riga che spiega cos'è. Un blocco con `-->` nei valori viene rifiutato.
+- Le chiavi **aggiunte** ricevono un commento nella **lingua del documento** (`lang` del progetto, quella che si sta salvando; vuota = lingua dell'app; una lingua diversa da italiano e inglese = inglese; testi in `app/src/shared/configComments.ts`; prima era la lingua dell'interfaccia, e un progetto in inglese aperto con l'interfaccia in italiano riceveva commenti in italiano). I commenti che BindMD aveva scritto nell'altra lingua (uguali, chiave per chiave, ai suoi testi di quella lingua) e la prima riga che spiega cos'è il file vengono tradotti al salvataggio, riallineati; quelli scritti a mano restano come sono (`translate` di `saveConfig`). "Sposta" usa la stessa lingua per la prima riga. I commenti sono allineati alla colonna 25; un file nuovo inizia con una riga che spiega cos'è. Un blocco con `-->` nei valori viene rifiutato.
 - Dopo il salvataggio il progetto viene ricaricato dal disco: il pannello mostra quanto riletto.
 
 **Spostamento (`moveConfig` in `save.ts`):** "Sposta in README.md" / "Sposta in bindmd.yaml" sotto la fonte nel piede del pannello Stampa. Il testo si sposta così com'è, commenti compresi, tra `bindmd.yaml` e il blocco `<!--bindmd` in testa al file principale (in mancanza, al primo file dell'elenco, con i percorsi delle immagini riscritti per la sua cartella); la riga di spiegazione iniziale diventa quella del nuovo posto. Il vecchio posto viene eliminato (`bindmd.yaml` cancellato, oppure blocco e righe vuote dopo di esso tolti dal `.md`). Se esistono entrambi, i valori uniti vanno nel nuovo posto. Non disponibile per un file aperto da solo, per la configurazione esterna e con modifiche non salvate nel pannello; le modifiche non salvate dei file aperti vengono prima salvate o annullate.
@@ -164,7 +164,7 @@ toc: false                  # indice
 
 ### 5.2 Schema
 
-Quando l'interfaccia scrive la configurazione, ogni chiave ha un commento sulla stessa riga che spiega a cosa serve, nella lingua dell'app; i commenti scritti a mano vengono conservati. Tutte le chiavi sono facoltative.
+Quando l'interfaccia scrive la configurazione, ogni chiave ha un commento sulla stessa riga che spiega a cosa serve, nella lingua del documento (`lang`); i commenti scritti a mano vengono conservati. Tutte le chiavi sono facoltative.
 
 ```yaml
 # --- Documento ---
@@ -558,7 +558,7 @@ Punti raccolti usando la 0.1.0 installata. Decisione: un commit per ogni punto (
 | 20 | Distinguere nell'albero i file che vanno nel PDF | Icona stampante per i file in stampa, stampante barrata per gli altri; nome dei file supportati non in stampa sempre chiaro ma in corsivo; al passaggio del mouse l'icona della stampante e il pulsante di rinomina stanno affiancati | ✅ |
 | 21 | Autore dal Git | Vale il campo scritto a mano, altrimenti il Git; con autore o versione compilati le caselle del Git si disattivano; più autori separati da `;` | ✅ |
 | 22 | Data | Campo libero; vuoto: casella "data automatica" con scelta tra oggi e giorno dell'ultimo tag Git; con il campo compilato casella e scelte grigie | ✅ |
-| 23 | Lingua dei commenti nella configurazione | I commenti di `bindmd.yaml` e del blocco `<!--bindmd` nella lingua del progetto (`lang`), non in quella dell'interfaccia | Da fare (0.2.0) |
+| 23 | Lingua dei commenti nella configurazione | I commenti di `bindmd.yaml` e del blocco `<!--bindmd` nella lingua del progetto (`lang`), non in quella dell'interfaccia | ✅ |
 | 24 | Impostazioni di un altro progetto | Nel pannello Stampa "Usa le impostazioni di un altro progetto", come `--config` da riga di comando | Da fare (0.2.0) |
 | 25 | Disinstallazione | Casella per cancellare anche le preferenze dell'utente | Da fare (0.2.0) |
 

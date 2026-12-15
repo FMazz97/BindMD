@@ -62,6 +62,18 @@ export async function open(path: string, asProject?: boolean): Promise<Workspace
   return ws;
 }
 
+/** Language of the comments of the configuration: the document's (it, en; any other: en) */
+const docLanguage = (lang: string): Language => (lang.toLowerCase().startsWith('it') ? 'it' : 'en');
+
+/** Comments and first lines BindMD wrote in the other language, to translate into `lang` */
+function commentsFrom(lang: Language): { comments: Record<string, string>; intros: Record<string, string> } {
+  const other: Language = lang === 'it' ? 'en' : 'it';
+  return {
+    comments: configComments(other),
+    intros: { [configIntro(other, false)]: configIntro(lang, false), [configIntro(other, true)]: configIntro(lang, true) },
+  };
+}
+
 let exporting = false;
 
 /** "Generate PDF…": from the saved settings, or from those shown in the print panel (`values`, not saved). */
@@ -395,9 +407,10 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
 
   // Print panel: save the settings into the configuration, print preview of the settings shown
   ipcMain.handle('print:save', async (_e, id: number, values: PrintSettings, create?: ConfigTarget): Promise<SaveSettingsOutcome> => {
-    const lang = uiLanguage();
     try {
       const project = projectOf(id);
+      // the comments are in the language of the document (the one being saved), not of the interface
+      const lang = docLanguage(values.lang.trim() || project.defaultLang);
       const block = project.singleFile || create?.kind === 'block' || (project.configLayers[0]?.level ?? 'yaml') !== 'yaml';
       const all = getSettings().printSaveAll;
       values = structuredClone(values);
@@ -411,7 +424,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
         if (values.lint.markers === getSettings().lintMarkerStyle) values.lint.markers = '';
       }
       const files = await saveConfig(project, values as unknown as Record<string, unknown>, {
-        create, comments: configComments(lang), intro: configIntro(lang, block), all,
+        create, comments: configComments(lang), intro: configIntro(lang, block), all, translate: commentsFrom(lang),
       });
       const ws = await reloadWorkspace(id);
       return { status: 'saved', ws, files: files.map((f) => relative(project.root, f).split(sep).join('/')) };
@@ -447,9 +460,9 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     }
   });
   ipcMain.handle('print:move', async (_e, id: number, to: 'yaml' | 'block'): Promise<SaveSettingsOutcome> => {
-    const lang = uiLanguage();
     try {
       const project = projectOf(id);
+      const lang = docLanguage(project.lang);
       const files = await moveConfig(project, to, { intro: { yaml: configIntro(lang, false), block: configIntro(lang, true) } });
       const ws = await reloadWorkspace(id);
       return { status: 'saved', ws, files: files.map((f) => relative(project.root, f).split(sep).join('/')) };

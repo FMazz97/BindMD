@@ -1,7 +1,8 @@
 // Writing the print settings of the interface (phase 4). The new values go into every configuration source of the
 // project (so the sources stay aligned, see align.ts) with the same in-place editing: comments, quotes and the order
 // of the existing keys are kept. Keys written for the first time get a comment on their line that says what they do
-// (texts from the interface, in its language). A project without configuration gets one where the user chose:
+// (texts from the interface, in the language of the document); the comments BindMD wrote in another language are
+// translated, those written by hand stay. A project without configuration gets one where the user chose:
 // bindmd.yaml in the root or a <!--bindmd block at the top of a Markdown file.
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -25,6 +26,9 @@ export interface SaveConfigOptions {
   comments?: Record<string, string>;
   /** First line of a new file or block: what it is */
   intro?: string;
+  /** Comments and first lines BindMD wrote in another language: replaced by those of `comments` and by `intro`
+   *  (key path -> comment; old first line -> new first line) */
+  translate?: { comments: Record<string, string>; intros: Record<string, string> };
   /**
    * Write every setting, defaults included: the PDF then comes out the same on any computer, whatever the defaults
    * of the program or of its settings there. Otherwise only the values that differ from the defaults are written and
@@ -123,10 +127,59 @@ function addComments(text: string, before: Set<string>, comments: Record<string,
   return out;
 }
 
+/**
+ * Comments of BindMD in another language (`known`: the same key's comment in that language) replaced by those of
+ * `comments`, aligned as new ones; comments written by hand are kept.
+ */
+function translateComments(text: string, comments: Record<string, string>, known: Record<string, string>): string {
+  const doc = parseDocument(text);
+  const edits: { from: number; to: number; insert: string }[] = [];
+  const walk = (node: unknown, prefix: string[]) => {
+    if (!isMap(node) || node.flow) return;
+    for (const item of node.items) {
+      if (!isPair(item) || !isScalar(item.key) || !item.key.range) continue;
+      const path = [...prefix, String(item.key.value)];
+      const key = path.join('.');
+      const eol = text.indexOf('\n', item.key.range[0]);
+      const lineEnd = eol === -1 ? text.length : eol;
+      // the comment follows the value on the same line ("size: A4  # ...") or the key of a map ("page:  # ...")
+      const value = item.value as Node | null;
+      let valueEnd = isScalar(value) && value.range && value.range[1] <= lineEnd ? value.range[1] : item.key.range[1];
+      if (text[valueEnd] === ':') valueEnd++;
+      const rest = text.slice(valueEnd, lineEnd);
+      const m = /^(.*?)(\s+)#\s?(.*)$/.exec(rest);
+      if (m && !m[1].trim().length) {
+        const old = m[3].trim();
+        const next = comments[key];
+        if (next && old !== next && known[key] === old) {
+          const from = valueEnd;
+          const lineStart = text.lastIndexOf('\n', from - 1) + 1;
+          edits.push({ from, to: lineEnd, insert: ' '.repeat(Math.max(2, COMMENT_COLUMN - (from - lineStart))) + '# ' + next.replace(/\r?\n/g, ' ') });
+        }
+      }
+      walk(item.value as Node, path);
+    }
+  };
+  walk(doc.contents, []);
+  let out = text;
+  for (const e of edits.sort((a, b) => b.from - a.from)) out = out.slice(0, e.from) + e.insert + out.slice(e.to);
+  return out;
+}
+
+/** First line of BindMD in another language (`intros`: old -> new) replaced */
+function translateIntro(text: string, intros: Record<string, string>): string {
+  const nl = text.indexOf('\n');
+  const first = (nl === -1 ? text : text.slice(0, nl)).replace(/^#\s?/, '').trim();
+  const next = text.startsWith('#') ? intros[first] : undefined;
+  return next ? `# ${next.replace(/\r?\n/g, ' ')}` + (nl === -1 ? '' : text.slice(nl)) : text;
+}
+
 /** YAML text with `target` written over it, the keys at `remove` taken away and comments on the new keys. */
-function writeYaml(yamlText: string, target: Obj, comments: Record<string, string>, remove: string[][] = []): string {
+function writeYaml(yamlText: string, target: Obj, comments: Record<string, string>, remove: string[][] = [],
+  translate?: SaveConfigOptions['translate']): string {
   const before = presentPaths(yamlText);
-  const written = removeValues(writeValues(yamlText, target), remove);
+  let written = removeValues(writeValues(yamlText, target), remove);
+  if (translate) written = translateIntro(translateComments(written, comments, translate.comments), translate.intros);
   if (written === yamlText) return yamlText;
   const out = addComments(written, before, comments);
   // never write a configuration that would not be read back
@@ -194,11 +247,11 @@ export async function saveConfig(project: Project, values: Obj, opts: SaveConfig
     const f = await readText(l.path);
     let out: string;
     if (l.level === 'yaml') {
-      out = writeYaml(f.text, target, comments, remove);
+      out = writeYaml(f.text, target, comments, remove, opts.translate);
     } else {
       const block = findCommentBlock(f.text);
       if (!block) continue;
-      const yaml = writeYaml(block.yaml, target, comments, remove);
+      const yaml = writeYaml(block.yaml, target, comments, remove, opts.translate);
       if (yaml === block.yaml) continue;
       out = f.text.slice(0, block.start) + blockText(yaml, nameIn(root, l.path)) + f.text.slice(block.end);
     }

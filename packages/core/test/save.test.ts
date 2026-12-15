@@ -41,6 +41,19 @@ describe('saving the print settings', () => {
     expect(readFileSync(join(dir, 'bindmd.yaml'), 'utf8')).toBe('# mine\ntitle: T   # the title\nmystery: 1\npage:\n  orientation: landscape\n');
   });
 
+  it('comments in the language of the document: those of BindMD translated, those written by hand kept', async () => {
+    const IT = { title: 'titolo', page: 'pagina', 'page.size': 'formato della carta', lang: 'lingua' };
+    const EN = { title: 'title', page: 'page', 'page.size': 'paper size', lang: 'language' };
+    const dir = project({
+      'README.md': '# Doc\n',
+      'bindmd.yaml': '# Impostazioni\ntitle: T                  # titolo\nlang: it                 # lingua\npage:                    # pagina\n  size: A4               # mia nota\n',
+    });
+    await saveConfig(await loadProject(dir), values((c) => { c.title = 'T'; c.lang = 'en'; c.page.size = 'A5'; }),
+      { comments: EN, intro: 'Settings', all: false, translate: { comments: IT, intros: { Impostazioni: 'Settings' } } });
+    expect(readFileSync(join(dir, 'bindmd.yaml'), 'utf8'))
+      .toBe('# Settings\ntitle: T                 # title\nlang: en                 # language\npage:                    # page\n  size: A5               # mia nota\n');
+  });
+
   it('removes keys and the maps they leave empty', () => {
     expect(removeValues('a: 1\nb:\n  c: 2   # c\n  d: 3\ne: 4\n', [['b', 'c'], ['b', 'd'], ['a']])).toBe('e: 4\n');
     expect(removeValues('m: { x: 1, y: 2 }\n', [['m', 'x']])).toBe('m: { y: 2 }\n');
