@@ -108,7 +108,12 @@ export function App() {
   const toast = useCallback((x: ToastInput) => {
     const id = Date.now() + Math.random();
     setToasts((all) => [...all.filter((y) => !x.key || y.key !== x.key), { ...x, id }]);
-    if (!x.sticky && x.kind !== 'error') setTimeout(() => setToasts((all) => all.filter((y) => y.id !== id)), 10000);
+    // information and successes go away by themselves, after 5 to 10 seconds depending on how much there is to read;
+    // warnings (orange) and errors (red) stay until a button is clicked
+    if (!x.sticky && (x.kind === 'info' || x.kind === 'success')) {
+      const chars = x.title.length + (x.text?.length ?? 0);
+      setTimeout(() => setToasts((all) => all.filter((y) => y.id !== id)), Math.min(10000, Math.max(5000, 3000 + 60 * chars)));
+    }
   }, []);
   const dismiss = (id: number) => setToasts((all) => all.filter((y) => y.id !== id));
 
@@ -376,6 +381,17 @@ export function App() {
     if (id === null || exportStage) return;
     // the PDF is made from the files on disk: unsaved changes are saved first (or left out, if the user says so)
     if (!(await guard([id]))) return;
+    // conflicts left by a merge: both versions would be printed
+    const conflicts = await api.conflicts(id).catch(() => []);
+    if (conflicts.length) {
+      const answer = await ask({
+        title: translate(lang, 'saveConflictsTitle'), message: translate(lang, 'pdfConflictsText'),
+        items: conflicts.map((c) => `${c.file} (${c.count})`),
+        buttons: [{ label: translate(lang, 'generateAnyway'), value: 'go' }, { label: translate(lang, 'cancel'), value: 'cancel', primary: true }],
+        cancel: 'cancel',
+      });
+      if (answer !== 'go') return;
+    }
     setExportStage('start');
     let r: ExportOutcome;
     try {
@@ -399,7 +415,7 @@ export function App() {
     } else if (r.status === 'error') {
       toast({ kind: 'error', title: translate(lang, 'exportFailed'), text: r.message });
     }
-  }, [printId, exportStage, lang, toast, guard]);
+  }, [printId, exportStage, lang, toast, guard, ask]);
 
   // Configuration sources that disagree: offered once per set of sources, the warning stays in the list
   const alignOffered = useRef(new Set<string>());
@@ -410,7 +426,7 @@ export function App() {
       if (alignOffered.current.has(key)) continue;
       alignOffered.current.add(key);
       toast({
-        kind: 'info', sticky: true,
+        kind: 'warning',
         title: translate(lang, 'configMisaligned', w.configSources.join(', ')),
         text: translate(lang, 'configMisalignedText'),
         actions: [{
@@ -881,7 +897,7 @@ export function App() {
 
         <div className="toasts">
           {toasts.map((x) => (
-            <div key={x.id} className={`toast ${x.kind}`}>
+            <div key={x.id} className={`toast ${x.kind}${x.strong ? ' strong' : ''}`}>
               <div className="t-title">{x.title}</div>
               {x.text && <div className="t-text">{x.text}</div>}
               <div className="t-actions">

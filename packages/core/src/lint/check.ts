@@ -3,6 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Project, Warning } from '../types.js';
+import { checkConflicts } from './conflicts.js';
 import { checkDetails } from './details.js';
 import { checkLinks } from './links.js';
 import { lintMarkdown, readMarkdownlintFile } from './lint.js';
@@ -29,6 +30,8 @@ export function checkFile(project: Project, rel: string, text: string, opts: Che
   }
   // blank lines of the <details> sections: they change what the PDF shows, so they are checked even without markdownlint
   out.push(...checkDetails(text, rel));
+  // conflicts left by a merge: both versions would be printed
+  out.push(...checkConflicts(text, rel));
   if (opts.links !== false) {
     out.push(...checkLinks(text, {
       root: project.root, file: rel, exported: project.singleFile ? null : new Set(project.files), readText: opts.readText,

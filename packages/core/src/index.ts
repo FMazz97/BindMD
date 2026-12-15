@@ -17,3 +17,4 @@ export * from './lint/format.js';
 export * from './lint/lint.js';
 export * from './lint/links.js';
 export * from './lint/check.js';
+export { countConflictMarkers } from './lint/conflicts.js';

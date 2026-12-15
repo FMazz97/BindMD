@@ -16,7 +16,9 @@ import { FormatBar } from './FormatBar';
 import { replaceText, toggleTask } from './editor/formatting';
 import { applyLineFix, disableRuleAt, lintExtension, relint } from './editor/lint';
 import { imageAt, insertImage, type ImageTarget } from './editor/images';
-import { nameNext, stepNames, type StepName } from './editor/undoNames';
+import { nameEffect, nameNext, stepNames, type StepName } from './editor/undoNames';
+import { countConflicts, merge3 } from './editor/merge3';
+import { changedLines, markImported, withImported } from './editor/imported';
 import { ImageDialog, type ImageRequest } from './ImageDialog';
 
 const api = window.bindmd;
@@ -31,7 +33,9 @@ const kindOf = (path: string): DocKind => (/\.svg$/i.test(path) ? 'svg' : IMAGE_
 const svgUrl = (text: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`;
 
 export interface Toast {
-  kind: 'success' | 'error' | 'info';
+  kind: 'success' | 'error' | 'warning' | 'info';
+  /** Tinted all over (a choice that matters), not only on its left edge */
+  strong?: boolean;
   title: string;
   text?: string;
   /** Buttons; `title` explains what they do (mouse over) */
@@ -112,6 +116,9 @@ interface Doc {
   scrollTop: number;
   /** Deleted or moved by another program */
   missing?: boolean;
+  /** Changed on disk by another program while it had unsaved changes, the user has not chosen yet: no autosave (it
+   *  would overwrite the other program's changes without a choice) until a choice or a save by hand */
+  held?: boolean;
   /** Version of an image, so that the view reloads it when it changes on disk */
   stamp: number;
 }
@@ -299,6 +306,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
       await api.writeFile(path, { text, eol: d.eol, bom: d.bom });
       d.saved = text;
       d.missing = false;
+      d.held = false;
       refreshTabs();
       return true;
     } catch (e) {
@@ -306,6 +314,19 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
       return false;
     }
   }, [refreshTabs, t]);
+
+  /** Save asked by the user (Ctrl+S, "Save"): with conflicts still marked in the text, asks first */
+  const saveAsking = useCallback(async (path: string): Promise<boolean> => {
+    const n = countConflicts(docs.current.get(path)?.state?.doc.toString() ?? '');
+    if (n) {
+      const answer = await propsRef.current.ask({
+        title: t('saveConflictsTitle'), message: n > 1 ? t('saveConflictsText', baseName(path), n) : t('saveConflictText', baseName(path)),
+        buttons: [{ label: t('saveAnyway'), value: 'save' }, { label: t('cancel'), value: 'cancel', primary: true }], cancel: 'cancel',
+      });
+      if (answer !== 'save') return false;
+    }
+    return save(path);
+  }, [save, t]);
 
   // ---------- editor ----------
 
@@ -364,7 +385,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     }
     if (propsRef.current.settings.autosave) {
       if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
-      autosaveTimer.current = setTimeout(() => { if (isDirty(d)) void save(d.path); }, AUTOSAVE_DELAY);
+      autosaveTimer.current = setTimeout(() => { if (isDirty(d) && !d.held) void save(d.path); }, AUTOSAVE_DELAY);
     }
   };
   const onDocChangedRef = useRef(onDocChanged);
@@ -595,6 +616,23 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
 
 
   /** Opens a Markdown file and gives its editor, ready to change */
+  /** Opens the file (if needed) and puts the cursor at a line, in the middle of the editor */
+  const revealAt = async (rel: string | undefined, line?: number, column?: number) => {
+    const v = await editorOf(rel);
+    if (!v || !line) return;
+    const l = v.state.doc.line(Math.min(Math.max(line, 1), v.state.doc.lines));
+    const pos = Math.min(l.from + Math.max((column ?? 1) - 1, 0), l.to);
+    v.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'center' }) });
+    setTimeout(() => v.focus(), 0);
+  };
+  /** Note of the lines brought in from the disk, shown with the mouse over them: why they are yellow, and since when */
+  const importedNote = () => t('importedNote', new Date().toLocaleTimeString(propsRef.current.lang, { hour: '2-digit', minute: '2-digit' }));
+  /** "Lines 3, 7 and 12" (the first ones, then how many more) */
+  const linesText = (lines: number[]) => {
+    const shown = lines.slice(0, 6).join(', ');
+    return lines.length === 1 ? t('importedLine', lines[0]) : lines.length <= 6 ? t('importedLines', shown) : t('importedLinesMore', shown, lines.length - 6);
+  };
+
   const editorOf = useCallback(async (rel: string | undefined): Promise<EditorView | null> => {
     if (!rel) return null;
     const wasActive = activeRef.current === rel && !!view.current;
@@ -612,7 +650,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
 
   useImperativeHandle(ref, () => ({
     open,
-    saveActive: async () => (activeRef.current ? save(activeRef.current) : true),
+    saveActive: async () => (activeRef.current ? saveAsking(activeRef.current) : true),
     dirtyKeys: () => [...docs.current.values()].filter(isDirty).map((d) => d.path),
     saveKeys: async (keys) => {
       let ok = true;
@@ -621,14 +659,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     },
     closeKeys: (keys) => { void closeMany(keys, false); },
     openKeys: () => tabsRef.current.map((x) => x.path),
-    reveal: async (rel, line, column) => {
-      const v = await editorOf(rel);
-      if (!v || !line) return;
-      const l = v.state.doc.line(Math.min(Math.max(line, 1), v.state.doc.lines));
-      const pos = Math.min(l.from + Math.max((column ?? 1) - 1, 0), l.to);
-      v.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'center' }) });
-      setTimeout(() => v.focus(), 0);
-    },
+    reveal: (rel, line, column) => revealAt(rel, line, column),
     undo: (steps = 1) => { const v = view.current; if (v && activeRef.current) { for (let i = 0; i < steps && undo(v); i++); v.focus(); } },
     redo: (steps = 1) => { const v = view.current; if (v && activeRef.current) { for (let i = 0; i < steps && redo(v); i++); v.focus(); } },
     historySteps: () => stepNames(view.current && activeRef.current ? view.current.state : null),
@@ -680,33 +711,104 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
           if (!d.missing) {
             d.missing = true;
             refreshTabs();
-            propsRef.current.toast({ kind: 'info', title: t('deletedOutside', baseName(d.path)) });
+            propsRef.current.toast({ kind: 'warning', title: t('deletedOutside', baseName(d.path)) });
           }
           continue;
         }
         if (d.missing) { d.missing = false; refreshTabs(); }
         if (disk === d.saved) continue;                     // our own save, or no real change
-        const replace = () => {
+        const name = baseName(d.path);
+        /** The lines that arrived from the disk: highlighted in the editor, listed in a message with a jump to them */
+        const tellImported = (lines: number[], title: string) => {
+          if (!lines.length) return;
+          propsRef.current.toast({
+            kind: 'warning', title, text: linesText(lines), key: `changed:${d.path}`,
+            actions: [{ label: t('importedShow'), run: () => void revealAt(d.path, lines[0], 1) }],
+          });
+        };
+        const replace = (quiet = false) => {
           const current = docs.current.get(d.path);
           if (!current?.state) return;
+          const lines = changedLines(current.state.doc.toString(), disk);
           current.saved = disk;
+          current.held = false;
           if (activeRef.current === d.path && view.current) {
-            view.current.dispatch({ changes: { from: 0, to: view.current.state.doc.length, insert: disk } });
+            // only the lines that differ: cursor and scrolling stay where they are; Ctrl+Z brings the old text back
+            nameNext(view.current, 'actReload');
+            replaceText(view.current, disk);
+            view.current.dispatch({ effects: markImported.of({ lines, note: importedNote() }) });
             current.state = view.current.state;
           } else {
-            current.state = EditorState.create({ doc: disk, extensions: extFor(current.kind) });
+            current.state = withImported(EditorState.create({ doc: disk, extensions: extFor(current.kind) }), lines, importedNote());
           }
           refreshTabs();
           if (activeRef.current === d.path && d.kind === 'md') schedulePreview(d.path);
+          // a file without unsaved changes is loaded again without a question, but not without a word
+          if (quiet) tellImported(lines, t('importedChanges', name));
         };
-        if (!isDirty(d)) replace();
+        if (!isDirty(d)) replace(true);
         else {
-          const name = baseName(d.path);
+          const labels = (): [string, string] => [t('conflictMine'), t('conflictDisk')];
+          // the editor's text and the base when the button is clicked (the user may have written meanwhile)
+          const mineNow = () => docs.current.get(d.path)?.state?.doc.toString() ?? '';
+          const conflicts = merge3(d.saved, mineNow(), disk, labels()).conflicts;
+          const merge = (auto = false) => {
+            const cur = docs.current.get(d.path);
+            if (!cur?.state) return;
+            const mine = mineNow();
+            const r = merge3(cur.saved, mine, disk, labels());
+            const lines = changedLines(mine, r.text);
+            cur.saved = disk;
+            cur.held = false;
+            // an edit like the others: Ctrl+Z brings the editor's text back
+            if (activeRef.current === d.path && view.current) {
+              nameNext(view.current, 'actMerge');
+              replaceText(view.current, r.text);
+              view.current.dispatch({ effects: markImported.of({ lines, note: importedNote() }) });
+              cur.state = view.current.state;
+              view.current.focus();
+            } else {
+              const st = cur.state.update({ effects: nameEffect.of('actMerge') }).state;
+              cur.state = withImported(st.update({ changes: { from: 0, to: st.doc.length, insert: r.text }, userEvent: 'input.format' }).state, lines, importedNote());
+            }
+            refreshTabs();
+            if (activeRef.current === d.path && d.kind === 'md') schedulePreview(d.path);
+            if (auto && !r.conflicts) {
+              // autosave: merged and saved without asking (Ctrl+Z brings the editor's text back)
+              void save(d.path);
+              tellImported(lines, t('mergedAuto', name));
+              return;
+            }
+            propsRef.current.toast({ kind: r.conflicts ? 'error' : 'success', title: r.conflicts > 1 ? t('mergedConflicts', r.conflicts) : r.conflicts ? t('mergedConflict') : t('mergedNoConflicts') });
+          };
+          // with autosave on, the file looks after itself: what can be merged is merged and saved without a question
+          if (!conflicts && propsRef.current.settings.autosave) { merge(true); continue; }
+          d.held = true;
+          const saveMineAs = async () => {
+            const cur = docs.current.get(d.path);
+            if (!cur?.state) return;
+            const dot = name.lastIndexOf('.');
+            const copy = dot > 0 ? t('mineCopyName', name.slice(0, dot), name.slice(dot)) : t('mineCopyName', name, '');
+            try {
+              const out = await api.saveFileAs(d.path, copy, { text: mineNow(), eol: cur.eol, bom: cur.bom });
+              if (!out) return;
+              replace();
+              propsRef.current.toast({ kind: 'success', title: t('savedMineAs', baseName(out.replace(/\\/g, '/'))), text: out,
+                actions: [{ label: t('showInFolder'), run: () => void api.revealFile(out) }] });
+            } catch (e) {
+              propsRef.current.toast({ kind: 'error', title: t('saveFailed', copy, String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')) });
+            }
+          };
           propsRef.current.toast({
-            kind: 'info', sticky: true, title: t('changedOutside', name), key: `changed:${d.path}`,
+            // red when the merge would leave conflicts to solve, orange when it can join everything
+            kind: conflicts ? 'error' : 'warning', strong: true, title: t('changedOutside', name), key: `changed:${d.path}`,
             actions: [
-              { label: t('reloadFromDisk'), title: t('reloadFromDiskTip'), run: replace },
-              { label: t('keepMine'), title: t('keepMineTip'), run: () => { d.saved = disk; refreshTabs(); } },
+              conflicts
+                ? { label: t('mergeConflicts', conflicts), title: t('mergeConflictsTip'), run: () => merge() }
+                : { label: t('mergeChanges'), title: t('mergeChangesTip'), run: () => merge() },
+              { label: t('reloadFromDisk'), title: t('reloadFromDiskTip'), run: () => replace() },
+              { label: t('keepMine'), title: t('keepMineTip'), run: () => { d.saved = disk; d.held = false; refreshTabs(); } },
+              { label: t('saveMineAs'), title: t('saveMineAsTip'), run: () => void saveMineAs() },
             ],
             dismissTitle: t('changedDismissTip'),
           });
@@ -741,7 +843,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (k === 's' && !e.shiftKey) { e.preventDefault(); if (activeRef.current) void save(activeRef.current); }
+      if (k === 's' && !e.shiftKey) { e.preventDefault(); if (activeRef.current) void saveAsking(activeRef.current); }
       else if (k === 'w') { e.preventDefault(); if (activeRef.current) void closeTab(activeRef.current); }
       else if (e.key === 'Tab') {
         e.preventDefault();

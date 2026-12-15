@@ -4,7 +4,7 @@ import { constants as fsConstants } from 'node:fs';
 import { copyFile, mkdir, readdir, rmdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
 import {
-  alignConfig, blockingProblems, checkFile, ConfigTargetNeeded, defaultLintRules, defaultPdfName, ExportBlocked, exportPdf, formatMarkdown, pdfFolder,
+  alignConfig, blockingProblems, checkFile, ConfigTargetNeeded, countConflictMarkers, defaultLintRules, defaultPdfName, ExportBlocked, exportPdf, formatMarkdown, pdfFolder,
   BINDMD_MARKERS, fixFile, moveConfig, readMarkdownlintFile, renderPreview, saveConfig, withSettings, writeMarkers, type ConfigTarget, type MarkerStyle, type Project,
 } from '@bindmd/core';
 import { configComments, configIntro } from '../shared/configComments.js';
@@ -262,6 +262,33 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
   const withId = (id: number) => (rel: string) => `${id}/${rel}`;
   ipcMain.handle('file:read', (_e, key: string) => { const f = fileOf(key); return localized(readText(f.root, f.rel)); });
   ipcMain.handle('file:write', (_e, key: string, file: FileText) => { const f = fileOf(key); return localized(writeText(f.root, f.rel, file)); });
+  // a copy of the editor's text in another file (file changed by another program: keep both versions)
+  ipcMain.handle('file:saveAs', async (e, key: string, name: string, file: FileText) => {
+    const f = fileOf(key);
+    const folder = dirname(join(f.root, f.rel));
+    const testSave = process.env.BINDMD_USER_DATA && process.env.BINDMD_TEST_SAVE;
+    let out = testSave || null;
+    if (!out) {
+      const w = BrowserWindow.fromWebContents(e.sender);
+      const opts = { title: t(uiLanguage(), 'saveMineAsTitle'), defaultPath: join(folder, name), properties: ['showOverwriteConfirmation' as const],
+        filters: [{ name: 'Markdown', extensions: [extname(name).slice(1) || 'md'] }] };
+      const chosen = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts);
+      if (chosen.canceled || !chosen.filePath) return null;
+      out = chosen.filePath;
+    }
+    await localized(writeText(dirname(out), basename(out), file));
+    return out;
+  });
+  ipcMain.handle('project:conflicts', async (_e, id: number) => {
+    const project = projectOf(id);
+    const out: { file: string; count: number }[] = [];
+    for (const rel of project.files) {
+      const text = await readText(project.root, rel).then((r) => r.text, () => '');
+      const count = countConflictMarkers(text);
+      if (count) out.push({ file: rel, count });
+    }
+    return out;
+  });
   ipcMain.handle('file:create', (_e, dirKey: string, name: string, kind: 'file' | 'folder') => {
     const f = fileOf(dirKey);
     return localized(create(f.root, f.rel, name, kind)).then(withId(f.id));

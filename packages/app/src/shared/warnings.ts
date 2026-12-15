@@ -38,6 +38,7 @@ const en: Texts = {
   detailsBlankAfterOpen: 'Collapsible section: a blank line is needed above this line, otherwise it is not read as Markdown (asterisks, lists, … are printed as they are)',
   detailsBlankAfterClose: 'A blank line is needed after </details>, otherwise this line is not read as Markdown',
   detailsNotClosed: '<details> without </details>: the section goes on to the end of the file',
+  mergeConflict: 'Conflict to solve: both versions are in the text, from <<<<<<< to >>>>>>> (keep the right lines and delete the markers)',
   markdownlintFile: '{0} not read: {1}',
   'slot.left': 'left', 'slot.center': 'center', 'slot.right': 'right', 'image.header': 'Logo', 'image.footer': 'Footer',
 };
@@ -76,6 +77,7 @@ const it: Texts = {
   detailsBlankAfterOpen: 'Sezione comprimibile: serve una riga vuota sopra questa riga, altrimenti non è letta come Markdown (asterischi, elenchi, … sono stampati così come sono)',
   detailsBlankAfterClose: 'Serve una riga vuota dopo </details>, altrimenti questa riga non è letta come Markdown',
   detailsNotClosed: '<details> senza </details>: la sezione continua fino alla fine del file',
+  mergeConflict: 'Conflitto da risolvere: nel testo ci sono le due versioni, da <<<<<<< a >>>>>>> (tieni le righe giuste e cancella i segni)',
   markdownlintFile: '{0} non letto: {1}',
   'slot.left': 'sinistra', 'slot.center': 'centro', 'slot.right': 'destra', 'image.header': 'del logo', 'image.footer': 'del piè di pagina',
 };

@@ -13,6 +13,8 @@ import {
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import type { Language } from '../../../shared/types';
+import { CONFLICT_END, CONFLICT_MIDDLE, CONFLICT_START } from './merge3';
+import { importedLines, importedTooltip } from './imported';
 import { named, undoNames } from './undoNames';
 import { continueOrderedTask, MD_BRACKETS, quoteAfterQuoteHandler, taskParents, toggleInline, wrapOnType } from './formatting';
 import { tableEditing } from './tables';
@@ -62,6 +64,11 @@ const editorTheme = EditorView.theme({
   '.cm-searchMatch': { backgroundColor: 'var(--md-search)', outline: '1px solid var(--attention)' },
   '.cm-searchMatch-selected': { backgroundColor: 'var(--md-search-current)' },
   '.cm-md-codeblock': { backgroundColor: 'var(--md-codeblock)' },
+  '.cm-conflict-marker': { backgroundColor: 'var(--conflict-marker)', fontWeight: '600' },
+  '.cm-conflict-mine': { backgroundColor: 'var(--conflict-mine)' },
+  '.cm-conflict-theirs': { backgroundColor: 'var(--conflict-theirs)' },
+  '.cm-imported': { backgroundColor: 'var(--imported-line)' },
+  '.cm-imported-tip': { padding: '4px 8px', maxWidth: '420px', fontFamily: "-apple-system, 'Segoe UI', 'Noto Sans', sans-serif", fontSize: '12px' },
   '.cm-panels': { backgroundColor: 'var(--bg-subtle)', color: 'var(--fg)', borderColor: 'var(--border)' },
   '.cm-panels-top': { borderBottom: '1px solid var(--border)' },
   // warnings (phase 5): tooltip with the text of the warning and the "Fix" / "Turn off" buttons
@@ -124,6 +131,36 @@ const codeBlockLines = ViewPlugin.fromClass(class {
           return false;
         },
       });
+    }
+    return b.finish();
+  }
+}, { decorations: (v) => v.decorations });
+
+/**
+ * Conflicts left by a merge (merge3.ts): the marker lines in grey, the editor's version in green, the version on disk
+ * in blue, as in VS Code. The whole text is read (conflicts are rare and the lines are only tested at their first
+ * character), so a block that starts above the visible part keeps its colors.
+ */
+const conflictLines = ViewPlugin.fromClass(class {
+  decorations: DecorationSet;
+  constructor(view: EditorView) { this.decorations = this.build(view); }
+  update(u: ViewUpdate) { if (u.docChanged) this.decorations = this.build(u.view); }
+  build(view: EditorView): DecorationSet {
+    const b = new RangeSetBuilder<Decoration>();
+    const marker = Decoration.line({ class: 'cm-conflict-marker' });
+    const mine = Decoration.line({ class: 'cm-conflict-mine' });
+    const theirs = Decoration.line({ class: 'cm-conflict-theirs' });
+    const doc = view.state.doc;
+    let side: 0 | 1 | 2 = 0;   // outside, editor's lines, disk's lines
+    let pos = 0;
+    for (const iter = doc.iterLines(); !iter.next().done;) {
+      const text = iter.value;
+      const c = text.charCodeAt(0);
+      if (c === 60 && CONFLICT_START.test(text)) { side = 1; b.add(pos, pos, marker); }
+      else if (side === 1 && c === 61 && CONFLICT_MIDDLE.test(text)) { side = 2; b.add(pos, pos, marker); }
+      else if (side && c === 62 && CONFLICT_END.test(text)) { side = 0; b.add(pos, pos, marker); }
+      else if (side) b.add(pos, pos, side === 1 ? mine : theirs);
+      pos += text.length + 1;
     }
     return b.finish();
   }
@@ -257,6 +294,8 @@ export function editorExtensions(cb: EditorCallbacks, lang: Language): Extension
     highlightActiveLineGutter(),
     history(),
     undoNames,
+    importedLines,
+    importedTooltip,
     drawSelection(),
     highlightActiveLine(),
     highlightSelectionMatches(),
@@ -265,6 +304,7 @@ export function editorExtensions(cb: EditorCallbacks, lang: Language): Extension
     markdown({ base: markdownLanguage, addKeymap: true }),
     syntaxHighlighting(markdownStyle),
     codeBlockLines,
+    conflictLines,
     hangingIndent,
     tableEditing,
     search({ top: true }),
@@ -300,6 +340,8 @@ export function yamlExtensions(cb: Pick<EditorCallbacks, 'onDocChanged'>, lang: 
     highlightActiveLineGutter(),
     history(),
     undoNames,
+    importedLines,
+    importedTooltip,
     drawSelection(),
     highlightActiveLine(),
     highlightSelectionMatches(),

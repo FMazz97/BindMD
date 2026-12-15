@@ -535,7 +535,7 @@ export const continueOrderedTask: StateCommand = ({ state, dispatch }) => {
  * Line diff (Myers): pairs of equal lines [index in a, index in b], in order. Formatting changes few lines, so the
  * O((N+M)·D) cost stays small; past `maxD` differences it gives up (null).
  */
-function commonLines(a: string[], b: string[], maxD = 2000): [number, number][] | null {
+export function commonLines(a: string[], b: string[], maxD = 2000): [number, number][] | null {
   const n = a.length, m = b.length, off = maxD + 1;
   const v = new Int32Array(2 * off + 1);
   const trace: Int32Array[] = [];

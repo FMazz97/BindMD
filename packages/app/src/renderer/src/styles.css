@@ -30,6 +30,9 @@
   --md-comment: #9aa3ad;
   --md-code: #953800;
   --md-codeblock: #818b9812;   /* translucent: the selection drawn under the text stays visible */
+  /* conflicts left by a merge: translucent too */
+  --conflict-marker: #818b9833; --conflict-mine: #1a7f3726; --conflict-theirs: #0969da22;
+  --imported-line: #d4a72c33;   /* lines brought in from the disk, until the user writes */
   --md-link: #8250df;
   --md-url: #0969da;
   --md-strong: #cf222e;
@@ -73,6 +76,8 @@
   --md-comment: #656c76;
   --md-code: #ffa657;
   --md-codeblock: #656c7617;
+  --conflict-marker: #656c7640; --conflict-mine: #2ea04333; --conflict-theirs: #388bfd2e;
+  --imported-line: #bb80092e;
   --md-link: #d2a8ff;
   --md-url: #4493f8;
   --md-strong: #ff7b72;
@@ -289,9 +294,13 @@ button, select, input { font: inherit; color: inherit; }
 }
 .toast.error { border-left-color: var(--danger); }
 .toast.info { border-left-color: var(--accent); }
+.toast.warning { border-left-color: var(--attention); }
+/* a choice that matters (conflicts to solve): the whole message is tinted */
+.toast.error.strong { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--bg)); }
+.toast.warning.strong { border-color: var(--attention); background: color-mix(in srgb, var(--attention) 10%, var(--bg)); }
 .toast .t-title { font-weight: 600; margin-bottom: 2px; }
 .toast .t-text { color: var(--fg-muted); word-break: break-word; }
-.toast .t-actions { display: flex; gap: 8px; margin-top: 8px; }
+.toast .t-actions { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 8px; }
 
 .drop-hint { position: fixed; inset: 8px; border: 2px dashed var(--accent); border-radius: 12px; background: var(--accent-subtle); pointer-events: none; z-index: 30; }
 

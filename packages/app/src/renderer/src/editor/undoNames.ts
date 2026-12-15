@@ -10,7 +10,7 @@ import type { TextKey } from '../../../shared/i18n';
 export interface StepName { key: TextKey; text?: string }
 
 /** Names the next edit (dispatched by a command just before it changes the text) */
-const nameEffect = StateEffect.define<TextKey>();
+export const nameEffect = StateEffect.define<TextKey>();
 
 interface Names { undo: StepName[]; redo: StepName[]; pending: TextKey | null }
 

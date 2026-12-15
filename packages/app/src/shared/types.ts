@@ -318,6 +318,10 @@ export interface BindmdApi {
   // Files of the workspaces, named by keys "<workspace id>/<path from its root>" ("/" separators; "<id>/" = the root)
   readFile(key: string): Promise<FileText>;
   writeFile(key: string, file: FileText): Promise<void>;
+  /** "Save as" dialog next to the file `key` (proposed name `name`), then writes `file` there; its full path, or null */
+  saveFileAs(key: string, name: string, file: FileText): Promise<string | null>;
+  /** Files of a workspace (from the disk) with conflicts still marked in them, and how many */
+  conflicts(ws: number): Promise<{ file: string; count: number }[]>;
   /** Returns the key of the new file or folder */
   createEntry(dirKey: string, name: string, kind: 'file' | 'folder'): Promise<string>;
   /** Returns the new key */
