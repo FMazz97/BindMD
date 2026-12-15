@@ -3,10 +3,61 @@
 ;   "Open with BindMD" in the right-click menu;
 ; - the choices are kept in HKCU\Software\BindMD\Installer and applied again by silent updates (electron-updater);
 ; - the uninstaller removes every entry, except during an update (the old uninstaller runs with --updated).
+; - started by hand with BindMD already installed: a first page says it is an update, a repair (same version) or
+;   an older version replacing a newer one; then the options page (folder and "for whom" are kept);
+; - started by the app ("Restart now", --updated without /S): only the progress bar, then BindMD starts again.
 ; Windows does not let a program make itself the default one: the user chooses it once ("Always use this app").
+
+!include WordFunc.nsh
 
 !define BMD_KEY "Software\BindMD\Installer"
 !define BMD_CLASSES "Software\Classes"
+
+!ifndef BUILD_UNINSTALLER
+; started by hand with BindMD already installed: its version, and update / repair / older ("" = new installation);
+; bmdJump = 1 when the pages "for whom" and folder are skipped (an installation for the current user only)
+Var bmdOld
+Var bmdKind
+Var bmdJump
+
+LangString bmdFoundTitle 1033 "BindMD is already installed"
+LangString bmdFoundTitle 1040 "BindMD è già installato"
+LangString bmdUpdateSub 1033 "Update to version ${VERSION}."
+LangString bmdUpdateSub 1040 "Aggiornamento alla versione ${VERSION}."
+LangString bmdUpdateText 1033 "BindMD $bmdOld is installed in this folder:$\r$\n$INSTDIR$\r$\n$\r$\nIt will be updated to version ${VERSION}. Your settings and the choices on the next page are kept."
+LangString bmdUpdateText 1040 "BindMD $bmdOld è installato in questa cartella:$\r$\n$INSTDIR$\r$\n$\r$\nVerrà aggiornato alla versione ${VERSION}. Le impostazioni e le scelte della prossima pagina restano."
+LangString bmdRepairSub 1033 "Repair: version ${VERSION} is installed again."
+LangString bmdRepairSub 1040 "Riparazione: la versione ${VERSION} viene installata di nuovo."
+LangString bmdRepairText 1033 "BindMD ${VERSION}, the same version as this installer, is already installed in this folder:$\r$\n$INSTDIR$\r$\n$\r$\nContinuing repairs it by installing its files again. Your settings and the choices on the next page are kept."
+LangString bmdRepairText 1040 "BindMD ${VERSION}, la stessa versione di questo programma di installazione, è già installato in questa cartella:$\r$\n$INSTDIR$\r$\n$\r$\nContinuando viene riparato, installando di nuovo i suoi file. Le impostazioni e le scelte della prossima pagina restano."
+LangString bmdOlderSub 1033 "A newer version is installed."
+LangString bmdOlderSub 1040 "È installata una versione più recente."
+LangString bmdOlderText 1033 "BindMD $bmdOld, newer than this installer, is installed in this folder:$\r$\n$INSTDIR$\r$\n$\r$\nContinuing replaces it with the older version ${VERSION}. Your settings are kept, but options added in later versions may be lost. To keep the newer version, choose Cancel."
+LangString bmdOlderText 1040 "BindMD $bmdOld, più recente di questo programma di installazione, è installato in questa cartella:$\r$\n$INSTDIR$\r$\n$\r$\nContinuando viene sostituito con la versione ${VERSION}, più vecchia. Le impostazioni restano, ma quelle aggiunte nelle versioni successive possono andare perse. Per tenere la versione più recente scegli Annulla."
+LangString bmdUpdateBtn 1033 "&Update"
+LangString bmdUpdateBtn 1040 "&Aggiorna"
+LangString bmdRepairBtn 1033 "&Repair"
+LangString bmdRepairBtn 1040 "&Ripara"
+LangString bmdOlderBtn 1033 "&Install anyway"
+LangString bmdOlderBtn 1040 "&Installa comunque"
+!endif
+
+!ifdef BUILD_UNINSTALLER
+; first page of the uninstaller: the preferences (%APPDATA%\BindMD) are deleted only if the box is ticked
+Var bmdDelData
+Var bmdBoxData
+
+LangString bmdUnTitle 1033 "Uninstall BindMD"
+LangString bmdUnTitle 1040 "Disinstallazione di BindMD"
+LangString bmdUnSub 1033 "Remove BindMD from this computer."
+LangString bmdUnSub 1040 "Rimuovi BindMD da questo computer."
+LangString bmdUnText 1033 "BindMD will be removed from this folder:$\r$\n$INSTDIR$\r$\n$\r$\nThe $\"Open with$\" entries, the right-click menu and the bindmd command in the PATH are removed too. Your documents and projects are not touched."
+LangString bmdUnText 1040 "BindMD verrà rimosso da questa cartella:$\r$\n$INSTDIR$\r$\n$\r$\nVengono tolte anche le voci di $\"Apri con$\", il menu del tasto destro e il comando bindmd dal PATH. I documenti e i progetti non vengono toccati."
+LangString bmdUnData 1033 "Also delete the BindMD preferences (settings, recent files, rules)"
+LangString bmdUnData 1040 "Elimina anche le preferenze di BindMD (impostazioni, file recenti, regole)"
+LangString bmdUnDataNote 1033 "They are in $APPDATA\BindMD. Keep them to find them again if you install BindMD later."
+LangString bmdUnDataNote 1040 "Si trovano in $APPDATA\BindMD. Lasciale per ritrovarle se reinstalli BindMD."
+!endif
 
 LangString bmdPageTitle 1033 "Integration with Windows"
 LangString bmdPageTitle 1040 "Integrazione con Windows"
@@ -100,6 +151,100 @@ LangString bmdTxtType 1040 "Documento di testo"
     ${if} $bmdOptCtx == ""
       StrCpy $bmdOptCtx "1"
     ${endIf}
+
+    ; Started by hand with BindMD already installed ($INSTDIR is already its folder, from initMultiUser):
+    ; compare its version with this one. Not for the updates started by the app (--updated), which ask nothing.
+    StrCpy $bmdKind ""
+    StrCpy $bmdJump "0"
+    ${ifNot} ${isUpdated}
+      ReadRegStr $bmdOld HKCU "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
+      ${if} $bmdOld == ""
+        ReadRegStr $bmdOld HKLM "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
+      ${endIf}
+      ${if} $bmdOld != ""
+      ${andIf} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+        ; 0 = same version, 1 = the installed one is newer, 2 = this one is newer
+        ${VersionCompare} $bmdOld "${VERSION}" $R0
+        ${if} $R0 == "0"
+          StrCpy $bmdKind "repair"
+        ${elseIf} $R0 == "1"
+          StrCpy $bmdKind "older"
+        ${else}
+          StrCpy $bmdKind "update"
+        ${endIf}
+        ${if} $hasPerUserInstallation == "1"
+        ${andIf} $hasPerMachineInstallation == "0"
+          StrCpy $bmdJump "1"
+        ${endIf}
+      ${endIf}
+    ${endIf}
+  !macroend
+
+  ; "For whom" page: not asked again when BindMD is already installed for the current user only
+  ; (a manual update or repair, and the updates started by the app without /S)
+  !macro customInstallMode
+    ${if} $hasPerUserInstallation == "1"
+    ${andIf} $hasPerMachineInstallation == "0"
+      StrCpy $isForceCurrentInstall "1"
+    ${endIf}
+  !macroend
+
+  ; First page, only when BindMD is already installed and the installer was started by hand
+  !macro customWelcomePage
+    Page custom bmdFoundShow bmdFoundLeave
+
+    Function bmdFoundShow
+      ${if} $bmdKind == ""
+        Abort
+      ${endIf}
+      ${if} $bmdKind == "update"
+        !insertmacro MUI_HEADER_TEXT "$(bmdFoundTitle)" "$(bmdUpdateSub)"
+        StrCpy $1 "$(bmdUpdateText)"
+      ${elseIf} $bmdKind == "repair"
+        !insertmacro MUI_HEADER_TEXT "$(bmdFoundTitle)" "$(bmdRepairSub)"
+        StrCpy $1 "$(bmdRepairText)"
+      ${else}
+        !insertmacro MUI_HEADER_TEXT "$(bmdFoundTitle)" "$(bmdOlderSub)"
+        StrCpy $1 "$(bmdOlderText)"
+      ${endIf}
+      nsDialogs::Create 1018
+      Pop $0
+      ${NSD_CreateLabel} 0 0 100% 100% "$1"
+      Pop $0
+      nsDialogs::Show
+    FunctionEnd
+
+    ; Straight to the options page: folder and "for whom" stay those of the installation. The jump counts
+    ; the pages in between ("for whom", folder): to change if a page is added before the options.
+    Function bmdFoundLeave
+      ${if} $bmdJump == "1"
+        SendMessage $HWNDPARENT 0x408 3 0
+        Abort
+      ${endIf}
+    FunctionEnd
+  !macroend
+
+  ; Last page: for an update started by the app, BindMD starts again and the installer closes without
+  ; stopping here (the electron-builder page starts it only after "Finish"); otherwise the usual page.
+  !macro customFinishPage
+    Function bmdStartApp
+      ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" ""
+    FunctionEnd
+
+    Function bmdFinishPre
+      ${if} ${isUpdated}
+        ${if} ${isForceRun}
+          HideWindow
+          ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" "--updated"
+        ${endIf}
+        Abort
+      ${endIf}
+    FunctionEnd
+
+    !define MUI_FINISHPAGE_RUN
+    !define MUI_FINISHPAGE_RUN_FUNCTION "bmdStartApp"
+    !define MUI_PAGE_CUSTOMFUNCTION_PRE bmdFinishPre
+    !insertmacro MUI_PAGE_FINISH
   !macroend
 
   !macro customPageAfterChangeDir
@@ -141,6 +286,20 @@ LangString bmdTxtType 1040 "Documento di testo"
       ${endIf}
       ${if} $bmdOptCtx == "1"
         ${NSD_Check} $bmdBoxCtx
+      ${endIf}
+      ; BindMD already installed: the button says what happens; no Back after the jump from the first page
+      ; (it would lead to the skipped folder page)
+      GetDlgItem $0 $HWNDPARENT 1
+      ${if} $bmdKind == "update"
+        SendMessage $0 ${WM_SETTEXT} 0 "STR:$(bmdUpdateBtn)"
+      ${elseIf} $bmdKind == "repair"
+        SendMessage $0 ${WM_SETTEXT} 0 "STR:$(bmdRepairBtn)"
+      ${elseIf} $bmdKind == "older"
+        SendMessage $0 ${WM_SETTEXT} 0 "STR:$(bmdOlderBtn)"
+      ${endIf}
+      ${if} $bmdJump == "1"
+        GetDlgItem $0 $HWNDPARENT 3
+        EnableWindow $0 0
       ${endIf}
       nsDialogs::Show
     FunctionEnd
@@ -209,6 +368,37 @@ LangString bmdTxtType 1040 "Documento di testo"
   !macroend
 !endif
 
+!ifdef BUILD_UNINSTALLER
+  ; In place of the welcome page: what is removed, the box for the preferences (not ticked) and "Uninstall".
+  ; Not shown in a silent uninstallation (/S, and the old uninstaller during an update): preferences stay.
+  !macro customUnWelcomePage
+    UninstPage custom un.bmdUnShow un.bmdUnLeave
+
+    Function un.bmdUnShow
+      !insertmacro MUI_HEADER_TEXT "$(bmdUnTitle)" "$(bmdUnSub)"
+      nsDialogs::Create 1018
+      Pop $0
+      ${NSD_CreateLabel} 0 0 100% 60u "$(bmdUnText)"
+      Pop $0
+      ${NSD_CreateCheckbox} 0 70u 100% 12u "$(bmdUnData)"
+      Pop $bmdBoxData
+      ${NSD_CreateLabel} 12u 84u -12u 20u "$(bmdUnDataNote)"
+      Pop $0
+      ${if} $bmdDelData == "1"
+        ${NSD_Check} $bmdBoxData
+      ${endIf}
+      ; the next page ("for whom") is skipped: this one starts the uninstallation
+      GetDlgItem $0 $HWNDPARENT 1
+      SendMessage $0 ${WM_SETTEXT} 0 "STR:$(^UninstallBtn)"
+      nsDialogs::Show
+    FunctionEnd
+
+    Function un.bmdUnLeave
+      ${NSD_GetState} $bmdBoxData $bmdDelData
+    FunctionEnd
+  !macroend
+!endif
+
 ; Real uninstallation only: an update keeps the entries (the new version writes them again)
 !macro customUnInstall
   ${ifNot} ${isUpdated}
@@ -216,5 +406,16 @@ LangString bmdTxtType 1040 "Documento di testo"
     !insertmacro bmdPath `-Remove "$INSTDIR\bin"`
     DeleteRegKey HKCU "Software\BindMD"
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+    ; the user's folders (Electron data is always per user)
+    SetShellVarContext current
+    ; downloads of electron-updater (named after the package, @bindmd/app): never user data
+    RMDir /r "$LOCALAPPDATA\@bindmdapp-updater"
+    ; preferences and browser data of the app (userData = %APPDATA%\BindMD), only if the box was ticked
+    ${if} $bmdDelData == "1"
+      RMDir /r "$APPDATA\BindMD"
+    ${endIf}
+    ${if} $installMode == "all"
+      SetShellVarContext all
+    ${endIf}
   ${endIf}
 !macroend

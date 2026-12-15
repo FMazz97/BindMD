@@ -14,9 +14,11 @@ export function startUpdater(getWindow: () => BrowserWindow | null) {
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   // "Restart now": the window closes as usual (with the question about unsaved changes, which can cancel it);
-  // once BindMD quits the installer runs silently and starts it again
+  // once BindMD quits the installer shows only its progress bar (no questions: --updated skips the pages, see
+  // installer.nsh) and starts BindMD again without stopping at the last page.
+  // "Later": the installer runs silently when BindMD is closed (autoInstallOnAppQuit), without starting it.
   let restart = false;
-  app.on('will-quit', () => { if (restart) autoUpdater.quitAndInstall(true, true); });
+  app.on('will-quit', () => { if (restart) autoUpdater.quitAndInstall(false, true); });
   autoUpdater.on('update-downloaded', async (info) => {
     const lang = uiLanguage();
     const win = getWindow();
