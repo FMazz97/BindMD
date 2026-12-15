@@ -16,6 +16,7 @@ const api: BindmdApi = {
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
   openDialog: (kind, from) => ipcRenderer.invoke('open:dialog', kind, from),
   openPath: (path, asProject) => ipcRenderer.invoke('open:path', path, asProject),
+  createNew: (kind) => ipcRenderer.invoke('create:new', kind),
   reload: (ws) => ipcRenderer.invoke('workspace:reload', ws),
   close: (ws) => ipcRenderer.invoke('workspace:close', ws),
   exportPdf: (ws, values) => ipcRenderer.invoke('export', ws, values),

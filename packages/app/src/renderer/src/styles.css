@@ -218,6 +218,7 @@ button, select, input { font: inherit; color: inherit; }
 .welcome h1 { font-size: 24px; font-weight: 600; margin: 0 0 8px; }
 .welcome p { color: var(--fg-muted); margin: 0 0 20px; }
 .welcome .actions { display: flex; gap: 8px; margin-bottom: 28px; }
+.welcome .actions .sep { width: 1px; align-self: stretch; margin: 4px 4px; background: var(--border); }
 .welcome h2 { font-size: 13px; font-weight: 600; margin: 0 0 6px; color: var(--fg-muted); }
 .recent { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .recent li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; border-top: 1px solid var(--border-muted); }

@@ -249,6 +249,38 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     return open(r.filePaths[0]);
   });
   ipcMain.handle('open:path', (_e, path: string, asProject?: boolean) => open(path, asProject));
+  // "New file" / "New project" of the start page: a .md file with its title, or a folder with a README.md, then opened
+  ipcMain.handle('create:new', async (_e, kind: 'file' | 'project') => {
+    const lang = uiLanguage();
+    const docs = app.getPath('documents');
+    const testSave = process.env.BINDMD_USER_DATA && process.env.BINDMD_TEST_SAVE;
+    let path = testSave || null;
+    if (!path) {
+      const r = await dialog.showSaveDialog(win(), kind === 'file'
+        ? { title: t(lang, 'newFileTitle'), defaultPath: join(docs, `${t(lang, 'newDocName')}.md`), buttonLabel: t(lang, 'create'),
+          filters: [{ name: t(lang, 'documentFilter'), extensions: ['md', 'txt'] }] }
+        : { title: t(lang, 'newProjectTitle'), defaultPath: join(docs, t(lang, 'newProjectName')), buttonLabel: t(lang, 'create'),
+          filters: [{ name: t(lang, 'folderFilter'), extensions: ['*'] }] });
+      if (r.canceled || !r.filePath) return null;
+      path = r.filePath;
+    }
+    const title = (name: string) => `# ${name}
+`;
+    if (kind === 'file') {
+      if (!/\.(md|txt)$/i.test(path)) path += '.md';
+      // an existing file is opened as it is, never overwritten
+      try { await writeFile(path, title(basename(path, extname(path))), { flag: 'wx' }); } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      }
+      return open(path);
+    }
+    try { await mkdir(path); } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw new Error(t(lang, 'newProjectExists', basename(path)));
+      throw e;
+    }
+    await writeFile(join(path, 'README.md'), title(basename(path)), { flag: 'wx' });
+    return open(path, true);
+  });
   ipcMain.handle('workspace:reload', (_e, id: number) => localized(reloadWorkspace(id)));
   ipcMain.handle('config:align', async (_e, id: number) => {
     const project = projectOf(id);

@@ -789,6 +789,9 @@ export function App() {
                 <div className="actions">
                   <button className="btn" onClick={openFile}><IconMarkdown />{t('openFile')}</button>
                   <button className="btn" onClick={openFolder}><IconFolder />{t('openFolder')}</button>
+                  <span className="sep" />
+                  <button className="btn" onClick={() => void run(() => api.createNew('file'))} title={t('newFileTip')}><IconNewFile />{t('newFile')}</button>
+                  <button className="btn" onClick={() => void run(() => api.createNew('project'))} title={t('newProjectTip')}><IconNewFolder />{t('newProject')}</button>
                 </div>
                 {settings.recent.length > 0 && <>
                   <h2>{t('recent')}</h2>

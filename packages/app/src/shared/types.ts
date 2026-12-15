@@ -282,6 +282,8 @@ export interface BindmdApi {
   /** Shows the system dialog and opens the chosen file or folder; null if canceled */
   /** (`from`: workspace whose folder the dialog starts from) */
   openDialog(kind: 'file' | 'folder', from?: number): Promise<WorkspaceInfo | null>;
+  /** "New file" / "New project" (start page): save dialog, then the new file or folder is opened */
+  createNew(kind: 'file' | 'project'): Promise<WorkspaceInfo | null>;
   /** Opens a workspace beside those open (the same one opened again is read again and keeps its number) */
   openPath(path: string, asProject?: boolean): Promise<WorkspaceInfo>;
   /** Reloads a workspace (configuration, file list, tree) */
