@@ -1,7 +1,8 @@
 // Formatting commands of the editor: toolbar buttons, shortcuts, wrapping a selection while typing, task boxes
 // clicked in the preview, and applying the result of the automatic formatting (Alt+Shift+F).
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
-import { EditorSelection, type ChangeSpec, type EditorState, type Extension, type TransactionSpec } from '@codemirror/state';
+import { insertNewlineContinueMarkup } from '@codemirror/lang-markdown';
+import { ChangeSet, EditorSelection, EditorState, MapMode, type ChangeSpec, type Extension, type StateCommand, type Transaction, type TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { markerComment, type LintMarkers } from './lint';
 
@@ -376,11 +377,11 @@ const visualIndent = (s: string) => s.replace(/>/g, ' ').replace(/\t/g, '    ').
  * Task items of the text in the order the preview shows them: lines in code blocks and in the zones excluded from the
  * PDF are left out (the preview does not show them). A task is the parent of the tasks indented under it.
  */
-export function taskItems(state: EditorState, zone?: { start: string; stop: string }): TaskItem[] {
+export function taskItems(state: EditorState, zone?: { start: string; stop: string }, parseMs = 500): TaskItem[] {
   const doc = state.doc;
   // code blocks, from the syntax tree
   const code: [number, number][] = [];
-  (ensureSyntaxTree(state, doc.length, 500) ?? syntaxTree(state)).iterate({
+  (ensureSyntaxTree(state, doc.length, parseMs) ?? syntaxTree(state)).iterate({
     enter: (node) => {
       if (node.name === 'FencedCode' || node.name === 'CodeBlock') { code.push([node.from, node.to]); return false; }
     },
@@ -424,7 +425,7 @@ export function toggleTask(view: EditorView, index: number, checked: boolean, zo
   items.forEach((_, i) => { if (isUnder(i, index)) next[i] = value; });
   for (let p = target.parent; p >= 0; p = items[p].parent) {
     const kids = items.map((t, i) => (t.parent === p ? next[i] : null)).filter((s): s is TaskItem['state'] => s !== null);
-    next[p] = kids.every((s) => s === 'x') ? 'x' : kids.every((s) => s === ' ') ? ' ' : '-';
+    next[p] = fromKids(kids);
   }
   const changes: ChangeSpec[] = items
     .map((t, i) => (next[i] !== t.state ? { from: t.pos, to: t.pos + 1, insert: next[i] } : null))
@@ -432,6 +433,101 @@ export function toggleTask(view: EditorView, index: number, checked: boolean, zo
   if (changes.length) view.dispatch({ changes, userEvent: 'input.format' });
   return true;
 }
+
+/** State of a parent task from those of its sub-items: done when all are, not done when none is, partly otherwise */
+const fromKids = (kids: TaskItem['state'][]): TaskItem['state'] =>
+  kids.every((s) => s === 'x') ? 'x' : kids.every((s) => s === ' ') ? ' ' : '-';
+
+/** The change touches a task line (before or after it) */
+function touchesTask(tr: Transaction): boolean {
+  let hit = false;
+  const scan = (doc: EditorState['doc'], from: number, to: number) => {
+    for (let n = doc.lineAt(from).number, last = doc.lineAt(to).number; n <= last && !hit; n++) if (TASK_RE.test(doc.line(n).text)) hit = true;
+  };
+  tr.changes.iterChangedRanges((fa, ta, fb, tb) => {
+    if (hit) return;
+    scan(tr.startState.doc, fa, ta);
+    scan(tr.state.doc, fb, tb);
+  });
+  return hit;
+}
+
+/**
+ * Task states to change after an edit in the editor: the tasks above an item that was added, removed, ticked by hand
+ * or moved under another task (Enter, Tab, Shift+Tab, paste, deleting lines) take again the state of their sub-items,
+ * like after a click in the preview: a done task that gets a new task to do under it becomes [-]. Tasks the edit
+ * itself wrote or changed keep what was written; a task left without sub-items keeps its state.
+ */
+export function taskParentChanges(tr: Transaction): ChangeSpec[] {
+  if (!tr.docChanged || !touchesTask(tr)) return [];
+  const before = taskItems(tr.startState, undefined, 20);
+  const after = taskItems(tr.state, undefined, 20);
+  const byPos = new Map(after.map((t, i) => [t.pos, i]));
+  const toNew = before.map((t) => {
+    const p = tr.changes.mapPos(t.pos, 1, MapMode.TrackDel);
+    return p === null ? -1 : byPos.get(p) ?? -1;
+  });
+  const fromOld = after.map(() => -1);
+  toNew.forEach((j, i) => { if (j >= 0) fromOld[j] = i; });
+  const changed = after.map((t, j) => {
+    const i = fromOld[j];
+    if (i < 0 || before[i].state !== t.state) return true;
+    const oldParent = before[i].parent < 0 ? -1 : toNew[before[i].parent];
+    return oldParent !== t.parent;
+  });
+  const redo = new Set<number>();
+  const upNew = (j: number) => { for (let p = after[j].parent; p >= 0; p = after[p].parent) redo.add(p); };
+  const upOld = (i: number) => { for (let p = before[i].parent; p >= 0; p = before[p].parent) if (toNew[p] >= 0) redo.add(toNew[p]); };
+  changed.forEach((c, j) => { if (c) { upNew(j); if (fromOld[j] >= 0) upOld(fromOld[j]); } });
+  toNew.forEach((j, i) => { if (j < 0) upOld(i); });
+  if (!redo.size) return [];
+  // sub-items come after their task: from the last, so each task sees the new states of the ones under it
+  const next = after.map((t) => t.state);
+  for (const p of [...redo].sort((a, b) => b - a)) {
+    if (changed[p]) continue;
+    const kids = after.flatMap((t, j) => (t.parent === p ? [next[j]] : []));
+    if (kids.length) next[p] = fromKids(kids);
+  }
+  return after.flatMap((t, j) => (next[j] !== t.state ? [{ from: t.pos, to: t.pos + 1, insert: next[j] }] : []));
+}
+
+/** Keeps the parent tasks in step with their sub-items while writing (in the same step, so undo takes both back) */
+export const taskParents: Extension = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || !(tr.isUserEvent('input') || tr.isUserEvent('delete') || tr.isUserEvent('move')) || tr.isUserEvent('input.format')) return tr;
+  const changes = taskParentChanges(tr);
+  return changes.length ? [tr, { changes, sequential: true }] : tr;
+});
+
+/** "1. [x] ": numbered task item, with the text after it */
+const ORDERED_TASK = /^((?:[ \t]*>)*[ \t]*)\d{1,9}[.)][ \t]+\[[ xX-]\]([ \t]+|$)/;
+
+/**
+ * Enter in a numbered task item: the new item gets its box too, `2. [ ] ` (CodeMirror continues the box only in
+ * bulleted lists: for its parser a box is a task only there). On an item with no text, Enter takes the number and
+ * the box away, as it does with an empty item of any other list. The rest is CodeMirror's Enter (numbers after it
+ * are renumbered).
+ */
+export const continueOrderedTask: StateCommand = ({ state, dispatch }) => {
+  const r = state.selection.main;
+  if (state.selection.ranges.length > 1 || !r.empty) return false;
+  const line = state.doc.lineAt(r.head);
+  const m = ORDERED_TASK.exec(line.text);
+  if (!m || r.head < line.from + m[0].length) return false;
+  if (!line.text.slice(m[0].length).trim()) {
+    const from = line.from + m[1].length;
+    dispatch(state.update({ changes: { from, to: line.to }, selection: { anchor: from }, scrollIntoView: true, userEvent: 'delete' }));
+    return true;
+  }
+  let tr: Transaction | null = null;
+  if (!insertNewlineContinueMarkup({ state, dispatch: (t) => { tr = t; } }) || !tr) return false;
+  const done: Transaction = tr;
+  const head = done.state.selection.main.head;
+  const nl = done.state.doc.lineAt(head);
+  if (!/^(?:[ \t]*>)*[ \t]*\d{1,9}[.)][ \t]+$/.test(nl.text.slice(0, head - nl.from))) { dispatch(done); return true; }
+  const box = ChangeSet.of({ from: head, insert: '[ ] ' }, done.state.doc.length);
+  dispatch(state.update({ changes: done.changes.compose(box), selection: { anchor: head + 4 }, scrollIntoView: true, userEvent: 'input' }));
+  return true;
+};
 
 // ---------- Automatic formatting ----------
 

@@ -6,14 +6,14 @@ import { yaml } from '@codemirror/lang-yaml';
 import { html } from '@codemirror/lang-html';
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
-import { Compartment, EditorState, RangeSetBuilder, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, Prec, RangeSetBuilder, type Extension } from '@codemirror/state';
 import {
   Decoration, drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, hoverTooltip, keymap, lineNumbers,
   ViewPlugin, type DecorationSet, type ViewUpdate,
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import type { Language } from '../../../shared/types';
-import { MD_BRACKETS, quoteAfterQuoteHandler, toggleInline, wrapOnType } from './formatting';
+import { continueOrderedTask, MD_BRACKETS, quoteAfterQuoteHandler, taskParents, toggleInline, wrapOnType } from './formatting';
 import { tableEditing } from './tables';
 
 /** Colors of the Markdown elements; the values are CSS variables defined for both themes in styles.css. */
@@ -270,6 +270,8 @@ export function editorExtensions(cb: EditorCallbacks, lang: Language): Extension
     wrapOnType,
     // an opening bracket or a quote writes its closing one after the cursor (quotes not after a letter: see MD_BRACKETS)
     quoteAfterQuoteHandler,
+    taskParents,
+    Prec.highest(keymap.of([{ key: 'Enter', run: continueOrderedTask }])),
     closeBrackets(),
     EditorState.languageData.of(() => [{ closeBrackets: { brackets: MD_BRACKETS } }]),
     keymap.of([
