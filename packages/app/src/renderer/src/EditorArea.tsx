@@ -16,6 +16,7 @@ import { FormatBar } from './FormatBar';
 import { replaceText, toggleTask } from './editor/formatting';
 import { applyLineFix, disableRuleAt, lintExtension, relint } from './editor/lint';
 import { imageAt, insertImage, type ImageTarget } from './editor/images';
+import { nameNext, stepNames, type StepName } from './editor/undoNames';
 import { ImageDialog, type ImageRequest } from './ImageDialog';
 
 const api = window.bindmd;
@@ -69,9 +70,11 @@ export interface EditorAreaHandle {
   dirtyTexts(): Record<string, string>;
   /** New text of an open file, as an edit (undo brings the old one back) */
   setText(rel: string, text: string): void;
-  /** Undo / Redo in the open file (toolbar buttons, as Ctrl+Z / Ctrl+Y) */
-  undo(): void;
-  redo(): void;
+  /** Undo / Redo in the open file (toolbar buttons, as Ctrl+Z / Ctrl+Y), `steps` times (their menus) */
+  undo(steps?: number): void;
+  redo(steps?: number): void;
+  /** Names of the steps of Undo and Redo in the open file, the next one first (menus of the buttons) */
+  historySteps(): { undo: StepName[]; redo: StepName[] };
 }
 
 interface Props {
@@ -318,6 +321,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     try {
       const next = await api.formatText(path, before.toString());
       if (view.current !== v || activeRef.current !== path || v.state.doc !== before) return;   // changed meanwhile
+      nameNext(v, 'actFormat');
       if (!replaceText(v, next)) propsRef.current.toast({ kind: 'info', title: t('formatNothing') });
     } catch (e) {
       propsRef.current.toast({ kind: 'error', title: t('formatFailed', String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')) });
@@ -625,8 +629,9 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
       v.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'center' }) });
       setTimeout(() => v.focus(), 0);
     },
-    undo: () => { const v = view.current; if (v && activeRef.current) { undo(v); v.focus(); } },
-    redo: () => { const v = view.current; if (v && activeRef.current) { redo(v); v.focus(); } },
+    undo: (steps = 1) => { const v = view.current; if (v && activeRef.current) { for (let i = 0; i < steps && undo(v); i++); v.focus(); } },
+    redo: (steps = 1) => { const v = view.current; if (v && activeRef.current) { for (let i = 0; i < steps && redo(v); i++); v.focus(); } },
+    historySteps: () => stepNames(view.current && activeRef.current ? view.current.state : null),
     fixWarning: async (w) => {
       const v = await editorOf(w.file);
       if (!v || !w.fix) return false;
@@ -1068,7 +1073,12 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
             }}
             onOpen={(file, frag) => openLinkRef.current('/' + file + (frag ? '#' + frag : ''))}
             onExternal={(url) => void api.openExternal(url)}
-            onTask={(index, checked) => { if (view.current) toggleTask(view.current, index, checked, wsOf(activeRef.current)?.excludeZone ?? { start: '', stop: '' }); }} />
+            onTask={(index, checked) => {
+              const v = view.current;
+              if (!v) return;
+              nameNext(v, 'actTask');
+              toggleTask(v, index, checked, wsOf(activeRef.current)?.excludeZone ?? { start: '', stop: '' });
+            }} />
           {previewError && <div className="preview-error">{t('previewError', previewError)}</div>}
         </div>
       </div>
@@ -1082,7 +1092,9 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
       {!activeDoc && <div className="empty">{t('selectFile')}</div>}
       {imageReq && (
         <ImageDialog req={imageReq}
-          onSubmit={(spec) => { if (view.current && activeRef.current === imageReq.file) insertImage(view.current, spec, imageReq.target, markersOf(imageReq.file)); }}
+          onSubmit={(spec) => {
+            if (view.current && activeRef.current === imageReq.file) { nameNext(view.current, 'actImage'); insertImage(view.current, spec, imageReq.target, markersOf(imageReq.file)); }
+          }}
           onClose={() => { setImageReq(null); view.current?.focus(); }} />
       )}
     </div>

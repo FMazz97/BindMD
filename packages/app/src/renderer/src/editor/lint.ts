@@ -129,7 +129,7 @@ export function disableRuleAt(view: EditorView, lineNo: number, rule: string, ma
         { from: above.from, to: above.to, insert: markerComment(startM[1], [...listed, rule]) },
         { from: below.from, to: below.to, insert: markerComment(stopM[1], [...stopListed, rule]) },
       ],
-      userEvent: 'input.fix',
+      userEvent: 'input.fix.off',
     });
     return true;
   }
@@ -140,7 +140,7 @@ export function disableRuleAt(view: EditorView, lineNo: number, rule: string, ma
       { from: first.from, insert: `${before}${markerComment(markers.start, [rule])}\n\n` },
       { from: last.to, insert: `\n\n${markerComment(markers.stop, [rule])}${after}` },
     ],
-    userEvent: 'input.fix',
+    userEvent: 'input.fix.off',
   });
   return true;
 }

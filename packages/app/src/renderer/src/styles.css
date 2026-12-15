@@ -390,6 +390,18 @@ body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; }
 .fmt-item { white-space: nowrap; display: flex; align-items: center; gap: 8px; text-align: left; padding: 4px 8px; border: none; border-radius: 4px; background: none;
   color: var(--fg); font: inherit; font-size: 12px; cursor: pointer; }
 .fmt-item:hover:not(:disabled) { background: var(--bg-subtle); }
+/* Undo / Redo: the button and, joined to it, the arrow of the menu of the steps */
+.hist { position: relative; display: inline-flex; }
+.hist .hist-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.hist .hist-caret { width: 16px; min-width: 16px; padding: 0; justify-content: center; border-left: none; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.hist .btn.pressed { background: var(--btn-hover, var(--btn-bg)); }
+.hist-list { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; min-width: 220px; display: flex; flex-direction: column;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
+.hist-items { max-height: 50vh; overflow: auto; padding: 4px; display: flex; flex-direction: column; }
+.hist-item { white-space: nowrap; text-align: left; padding: 4px 8px; border: none; border-radius: 0; background: none; color: var(--fg); font: inherit; font-size: 12px; cursor: pointer; }
+.hist-item.in { background: var(--accent-subtle, var(--bg-subtle)); }
+.hist-item.in:first-child { border-top-left-radius: 4px; border-top-right-radius: 4px; }
+.hist-foot { padding: 6px 12px; border-top: 1px solid var(--border-muted, var(--border)); font-size: 12px; color: var(--fg-muted); }
 .fmt-item:disabled { opacity: 0.5; cursor: default; }
 .fmt-item-sep { height: 1px; margin: 4px 2px; background: var(--border); }
 .fmt-alert-bar { width: 3px; align-self: stretch; border-radius: 2px; background: currentColor; }

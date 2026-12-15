@@ -13,6 +13,7 @@ import {
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import type { Language } from '../../../shared/types';
+import { named, undoNames } from './undoNames';
 import { continueOrderedTask, MD_BRACKETS, quoteAfterQuoteHandler, taskParents, toggleInline, wrapOnType } from './formatting';
 import { tableEditing } from './tables';
 
@@ -255,6 +256,7 @@ export function editorExtensions(cb: EditorCallbacks, lang: Language): Extension
     lineNumbers(),
     highlightActiveLineGutter(),
     history(),
+    undoNames,
     drawSelection(),
     highlightActiveLine(),
     highlightSelectionMatches(),
@@ -277,8 +279,8 @@ export function editorExtensions(cb: EditorCallbacks, lang: Language): Extension
     keymap.of([
       ...closeBracketsKeymap,
       { key: 'Mod-h', run: openReplace },
-      { key: 'Mod-b', run: (v) => toggleInline(v, '**') },
-      { key: 'Mod-i', run: (v) => toggleInline(v, '_') },
+      { key: 'Mod-b', run: named('actBold', (v) => toggleInline(v, '**')) },
+      { key: 'Mod-i', run: named('actItalic', (v) => toggleInline(v, '_')) },
       { key: 'Shift-Alt-f', run: (v) => { cb.onFormat(v); return true; }, preventDefault: true }, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab]),
     ctrlClickLinks(cb.onOpenLink),
     linkTooltip(cb.onOpenLink),
@@ -297,6 +299,7 @@ export function yamlExtensions(cb: Pick<EditorCallbacks, 'onDocChanged'>, lang: 
     lineNumbers(),
     highlightActiveLineGutter(),
     history(),
+    undoNames,
     drawSelection(),
     highlightActiveLine(),
     highlightSelectionMatches(),

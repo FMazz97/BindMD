@@ -14,6 +14,7 @@ import {
 import { LanguageContext } from './i18n';
 import { SettingsDialog } from './SettingsDialog';
 import { FixAllDialog } from './FixAllDialog';
+import { HistoryButton } from './HistoryButton';
 import { PrintPanel, type PrintPage } from './PrintPanel';
 import { PrintPreview } from './PrintPreview';
 import { allDirs, countNodes, Tree } from './Tree';
@@ -689,8 +690,10 @@ export function App() {
             <button className="btn" onClick={() => void editor.current?.saveActive()} disabled={!activeDirty} title={`${t('saveTip')} (Ctrl+S)`}>
               <IconSave />{t('save')}
             </button>
-            <button className="btn icon" onClick={() => editor.current?.undo()} disabled={!history.undo} title={`${t('undo')} (Ctrl+Z)`}><IconUndo /></button>
-            <button className="btn icon" onClick={() => editor.current?.redo()} disabled={!history.redo} title={`${t('redo')} (Ctrl+Y)`}><IconRedo /></button>
+            <HistoryButton kind="undo" icon={<IconUndo />} title={`${t('undo')} (Ctrl+Z)`} disabled={!history.undo}
+              steps={() => editor.current?.historySteps().undo ?? []} run={(n) => editor.current?.undo(n)} />
+            <HistoryButton kind="redo" icon={<IconRedo />} title={`${t('redo')} (Ctrl+Y)`} disabled={!history.redo}
+              steps={() => editor.current?.historySteps().redo ?? []} run={(n) => editor.current?.redo(n)} />
           </>}
           <span className="spacer" />
           <button className="btn primary" onClick={() => void openPrint('document')} disabled={!any} title={t('printTip')}><IconPrint />{t('print')}</button>

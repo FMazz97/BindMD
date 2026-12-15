@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { indentLess, indentMore } from '@codemirror/commands';
+import { nameNext } from './editor/undoNames';
 import { ALIGN_MARKS, alignColumn, columnAt, insertTable, type ColumnAlign } from './editor/tables';
 import {
   ALERTS, changeCase, insertAlert, insertCodeBlock, insertDetails, toggleInline, toggleList, toggleQuote, type AlertKind, type CaseMode,
@@ -167,29 +168,30 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, lead }
   }, []);
   useLayoutEffect(() => checkRef.current(), [!!lead]);
   // the editor keeps its selection: buttons never take the focus
-  const run = (f: (v: EditorView) => boolean) => { const v = view(); if (v) f(v); };
-  const B = ({ icon, title, act }: { icon: ReactNode; title: string; act: (v: EditorView) => boolean }) => (
-    <button className="btn icon small" title={title} onMouseDown={(e) => e.preventDefault()} onClick={() => run(act)}>{icon}</button>
+  // each command names its edit, for the menus of Undo / Redo
+  const run = (name: TextKey, f: (v: EditorView) => boolean) => { const v = view(); if (v) { nameNext(v, name); f(v); } };
+  const B = ({ icon, title, name, act }: { icon: ReactNode; title: string; name: TextKey; act: (v: EditorView) => boolean }) => (
+    <button className="btn icon small" title={title} onMouseDown={(e) => e.preventDefault()} onClick={() => run(name, act)}>{icon}</button>
   );
   return (
     <div className={`format-bar${rows !== 'one' ? ' two-rows' : ''}${rows === 'lists' ? ' wrap-lists' : ''}`} ref={bar}
       style={{ ['--fmt-indent' as string]: `${indent}px` }}>
       {lead && <span className="fmt-lead" ref={leadBox}>{lead}</span>}
       <div className="fmt-main" ref={main}>
-      <B icon={I.bold} title={t('fmtBold')} act={(v) => toggleInline(v, '**')} />
-      <B icon={I.italic} title={t('fmtItalic')} act={(v) => toggleInline(v, '_')} />
-      <B icon={I.strike} title={t('fmtStrike')} act={(v) => toggleInline(v, '~~')} />
-      <B icon={I.code} title={t('fmtCode')} act={(v) => toggleInline(v, '`')} />
+      <B icon={I.bold} title={t('fmtBold')} name="actBold" act={(v) => toggleInline(v, '**')} />
+      <B icon={I.italic} title={t('fmtItalic')} name="actItalic" act={(v) => toggleInline(v, '_')} />
+      <B icon={I.strike} title={t('fmtStrike')} name="actStrike" act={(v) => toggleInline(v, '~~')} />
+      <B icon={I.code} title={t('fmtCode')} name="actCode" act={(v) => toggleInline(v, '`')} />
       <Menu icon={I.block} title={t('fmtCodeBlock')}>
         {(close) => CODE_LANGUAGES.map((lang) => (
-          <button key={lang} className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run((v) => insertCodeBlock(v, lang)); }}>
+          <button key={lang} className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run('actCodeBlock', (v) => insertCodeBlock(v, lang)); }}>
             {lang === 'text' ? t('codePlain') : lang}<span className="fmt-alert-code">{lang}</span>
           </button>
         ))}
       </Menu>
       <Menu icon={I.case} title={t('fmtCase')}>
         {(close) => CASES.map((c) => (
-          <button key={c.mode} className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run((v) => changeCase(v, c.mode)); }}>
+          <button key={c.mode} className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run('actCase', (v) => changeCase(v, c.mode)); }}>
             {t(c.key)}<span className="fmt-alert-code">{c.sample}</span>
           </button>
         ))}
@@ -197,12 +199,12 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, lead }
       <span className="fmt-sep" />
       <Menu icon={I.quote} title={t('fmtQuoteAlert')}>
         {(close) => [
-          <button key="quote" className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run(toggleQuote); }}>
+          <button key="quote" className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run('actQuote', toggleQuote); }}>
             <span className="fmt-alert-bar" />{t('fmtQuote')}<span className="fmt-alert-code">&gt;</span>
           </button>,
           ...ALERTS.map((kind) => (
           <button key={kind} className={`fmt-item alert-${kind.toLowerCase()}`} onMouseDown={(e) => e.preventDefault()}
-            onClick={() => { close(); run((v) => insertAlert(v, kind)); }}>
+            onClick={() => { close(); run('actAlert', (v) => insertAlert(v, kind)); }}>
             <span className="fmt-alert-bar" />{t(ALERT_KEYS[kind])}<span className="fmt-alert-code">[!{kind}]</span>
           </button>
           )),
@@ -214,13 +216,13 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, lead }
           const v = view();
           const inTable = !!v && !!columnAt(v.state);
           return [
-            <button key="new" className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run((w) => insertTable(w)); }}>
+            <button key="new" className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run('actTable', (w) => insertTable(w)); }}>
               {t('fmtTableNew')}
             </button>,
             <div key="sep" className="fmt-item-sep" />,
             ...ALIGNS.map(({ align, key }) => (
               <button key={align} className="fmt-item" disabled={!inTable} title={inTable ? undefined : t('alignOutside')}
-                onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run((w) => alignColumn(w, align)); }}>
+                onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run('actAlign', (w) => alignColumn(w, align)); }}>
                 {t(key)}<span className="fmt-alert-code">{ALIGN_MARKS[align]}</span>
               </button>
             )),
@@ -228,16 +230,16 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, lead }
         }}
       </Menu>
       <button className="btn icon small" title={t('fmtImage')} onMouseDown={(e) => e.preventDefault()} onClick={onImage}>{I.image}</button>
-      <B icon={I.details} title={t('fmtDetails')} act={(v) => insertDetails(v, t('detailsTitle'), t('detailsBody'), markers())} />
+      <B icon={I.details} title={t('fmtDetails')} name="actDetails" act={(v) => insertDetails(v, t('detailsTitle'), t('detailsBody'), markers())} />
       </div>
       <span className="fmt-break" />
       <div className="fmt-lists" ref={lists}>
         <span className="fmt-sep" />
-        <B icon={I.bullet} title={t('fmtBullet')} act={(v) => toggleList(v, 'bullet')} />
-        <B icon={I.ordered} title={t('fmtOrdered')} act={(v) => toggleList(v, 'ordered')} />
+        <B icon={I.bullet} title={t('fmtBullet')} name="actList" act={(v) => toggleList(v, 'bullet')} />
+        <B icon={I.ordered} title={t('fmtOrdered')} name="actList" act={(v) => toggleList(v, 'ordered')} />
         <Menu icon={I.task} title={t('fmtTask')}>
           {(close) => ([['task', 'fmtTaskBullet', '- [ ]'], ['orderedTask', 'fmtTaskOrdered', '1. [ ]']] as const).map(([kind, key, code]) => (
-            <button key={kind} className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run((v) => toggleList(v, kind)); }}>
+            <button key={kind} className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run('actList', (v) => toggleList(v, kind)); }}>
               {t(key)}<span className="fmt-alert-code">{code}</span>
             </button>
           ))}
@@ -245,8 +247,8 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, lead }
       </div>
       <div className="fmt-tail" ref={tail}>
         <span className="fmt-sep" />
-        <B icon={I.outdent} title={t('fmtOutdent')} act={(v) => indentLess(v)} />
-        <B icon={I.indent} title={t('fmtIndent')} act={(v) => indentMore(v)} />
+        <B icon={I.outdent} title={t('fmtOutdent')} name="actOutdent" act={(v) => indentLess(v)} />
+        <B icon={I.indent} title={t('fmtIndent')} name="actIndent" act={(v) => indentMore(v)} />
         <span className="spacer" />
         <button className="btn small fmt-format" title={t('fmtDocumentTip')} onMouseDown={(e) => e.preventDefault()} onClick={onFormat}>
           {I.format}<span>{t('fmtDocument')}</span>
