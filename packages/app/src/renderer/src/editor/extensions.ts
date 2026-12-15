@@ -13,7 +13,7 @@ import {
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import type { Language } from '../../../shared/types';
-import { toggleInline, wrapOnType } from './formatting';
+import { MD_BRACKETS, quoteAfterQuoteHandler, toggleInline, wrapOnType } from './formatting';
 import { tableEditing } from './tables';
 
 /** Colors of the Markdown elements; the values are CSS variables defined for both themes in styles.css. */
@@ -268,10 +268,10 @@ export function editorExtensions(cb: EditorCallbacks, lang: Language): Extension
     search({ top: true }),
     phrasesCompartment.of(phrasesFor(lang)),
     wrapOnType,
-    // an opening bracket or a double quote writes its closing one after the cursor (not the single quote: apostrophes
-    // are frequent in Italian)
+    // an opening bracket or a quote writes its closing one after the cursor (quotes not after a letter: see MD_BRACKETS)
+    quoteAfterQuoteHandler,
     closeBrackets(),
-    EditorState.languageData.of(() => [{ closeBrackets: { brackets: ['(', '[', '{', '"', '<'] } }]),
+    EditorState.languageData.of(() => [{ closeBrackets: { brackets: MD_BRACKETS } }]),
     keymap.of([
       ...closeBracketsKeymap,
       { key: 'Mod-h', run: openReplace },

@@ -1,7 +1,7 @@
 // Formatting commands of the editor: toolbar buttons, shortcuts, wrapping a selection while typing, task boxes
 // clicked in the preview, and applying the result of the automatic formatting (Alt+Shift+F).
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
-import { EditorSelection, type ChangeSpec, type EditorState, type Extension } from '@codemirror/state';
+import { EditorSelection, type ChangeSpec, type EditorState, type Extension, type TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { markerComment, type LintMarkers } from './lint';
 
@@ -37,10 +37,40 @@ export function toggleInline(view: EditorView, mark: string): boolean {
 
 /** Characters that wrap a non-empty selection instead of replacing it */
 const WRAP: Record<string, [string, string]> = {
-  '*': ['*', '*'], _: ['_', '_'], '`': ['`', '`'], '[': ['[', ']'], '(': ['(', ')'], '{': ['{', '}'], '"': ['"', '"'], '<': ['<', '>'],
+  '*': ['*', '*'], _: ['_', '_'], '`': ['`', '`'], '[': ['[', ']'], '(': ['(', ')'], '{': ['{', '}'], '"': ['"', '"'], "'": ["'", "'"],
+  '~': ['~', '~'], '<': ['<', '>'],
 };
 
-/** Typing * _ ` [ ( { " < with text selected puts the characters around it, keeping it selected. */
+/**
+ * Characters that write their closing one after the cursor in Markdown (CodeMirror's closeBrackets). The quotes (" ' ` ~)
+ * only do it where a quote can open: not right after a letter or a digit, so the apostrophe of "l'anno" or "po'" stays
+ * alone; after a space, at the start of a line or around a selection they make a pair. Typing the closing one over it
+ * steps past it; Backspace right after the opening one removes both.
+ */
+export const MD_BRACKETS = ['(', '[', '{', '"', "'", '`', '~', '<'];
+
+/** The quotes of MD_BRACKETS: the same character opens and closes */
+const SAME = new Set(['"', "'", '`', '~']);
+
+/**
+ * A quote typed right after the same one is written alone, unless the closing one is next (then closeBrackets steps
+ * over it). closeBrackets would make a pair there, since a quote is not a letter: closing `~~x~~` or ``x`` gave
+ * one mark too many. `~~` still opens with a pair (`~|~`, then over the closing one), and ``` or ~~~ make a fence.
+ */
+export function quoteAfterQuote(state: EditorState, text: string): TransactionSpec | null {
+  if (!SAME.has(text)) return null;
+  const ok = state.selection.ranges.every((r) => r.empty && state.sliceDoc(r.from - 1, r.from) === text && state.sliceDoc(r.from, r.from + 1) !== text);
+  return ok ? { ...state.replaceSelection(text), scrollIntoView: true, userEvent: 'input.type' } : null;
+}
+
+export const quoteAfterQuoteHandler: Extension = EditorView.inputHandler.of((view, _from, _to, text) => {
+  const spec = quoteAfterQuote(view.state, text);
+  if (!spec) return false;
+  view.dispatch(spec);
+  return true;
+});
+
+/** Typing * _ ` [ ( { " ' ~ < with text selected puts the characters around it, keeping it selected. */
 export const wrapOnType: Extension = EditorView.inputHandler.of((view, _from, _to, text) => {
   const pair = WRAP[text];
   const { state } = view;

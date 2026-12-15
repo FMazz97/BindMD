@@ -20,33 +20,20 @@ BindMD runs as a single instance: a file opened from Windows while BindMD is run
 
 ## The main window
 
-```text
-┌───────────────────────────────────────────────────────────────────────┐
-│ Open file · Open folder · Save · Undo · Redo          Print… · ⚙      │  toolbar
-├──────────────┬───────────────────────────────┬────────────────────────┤
-│ Project      │ README.md × │ 01-intro.md ×   │                        │  tabs
-│ My guide     ├───────────────────────────────┤                        │
-│ 1.2.0 · 4 f. │‹ B I S <> {} Aa ❝ ⊞ 🖼 • 1. ☐  │      Live preview      │  formatting bar
-│──────────────│                               │                        │
-│ ▾ chapters   │        Editor                 │                        │
-│   01-intro.md│                               │                        │
-│   02-use.md  │                               │                        │
-├──────────────┴───────────────────────────────┴────────────────────────┤
-│ Warnings (2)   02-use.md  14  Spaces inside code span   [Fix] [Turn off]│  warnings panel
-└───────────────────────────────────────────────────────────────────────┘
-```
+![Main window of BindMD, with numbered areas](../images/main-window-en.svg)
 
-| Area | Purpose |
-| --- | --- |
-| Toolbar | Open, **Save** (active tab only, like Ctrl+S), **Undo** / **Redo**; on the right **Print…** (Ctrl+P) and **Settings** (Ctrl+,) |
-| Sidebar | For each open project or file: a summary (type, title, version, files in the PDF, where the settings come from) and the file tree |
-| Tabs | One per open file; a dot marks unsaved changes |
-| Formatting bar | Buttons that write Markdown (see [Editor and preview](editor.md)) |
-| Editor | The text of the file, with Markdown colors |
-| Preview | The document as it will look in the PDF, updated while typing |
-| Warnings panel | Broken links, configuration problems, optional markdownlint rules (see [Warnings and formatting](warnings.md)) |
+| # | Area | Purpose |
+| --- | --- | --- |
+| 1 | Toolbar | Open, **Save** (active tab only, like Ctrl+S), **Undo** / **Redo**; on the right **Print…** (Ctrl+P) and **Settings** (Ctrl+,) |
+| 2 | Sidebar: project summary | For each open project or file: type, title, version, files in the PDF, where the settings come from; with several open, a blue bar marks the one of the active file |
+| 3 | File tree | The files and folders of the project; those not in the PDF are in grey italics |
+| 4 | Tabs | One per open file; a dot marks unsaved changes |
+| 5 | Formatting bar | Buttons that write Markdown (see [Editor and preview](editor.md)) |
+| 6 | Editor | The text of the file, with Markdown colors |
+| 7 | Live preview | The document as it will look in the PDF, updated while typing |
+| 8 | Warnings panel | Broken links, configuration problems, optional markdownlint rules (see [Warnings and formatting](warnings.md)) |
 
-Editor and preview are separated by a bar that can be dragged; dragging it to the end hides one side. A double click on the bar splits them in half again.
+Editor and preview are separated by a bar that can be dragged; dragging it to the end hides one side, and so do the arrows at the far left of the formatting bar and at the top right of the preview. A double click on the bar splits them in half again.
 
 ## Single file or project
 

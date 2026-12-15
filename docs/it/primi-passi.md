@@ -20,33 +20,20 @@ BindMD funziona come istanza unica: un file aperto da Windows mentre BindMD è g
 
 ## La finestra principale
 
-```text
-┌───────────────────────────────────────────────────────────────────────┐
-│ Apri file · Apri cartella · Salva · Annulla · Rifai     Stampa… · ⚙   │  barra degli strumenti
-├──────────────┬───────────────────────────────┬────────────────────────┤
-│ Progetto     │ README.md × │ 01-intro.md ×   │                        │  schede
-│ La mia guida ├───────────────────────────────┤                        │
-│ 1.2.0 · 4 f. │‹ B I S <> {} Aa ❝ ⊞ 🖼 • 1. ☐  │    Anteprima live      │  barra di formattazione
-│──────────────│                               │                        │
-│ ▾ capitoli   │        Editor                 │                        │
-│   01-intro.md│                               │                        │
-│   02-uso.md  │                               │                        │
-├──────────────┴───────────────────────────────┴────────────────────────┤
-│ Avvisi (2)   02-uso.md  14  Spazi dentro il codice    [Correggi] [Spegni]│  pannello avvisi
-└───────────────────────────────────────────────────────────────────────┘
-```
+![Finestra principale di BindMD, con le aree numerate](../images/main-window-it.svg)
 
-| Area | A cosa serve |
-| --- | --- |
-| Barra degli strumenti | Apertura, **Salva** (solo la scheda attiva, come Ctrl+S), **Annulla** / **Rifai**; a destra **Stampa…** (Ctrl+P) e **Impostazioni** (Ctrl+,) |
-| Barra laterale | Per ogni progetto o file aperto: un riepilogo (tipo, titolo, versione, file nel PDF, provenienza delle impostazioni) e l'albero dei file |
-| Schede | Una per ogni file aperto; un pallino segnala le modifiche non salvate |
-| Barra di formattazione | Pulsanti che scrivono il Markdown (vedi [Editor e anteprima](editor.md)) |
-| Editor | Il testo del file, con i colori del Markdown |
-| Anteprima | Il documento come apparirà nel PDF, aggiornato mentre si scrive |
-| Pannello avvisi | Link mancanti, problemi di configurazione, regole markdownlint facoltative (vedi [Avvisi e formattazione](avvisi.md)) |
+| # | Area | A cosa serve |
+| --- | --- | --- |
+| 1 | Barra degli strumenti | Apertura, **Salva** (solo la scheda attiva, come Ctrl+S), **Annulla** / **Rifai**; a destra **Stampa…** (Ctrl+P) e **Impostazioni** (Ctrl+,) |
+| 2 | Barra laterale: riepilogo del progetto | Per ogni progetto o file aperto: tipo, titolo, versione, file nel PDF, provenienza delle impostazioni; con più sezioni aperte, una barretta blu segna quella del file attivo |
+| 3 | Albero dei file | File e cartelle del progetto; quelli che non vanno nel PDF sono in corsivo grigio |
+| 4 | Schede | Una per ogni file aperto; un pallino segnala le modifiche non salvate |
+| 5 | Barra di formattazione | Pulsanti che scrivono il Markdown (vedi [Editor e anteprima](editor.md)) |
+| 6 | Editor | Il testo del file, con i colori del Markdown |
+| 7 | Anteprima live | Il documento come apparirà nel PDF, aggiornato mentre si scrive |
+| 8 | Pannello avvisi | Link mancanti, problemi di configurazione, regole markdownlint facoltative (vedi [Avvisi e formattazione](avvisi.md)) |
 
-Editor e anteprima sono separati da una barra che si può trascinare; trascinandola fino in fondo si nasconde uno dei due lati. Un doppio clic sulla barra li riporta a metà.
+Editor e anteprima sono separati da una barra che si può trascinare; trascinandola fino in fondo si nasconde uno dei due lati, come con le frecce all'estrema sinistra della barra di formattazione e in alto a destra nell'anteprima. Un doppio clic sulla barra li riporta a metà.
 
 ## File singolo o progetto
 
