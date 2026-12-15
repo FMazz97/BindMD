@@ -298,6 +298,29 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
     setV((o) => ({ ...o, [k]: { ...o[k], ...patch } }));
   const touchFiles = (next: FileList) => { setFiles(next); setFilesTouched(true); };
 
+  /** Keys that describe this document and its files: kept when the settings of another project are taken */
+  const OWN_KEYS = ['title', 'subtitle', 'author', 'version', 'date', 'output', 'files', 'exclude'] as const;
+  /** Settings taken from another project (shown, not saved): where from, for the header */
+  const [taken, setTaken] = useState<{ from: string; path: string } | null>(null);
+  const [takeError, setTakeError] = useState('');
+  useEffect(() => { if (!dirty) setTaken(null); }, [dirty]);
+  /** "Use the settings of another project": everything but the data of this document and its files */
+  const takeFrom = async () => {
+    setTakeError('');
+    try {
+      const r = await api.settingsFrom(ws.id);
+      if (!r) return;
+      setV((o) => {
+        const next = structuredClone(r.values);
+        for (const k of OWN_KEYS) (next as unknown as Record<string, unknown>)[k] = o[k];
+        return next;
+      });
+      setTaken({ from: r.from, path: r.path });
+    } catch (e) {
+      setTakeError(String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+    }
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy && !document.querySelector('.print-preview, .dialog.confirm')) { e.preventDefault(); onClose(dirty); } };
     window.addEventListener('keydown', onKey);
@@ -556,7 +579,10 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
       <div className="dialog print-panel" role="dialog" aria-label={t('ppTitle')}>
         <div className="dialog-head">
           {t('ppTitle')} · {ws.title}{dirty && <span className="pp-dirty">{t('ppUnsaved')}</span>}
+          {taken && dirty && <span className="pp-taken hint" title={taken.path}>{t('ppFromOtherTaken', taken.from)}</span>}
+          {takeError && <span className="pp-taken input-error" title={takeError}>{takeError}</span>}
           <span className="spacer" />
+          <button className="btn small" title={t('ppFromOtherTip')} onClick={() => void takeFrom()} disabled={busy || saving}>{t('ppFromOther')}</button>
           <button className="btn icon small" title={t('dismiss')} aria-label={t('dismiss')} onClick={() => onClose(dirty)} disabled={busy}><IconClose /></button>
         </div>
         <div className="pp-body">

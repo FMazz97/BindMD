@@ -521,6 +521,7 @@ body.resizing iframe { pointer-events: none; }
 .print-panel .field.top > div > .check { min-height: 28px; }
 .print-panel .date-from { display: flex; flex-direction: column; gap: 6px; padding: 2px 0 6px; }
 .print-panel .hint { margin-top: 4px; }
+.print-panel .dialog-head .pp-taken { margin: 0 0 0 10px; font-weight: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 360px; }
 .print-panel .row { display: flex; align-items: center; gap: 8px; }
 .print-panel .row > .text-input { flex: 1; min-width: 0; }
 .print-panel select { height: 30px; padding: 0 6px; border: 1px solid var(--btn-border); border-radius: 6px; background: var(--bg); color: var(--fg); }

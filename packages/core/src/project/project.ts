@@ -2,7 +2,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, relative, resolve, sep } from 'node:path';
-import { fileLayers, layersMisaligned, loadConfigLayers, mainFiles, mergeLayers, misplacedBlocks, sameValues, sourceOf } from '../config/load.js';
+import { fileLayers, layersMisaligned, loadConfigLayers, mainFiles, mergeLayers, misplacedBlocks, rebasePaths, sameValues, sourceOf } from '../config/load.js';
 import { normalizeConfig, type Config } from '../config/schema.js';
 import type { Project, Warning } from '../types.js';
 import { expandFiles, scanMarkdown } from './scan.js';
@@ -15,6 +15,26 @@ export interface LoadProjectOptions {
   asProject?: boolean;
   /** Language of the document when the configuration has none (default: en) */
   lang?: string;
+}
+
+/**
+ * The print settings of another project, to use in the one at `toRoot` ("Use the settings of another project"):
+ * `from` is a project folder, its bindmd.yaml, a Markdown file with a <!--bindmd block (its project when it is the main
+ * file, else the file alone) or any YAML file (like --config). Image paths become relative to `toRoot`. Nothing is
+ * written: the caller shows them, and saving them is a choice of the user.
+ */
+export async function settingsFrom(from: string, toRoot: string): Promise<Config> {
+  const abs = resolve(from);
+  if (!existsSync(abs)) throw new Error(`Not found: ${abs}`);
+  const name = basename(abs);
+  let p: Project;
+  if (statSync(abs).isDirectory()) p = await loadProject(abs, { asProject: true });
+  else if (/^bindmd\.ya?ml$/i.test(name)) p = await loadProject(dirname(abs), { asProject: true });
+  else if (/\.(md|txt)$/i.test(name)) {
+    const main = mainFiles(dirname(abs)).some((f) => resolve(f) === abs);
+    p = main ? await loadProject(dirname(abs), { asProject: true }) : await loadProject(abs);
+  } else p = await loadProject(dirname(abs), { asProject: true, externalConfig: abs });
+  return rebasePaths(p.config as unknown as Record<string, unknown>, p.root, toRoot) as unknown as Config;
 }
 
 /** Removes HTML comments and fenced code blocks, which may contain lines that look like headings. */

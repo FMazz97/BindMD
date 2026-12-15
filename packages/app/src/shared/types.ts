@@ -309,6 +309,8 @@ export interface BindmdApi {
   closePreview(): Promise<void>;
   /** "PDF folder" of the print panel: a folder chosen in the system dialog, relative to the root when inside it */
   pickOutputFolder(ws: number, current: string): Promise<string | null>;
+  /** "Use the settings of another project": its settings (image paths from this root), read only; null = cancelled */
+  settingsFrom(ws: number): Promise<{ values: PrintSettings; from: string; path: string } | null>;
   /** "Fix all": the fixes of the warnings of `kinds` (rule or code) in `files`; `texts` = open files with unsaved changes */
   fixAll(ws: number, files: string[], kinds: string[], texts: Record<string, string>): Promise<FixAllOutcome>;
   /** Moves the configuration between bindmd.yaml and the block of the main file */

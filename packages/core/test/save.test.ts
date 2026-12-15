@@ -7,7 +7,7 @@ import { removeValues, writeValues } from '../src/config/align.js';
 import { existsSync } from 'node:fs';
 import { parseDocument } from 'yaml';
 import { DEFAULTS } from '../src/config/schema.js';
-import { loadProject, withSettings } from '../src/project/project.js';
+import { loadProject, settingsFrom, withSettings } from '../src/project/project.js';
 
 const dirs: string[] = [];
 function project(files: Record<string, string>): string {
@@ -52,6 +52,20 @@ describe('saving the print settings', () => {
       { comments: EN, intro: 'Settings', all: false, translate: { comments: IT, intros: { Impostazioni: 'Settings' } } });
     expect(readFileSync(join(dir, 'bindmd.yaml'), 'utf8'))
       .toBe('# Settings\ntitle: T                 # title\nlang: en                 # language\npage:                    # page\n  size: A5               # mia nota\n');
+  });
+
+  it('settings of another project: read only, image paths from the project that takes them', async () => {
+    const yaml = 'title: Other\npage:\n  size: A5\nheader:\n  logo: img/logo.svg\n';
+    const other = project({ 'README.md': '# O\n', 'img/logo.svg': '<svg/>', 'bindmd.yaml': yaml });
+    const here = project({ 'README.md': '<!--bindmd\ntoc: false\n-->\n# H\n' });
+    for (const from of [other, join(other, 'bindmd.yaml')]) {
+      const c = await settingsFrom(from, here);
+      expect([c.title, c.page.size, c.toc]).toEqual(['Other', 'A5', true]);
+      expect(c.header.logo).toBe(`${join('..', other.split(/[\\/]/).pop()!, 'img/logo.svg').split('\\').join('/')}`);
+    }
+    expect(readFileSync(join(other, 'bindmd.yaml'), 'utf8')).toBe(yaml);
+    const block = project({ 'README.md': '<!--bindmd\nfooter:\n  pageNumber: right\n-->\n# B\n' });
+    expect((await settingsFrom(join(block, 'README.md'), here)).footer.pageNumber).toBe('right');
   });
 
   it('removes keys and the maps they leave empty', () => {

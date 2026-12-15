@@ -5,7 +5,7 @@ import { copyFile, mkdir, readdir, rmdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
 import {
   alignConfig, blockingProblems, checkFile, ConfigTargetNeeded, countConflictMarkers, defaultLintRules, defaultPdfName, ExportBlocked, exportPdf, formatMarkdown, pdfFolder,
-  BINDMD_MARKERS, fixFile, moveConfig, readMarkdownlintFile, renderPreview, saveConfig, withSettings, writeMarkers, type ConfigTarget, type MarkerStyle, type Project,
+  BINDMD_MARKERS, fixFile, moveConfig, readMarkdownlintFile, renderPreview, saveConfig, settingsFrom, withSettings, writeMarkers, type ConfigTarget, type MarkerStyle, type Project,
 } from '@bindmd/core';
 import { configComments, configIntro } from '../shared/configComments.js';
 import type {
@@ -525,6 +525,21 @@ export function registerIpc(getWindow: () => BrowserWindow | null) {
     const rel = relative(project.root, r.filePaths[0]);
     if (!rel) return '';
     return rel.startsWith('..') || isAbsolute(rel) ? r.filePaths[0] : rel.split(sep).join('/');
+  });
+  // "Use the settings of another project": read only, never written; the panel shows them, saving is up to the user
+  ipcMain.handle('print:settingsFrom', async (_e, id: number): Promise<{ values: PrintSettings; from: string; path: string } | null> => {
+    const project = projectOf(id);
+    let path = (process.env.BINDMD_USER_DATA && process.env.BINDMD_TEST_OPEN) || '';
+    if (!path) {
+      const r = await dialog.showOpenDialog(win(), {
+        title: t(uiLanguage(), 'ppFromOtherTitle'), defaultPath: dirname(project.root), properties: ['openFile'],
+        filters: [{ name: t(uiLanguage(), 'ppFromOtherFilter'), extensions: ['yaml', 'yml', 'md', 'txt'] }],
+      });
+      if (r.canceled || !r.filePaths[0]) return null;
+      path = r.filePaths[0];
+    }
+    const config = await localized(settingsFrom(path, project.root));
+    return { values: config as unknown as PrintSettings, from: relative(project.root, path).split(sep).join('/'), path };
   });
   ipcMain.handle('print:closePreview', () => { lastPreview = null; });
   ipcMain.handle('shell:reveal', (_e, path: string) => shell.showItemInFolder(path));

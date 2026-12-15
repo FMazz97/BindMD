@@ -25,6 +25,7 @@ const api: BindmdApi = {
   savePreview: () => ipcRenderer.invoke('print:savePreview'),
   closePreview: () => ipcRenderer.invoke('print:closePreview'),
   pickOutputFolder: (ws, current) => ipcRenderer.invoke('print:pickFolder', ws, current),
+  settingsFrom: (ws) => ipcRenderer.invoke('print:settingsFrom', ws),
   moveConfig: (ws, to) => ipcRenderer.invoke('print:move', ws, to),
   fixAll: (ws, files, kinds, texts) => ipcRenderer.invoke('lint:fixAll', ws, files, kinds, texts),
   revealFile: (path) => ipcRenderer.invoke('shell:reveal', path),
