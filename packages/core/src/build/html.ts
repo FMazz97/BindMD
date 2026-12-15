@@ -11,12 +11,6 @@ export const esc = (s: string) =>
 
 const fileUrl = (p: string) => pathToFileURL(p).href;
 
-export function today(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
 /** Default table-of-contents title for the document language. */
 export function tocTitleFor(project: Project): string {
   if (project.config.tocTitle.trim()) return project.config.tocTitle.trim();
@@ -90,7 +84,7 @@ export async function assembleHtml(project: Project, fragments: string[], geomet
     if (project.version) parts.push(`<p class="tp-version"><span>${esc(project.version)}</span></p>`);
     const meta: string[] = [];
     if (project.author) meta.push(esc(project.author));
-    if (c.showDate) meta.push(today());
+    if (c.showDate && project.date) meta.push(esc(project.date));
     if (meta.length) parts.push(`<p class="tp-meta">${meta.join(' &middot; ')}</p>`);
     parts.push('</section>');
   }

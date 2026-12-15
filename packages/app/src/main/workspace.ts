@@ -134,6 +134,8 @@ async function printInfo(p: Project): Promise<PrintInfo> {
     autoAuthors: auto.authors,
     autoTitleSource: auto.titleSource,
     autoTag: auto.tag,
+    autoToday: auto.today,
+    autoTagDate: auto.tagDate,
     moveTo: moveTarget(p, main ?? undefined),
     blockFile: p.singleFile ? p.files[0] : main ? relative(p.root, main).split(sep).join('/') : p.files[0] ?? null,
     external: p.configLayers.some((l) => l.level === 'external'),

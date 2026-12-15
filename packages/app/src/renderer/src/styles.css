@@ -506,7 +506,7 @@ body.resizing iframe { pointer-events: none; }
 
 /* under the questions (confirm, progress: z-index 10) and under the print preview */
 .pp-backdrop { z-index: 8; }
-.print-panel { width: min(960px, calc(100vw - 48px)); height: min(840px, calc(100vh - 48px)); display: flex; flex-direction: column; }
+.print-panel { width: min(960px, calc(100vw - 48px)); height: min(930px, calc(100vh - 48px)); display: flex; flex-direction: column; }
 .print-panel .dialog-head { gap: 10px; }
 .pp-dirty { font-weight: 400; font-size: 12px; color: var(--attention); background: var(--attention-subtle); border-radius: 10px; padding: 1px 8px; }
 .pp-body { flex: 1; min-height: 0; display: flex; }
@@ -519,6 +519,7 @@ body.resizing iframe { pointer-events: none; }
 .print-panel .field.top { align-items: start; }
 .print-panel .field.top > span { padding-top: 6px; }
 .print-panel .field.top > div > .check { min-height: 28px; }
+.print-panel .date-from { display: flex; flex-direction: column; gap: 6px; padding: 2px 0 6px; }
 .print-panel .hint { margin-top: 4px; }
 .print-panel .row { display: flex; align-items: center; gap: 8px; }
 .print-panel .row > .text-input { flex: 1; min-width: 0; }

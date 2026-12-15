@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PDFDocument } from 'pdf-lib';
 import { BANDS, computeGeometry, ExportBlocked, FOOTER_CLASHES, PX_PER_MM, type Geometry } from '../build/geometry.js';
-import { assembleHtml, esc, fontFaceCss, today, tocTitleFor } from '../build/html.js';
+import { assembleHtml, esc, fontFaceCss, tocTitleFor } from '../build/html.js';
 import { convertAll } from '../pandoc/pandoc.js';
 import type { Project, Resources, Warning } from '../types.js';
 import { addOutline, type OutlineItem } from './outline.js';
@@ -102,7 +102,7 @@ async function printOverlay(
   const firstSectionPage = sections.length ? sections[0].page : Infinity;
   const tocTitle = c.toc ? tocTitleFor(project) : '';
   const base = {
-    title: project.title, subtitle: c.subtitle, author: project.author, version: project.version, date: today(), pages: pageCount,
+    title: project.title, subtitle: c.subtitle, author: project.author, version: project.version, date: project.date, pages: pageCount,
   };
   const pages = [];
   for (let n = 1; n <= pageCount; n++) {

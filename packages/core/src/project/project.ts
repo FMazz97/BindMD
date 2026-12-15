@@ -6,7 +6,7 @@ import { fileLayers, layersMisaligned, loadConfigLayers, mainFiles, mergeLayers,
 import { normalizeConfig, type Config } from '../config/schema.js';
 import type { Project, Warning } from '../types.js';
 import { expandFiles, scanMarkdown } from './scan.js';
-import { latestGitTag, latestTagAuthors, latestTagInfo } from './version.js';
+import { dayText, latestGitTag, latestTagAuthors, latestTagDate, latestTagInfo } from './version.js';
 
 export interface LoadProjectOptions {
   /** Configuration file outside the project, replaces every other source (command line, tests) */
@@ -58,6 +58,13 @@ async function titleAndVersion(config: Config, root: string, singleFile: boolean
   let author = config.author.trim();
   if (!author && config.authorFromGit) author = await latestTagAuthors(root, config.authorFromGitAll);
   return { title, version, author, titleSource };
+}
+
+/** Date of the document: the one written, else (dateAuto) the day of the latest Git tag (dateFromTag) or today */
+async function documentDate(config: Config, root: string): Promise<string> {
+  const written = config.date.trim();
+  if (written || !config.dateAuto) return written;
+  return (config.dateFromTag && await latestTagDate(root)) || dayText(new Date());
 }
 
 async function listFiles(root: string, config: Config, warnings: Warning[]): Promise<string[]> {
@@ -119,6 +126,7 @@ export async function loadProject(target: string, opts: LoadProjectOptions = {})
   }
 
   const { title, version, author } = await titleAndVersion(config, root, singleFile, isFile ? abs : undefined);
+  const date = await documentDate(config, root);
 
   return {
     root: root.endsWith(sep) && root.length > 3 ? root.slice(0, -1) : root,
@@ -131,6 +139,7 @@ export async function loadProject(target: string, opts: LoadProjectOptions = {})
     title,
     version,
     author,
+    date,
     lang: config.lang.trim() || opts.lang || 'en',
     defaultLang: opts.lang || 'en',
     warnings,
@@ -186,7 +195,8 @@ export async function withSettings(project: Project, values: Record<string, unkn
   const oldValueWarnings = new Set(normalizeConfig(mergeLayers(project.configLayers), where).warnings.map((w) => w.message));
   const kept = project.warnings.filter((w) => !(w.source === 'config' && oldValueWarnings.has(w.message)));
   const lang = config.lang.trim() || project.defaultLang;
-  return { ...project, config, files, title, version, author, lang, warnings: [...kept, ...configWarnings, ...warnings] };
+  const date = await documentDate(config, project.root);
+  return { ...project, config, files, title, version, author, date, lang, warnings: [...kept, ...configWarnings, ...warnings] };
 }
 
 /**
@@ -195,8 +205,13 @@ export async function withSettings(project: Project, values: Record<string, unkn
  */
 export async function automaticTitleAndVersion(project: Project): Promise<{
   title: string; version: string; author: string; authors: string; titleSource: TitleSource; tag: { tag: string; tagger: boolean } | null;
+  /** Today, and the day of the latest Git tag ('' without tags) */
+  today: string; tagDate: string;
 }> {
   const auto = await titleAndVersion({ ...project.config, title: '', version: '', versionFromGit: true, author: '', authorFromGit: true, authorFromGitAll: false },
     project.root, project.singleFile, project.singleFile ? resolve(project.root, project.files[0]) : undefined);
-  return { ...auto, authors: await latestTagAuthors(project.root, true), tag: await latestTagInfo(project.root) };
+  return {
+    ...auto, authors: await latestTagAuthors(project.root, true), tag: await latestTagInfo(project.root),
+    today: dayText(new Date()), tagDate: await latestTagDate(project.root),
+  };
 }

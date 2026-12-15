@@ -67,6 +67,8 @@ export interface Project {
   version: string;
   /** Resolved author: config.author, else from the latest Git tag (authorFromGit) */
   author: string;
+  /** Resolved date: config.date, else (dateAuto) today or the day of the latest Git tag (dateFromTag); '' = none */
+  date: string;
   /** Language of the document: config.lang, else `defaultLang` */
   lang: string;
   /** Language used when the configuration has none (the app's) */

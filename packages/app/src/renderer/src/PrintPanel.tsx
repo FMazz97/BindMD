@@ -330,6 +330,10 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
     : t(info.autoTitleSource.kind === 'file' ? 'srcFileName' : 'srcFolderName');
   const tag = info.autoTag?.tag ?? '';
   const authorFrom = v.authorFromGitAll ? t('srcTagAuthors', tag) : t(info.autoTag?.tagger ? 'srcTagger' : 'srcTagCommit', tag);
+  // date: the one written, else today or the day of the latest Git tag (today without tags)
+  const tagDay = v.dateFromTag && info.autoTagDate;
+  const autoDate = v.dateAuto ? (tagDay || info.autoToday) : '';
+  const dateFrom = tagDay ? t('srcTagDate', tag) : v.dateFromTag ? t('srcTodayNoTag') : t('srcToday');
 
   // ---------- pages ----------
   const docPage = (
@@ -344,6 +348,21 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
       <Text label={t('ppVersion')} value={v.version} onChange={(s) => set('version', s)} placeholder={v.versionFromGit ? info.autoVersion : ''}
         hint={v.versionFromGit && info.autoVersion ? t('ppEmptyFrom', info.autoVersion, t('srcTag')) : t('ppEmptyHint', t('ppNone'))} />
       <Check label={t('ppVersionFromGit')} checked={v.versionFromGit} disabled={!!v.version.trim()} onChange={(b) => set('versionFromGit', b)} />
+      <Text label={t('ppDate')} value={v.date} onChange={(s) => set('date', s)} placeholder={autoDate}
+        hint={autoDate ? t('ppEmptyFrom', autoDate, dateFrom) : t('ppEmptyHint', t('ppNone'))} />
+      {/* like author and version: a date written by hand turns the automatic choice off */}
+      <Check label={t('ppDateAuto')} checked={v.dateAuto} disabled={!!v.date.trim()} onChange={(b) => set('dateAuto', b)} />
+      <div className="field sub">
+        <span />
+        <div className="date-from" role="radiogroup">
+          <label className={`check${!v.dateAuto || v.date.trim() ? ' disabled' : ''}`}>
+            <input type="radio" checked={!v.dateFromTag} disabled={!v.dateAuto || !!v.date.trim()} onChange={() => set('dateFromTag', false)} />{t('ppDateToday')}
+          </label>
+          <label className={`check${!v.dateAuto || v.date.trim() ? ' disabled' : ''}`}>
+            <input type="radio" checked={v.dateFromTag} disabled={!v.dateAuto || !!v.date.trim()} onChange={() => set('dateFromTag', true)} />{t('ppDateTag')}
+          </label>
+        </div>
+      </div>
       <Check label={t('ppShowDate')} checked={v.showDate} onChange={(b) => set('showDate', b)} />
       <Select label={t('ppLang')} value={v.lang} hint={t('ppLangHint')}
         options={[
@@ -450,12 +469,10 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
   ];
   /** A header text with the values of the document (the chapter changes page by page: its name stands for it) */
   const resolved = (tpl: string) => {
-    const d = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
     const vars: Record<string, string> = {
       title: v.title.trim() || info.autoTitle, subtitle: v.subtitle.trim(), author: v.author.trim() || autoAuthor,
       version: v.version.trim() || (v.versionFromGit ? info.autoVersion : ''),
-      date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, page: '3', pages: '12', section: `‹${t('phSection')}›`,
+      date: v.date.trim() || autoDate, page: '3', pages: '12', section: `‹${t('phSection')}›`,
     };
     return tpl.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m).replace(/\s+/g, ' ').trim();
   };

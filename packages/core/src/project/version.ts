@@ -13,6 +13,8 @@ interface NearestTag {
   commit: string;
   /** The author is the tagger of an annotated tag (false: the author of the commit) */
   tagger: boolean;
+  /** When the tag was made: the tagger's time of an annotated tag, else the commit's (seconds since 1970) */
+  time: number;
 }
 
 async function nearestTag(dir: string): Promise<NearestTag | null> {
@@ -22,18 +24,20 @@ async function nearestTag(dir: string): Promise<NearestTag | null> {
     if (!tags.length) return null;
 
     // tag -> commit (annotated tags are peeled), with the tagger of annotated tags
-    const byCommit = new Map<string, { tag: string; tagger: string }[]>();
+    const byCommit = new Map<string, { tag: string; tagger: string; time: number }[]>();
     for (const tag of tags) {
       let oid = await git.resolveRef({ fs, dir: gitdir, ref: `refs/tags/${tag}` });
       let tagger = '';
+      let time = 0;
       for (let i = 0; i < 5; i++) {
         const obj = await git.readObject({ fs, dir: gitdir, oid });
         if (obj.type !== 'tag') break;
-        const t = obj.object as { object: string; tagger?: { name?: string } };
+        const t = obj.object as { object: string; tagger?: { name?: string; timestamp?: number } };
         if (!tagger) tagger = t.tagger?.name?.trim() ?? '';
+        if (!time) time = t.tagger?.timestamp ?? 0;
         oid = t.object;
       }
-      byCommit.set(oid, [...(byCommit.get(oid) ?? []), { tag, tagger }]);
+      byCommit.set(oid, [...(byCommit.get(oid) ?? []), { tag, tagger, time }]);
     }
 
     // Breadth-first walk from HEAD through all parents: the first tagged commit is the nearest one
@@ -47,7 +51,10 @@ async function nearestTag(dir: string): Promise<NearestTag | null> {
         const hit = byCommit.get(oid);
         if (hit) {
           const last = hit.sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0)).at(-1)!;
-          return { gitdir, tag: last.tag, author: last.tagger || commit.author.name.trim(), commit: oid, tagger: !!last.tagger };
+          return {
+            gitdir, tag: last.tag, author: last.tagger || commit.author.name.trim(), commit: oid, tagger: !!last.tagger,
+            time: last.time || commit.committer.timestamp,
+          };
         }
         for (const p of commit.parent) if (!seen.has(p)) { seen.add(p); next.push(p); }
       }
@@ -69,12 +76,24 @@ export async function latestTagInfo(dir: string): Promise<{ tag: string; tagger:
   return found ? { tag: found.tag, tagger: found.tagger } : null;
 }
 
+/** Day as YYYY-MM-DD (local time): the dates of the cover and of {date} */
+export function dayText(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** Day of the latest Git tag (annotated: when it was made; else the date of its commit), YYYY-MM-DD; '' without tags. */
+export async function latestTagDate(dir: string): Promise<string> {
+  const found = await nearestTag(dir);
+  return found ? dayText(new Date(found.time * 1000)) : '';
+}
+
 /** The history up to a commit never changes: its authors are read once */
 const authorsCache = new Map<string, string>();
 
 /**
  * Author of the latest Git tag (tagger of an annotated tag, else author of its commit). With `all`: every author of
- * the commits from that tag back to the first one, in alphabetical order, joined with ", ". '' without tags.
+ * the commits from that tag back to the first one, in alphabetical order, joined with "; ". '' without tags.
  */
 export async function latestTagAuthors(dir: string, all = false): Promise<string> {
   const found = await nearestTag(dir);

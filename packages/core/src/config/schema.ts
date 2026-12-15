@@ -16,6 +16,10 @@ export interface Config {
   authorFromGitAll: boolean;
   version: string;
   versionFromGit: boolean;
+  /** Date of the document (free text); empty = automatic (dateAuto): today, or the day of the latest Git tag */
+  date: string;
+  dateAuto: boolean;
+  dateFromTag: boolean;
   showDate: boolean;
   lang: string;
   output: string;
@@ -52,6 +56,10 @@ export const DEFAULTS: Config = {
   authorFromGitAll: false,
   version: '',
   versionFromGit: true,
+  // empty date: the day the PDF is made, or with dateFromTag the day of the latest Git tag (today without tags)
+  date: '',
+  dateAuto: true,
+  dateFromTag: false,
   showDate: true,
   // empty = the language of the app (command line: of the app settings, else of the system)
   lang: '',

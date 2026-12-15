@@ -135,6 +135,9 @@ export interface PrintSettings {
   authorFromGitAll: boolean;
   version: string;
   versionFromGit: boolean;
+  date: string;
+  dateAuto: boolean;
+  dateFromTag: boolean;
   showDate: boolean;
   lang: string;
   output: string;
@@ -179,6 +182,9 @@ export interface PrintInfo {
   autoTitleSource: { kind: 'heading'; file: string } | { kind: 'file' } | { kind: 'folder' };
   /** Latest Git tag and whether its author is the tagger (annotated tag) or the author of its commit */
   autoTag: { tag: string; tagger: boolean } | null;
+  /** Today and the day of the latest Git tag ('' without tags), YYYY-MM-DD: the automatic dates */
+  autoToday: string;
+  autoTagDate: string;
   /** Where the configuration can be moved ("Move to …"): bindmd.yaml <-> block of the main file; null = cannot */
   moveTo: { kind: 'yaml' } | { kind: 'block'; file: string } | null;
   /** File that gets the <!--bindmd block when the project has no configuration and the user chooses a block */

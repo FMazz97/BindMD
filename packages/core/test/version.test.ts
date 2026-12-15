@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import git from 'isomorphic-git';
 import { afterAll, describe, expect, it } from 'vitest';
-import { latestGitTag, latestTagAuthors } from '../src/project/version.js';
+import { dayText, latestGitTag, latestTagAuthors, latestTagDate } from '../src/project/version.js';
 import { loadProject } from '../src/project/project.js';
 
 const dir = fs.mkdtempSync(join(tmpdir(), 'bindmd-git-'));
@@ -36,5 +36,18 @@ describe('author from Git', () => {
     expect((await loadProject(dir)).author).toBe('Me');
     fs.writeFileSync(join(dir, 'bindmd.yaml'), 'authorFromGit: false\n');
     expect((await loadProject(dir)).author).toBe('');
+  });
+
+  it('date: written, else today or the day of the latest tag, or none', async () => {
+    const tagDay = dayText(new Date(1700000010 * 1000));   // the tagger's time of the annotated tag v1.0
+    expect(await latestTagDate(dir)).toBe(tagDay);
+    fs.writeFileSync(join(dir, 'bindmd.yaml'), 'title: T\n');
+    expect((await loadProject(dir)).date).toBe(dayText(new Date()));
+    fs.writeFileSync(join(dir, 'bindmd.yaml'), 'dateFromTag: true\n');
+    expect((await loadProject(dir)).date).toBe(tagDay);
+    fs.writeFileSync(join(dir, 'bindmd.yaml'), 'date: Dicembre 2026\ndateFromTag: true\n');
+    expect((await loadProject(dir)).date).toBe('Dicembre 2026');
+    fs.writeFileSync(join(dir, 'bindmd.yaml'), 'dateAuto: false\n');
+    expect((await loadProject(dir)).date).toBe('');
   });
 });
