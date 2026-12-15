@@ -15,6 +15,7 @@ import { LanguageContext } from './i18n';
 import { SettingsDialog } from './SettingsDialog';
 import { FixAllDialog } from './FixAllDialog';
 import { HistoryButton } from './HistoryButton';
+import { RecentButton } from './RecentButton';
 import { PrintPanel, type PrintPage } from './PrintPanel';
 import { PrintPreview } from './PrintPreview';
 import { allDirs, countNodes, Tree } from './Tree';
@@ -203,6 +204,7 @@ export function App() {
 
   const openFile = useCallback(() => run(() => api.openDialog('file', activeId ?? undefined)), [run, activeId]);
   const openFolder = useCallback(() => run(() => api.openDialog('folder', activeId ?? undefined)), [run, activeId]);
+  const removeRecent = useCallback((path: string) => void api.removeRecent(path).then(setSettings), []);
   const openPath = useCallback((path: string, asProject?: boolean) => run(() => api.openPath(path, asProject), path), [run]);
   const refresh = useCallback(async (id: number) => {
     try { showWorkspace(await api.reload(id)); } catch { /* closed meanwhile, or the single file is gone */ }
@@ -699,8 +701,10 @@ export function App() {
     <LanguageContext.Provider value={lang}>
       <div className="app">
         <div className="toolbar">
-          <button className="btn" onClick={openFile} title="Ctrl+O"><IconMarkdown />{t('openFile')}</button>
-          <button className="btn" onClick={openFolder} title="Ctrl+Shift+O"><IconFolder />{t('openFolder')}</button>
+          <RecentButton kind="file" icon={<IconMarkdown />} label={t('openFile')} title="Ctrl+O" recent={settings.recent}
+            onOpen={() => void openFile()} onOpenRecent={(p) => void openPath(p)} onRemove={removeRecent} />
+          <RecentButton kind="folder" icon={<IconFolder />} label={t('openFolder')} title="Ctrl+Shift+O" recent={settings.recent}
+            onOpen={() => void openFolder()} onOpenRecent={(p) => void openPath(p)} onRemove={removeRecent} />
           {any && <>
             <span className="sep" />
             <button className="btn" onClick={() => void editor.current?.saveActive()} disabled={!activeDirty} title={`${t('saveTip')} (Ctrl+S)`}>
@@ -787,7 +791,7 @@ export function App() {
                           <div className="r-path">{r.path}</div>
                         </div>
                         <button className="btn icon small r-remove" title={t('removeRecent')}
-                          onClick={(e) => { e.stopPropagation(); void api.removeRecent(r.path).then(setSettings); }}>
+                          onClick={(e) => { e.stopPropagation(); removeRecent(r.path); }}>
                           <IconClose />
                         </button>
                       </li>

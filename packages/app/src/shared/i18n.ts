@@ -36,6 +36,8 @@ const en = {
   welcomeText: 'Open a Markdown file or a folder, or drag them here.',
   recent: 'Recent',
   removeRecent: 'Remove from the list',
+  recentFiles: 'Recent files',
+  recentFolders: 'Recent folders',
   // Warnings
   warnings: 'Warnings',
   noWarnings: 'No warnings',
@@ -482,6 +484,8 @@ const it: Record<TextKey, string> = {
   welcomeText: 'Apri un file Markdown o una cartella, o trascinali qui.',
   recent: 'Recenti',
   removeRecent: "Togli dall'elenco",
+  recentFiles: 'File recenti',
+  recentFolders: 'Cartelle recenti',
   warnings: 'Avvisi',
   noWarnings: 'Nessun avviso',
   stage_pandoc: 'Conversione dei file',
