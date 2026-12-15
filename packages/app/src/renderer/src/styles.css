@@ -411,6 +411,8 @@ body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; }
 .hist-item.in { background: var(--accent-subtle, var(--bg-subtle)); }
 .hist-item.in:first-child { border-top-left-radius: 4px; border-top-right-radius: 4px; }
 .hist-foot { padding: 6px 12px; border-top: 1px solid var(--border-muted, var(--border)); font-size: 12px; color: var(--fg-muted); }
+.save-item { display: flex; gap: 16px; justify-content: space-between; }
+.save-item .save-count { color: var(--fg-muted); }
 .recent-list { min-width: 320px; max-width: min(560px, 80vw); }
 .recent-item { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; }
 .recent-item:hover { background: var(--row-hover); }

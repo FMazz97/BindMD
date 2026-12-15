@@ -16,6 +16,7 @@ import { SettingsDialog } from './SettingsDialog';
 import { FixAllDialog } from './FixAllDialog';
 import { HistoryButton } from './HistoryButton';
 import { RecentButton } from './RecentButton';
+import { SaveButton, type SaveGroup } from './SaveButton';
 import { PrintPanel, type PrintPage } from './PrintPanel';
 import { PrintPreview } from './PrintPreview';
 import { allDirs, countNodes, Tree } from './Tree';
@@ -204,6 +205,16 @@ export function App() {
 
   const openFile = useCallback(() => run(() => api.openDialog('file', activeId ?? undefined)), [run, activeId]);
   const openFolder = useCallback(() => run(() => api.openDialog('folder', activeId ?? undefined)), [run, activeId]);
+  /** Menu of "Save": the files of the current project (or the single file), then all the open files */
+  const saveGroups = (): SaveGroup[] => {
+    const keys = editor.current?.dirtyKeys() ?? [];
+    const ws = workspaces.find((w) => w.id === activeId);
+    const groups: SaveGroup[] = [];
+    if (ws) groups.push({ label: t(ws.singleFile ? 'saveSingleItem' : 'saveProjectItem', ws.singleFile ? ws.target.split(/[\\/]/).pop() ?? ws.title : ws.title),
+      keys: keys.filter((k) => splitKey(k).ws === ws.id) });
+    groups.push({ label: t('saveAllItem'), keys });
+    return groups;
+  };
   const removeRecent = useCallback((path: string) => void api.removeRecent(path).then(setSettings), []);
   const openPath = useCallback((path: string, asProject?: boolean) => run(() => api.openPath(path, asProject), path), [run]);
   const refresh = useCallback(async (id: number) => {
@@ -707,9 +718,8 @@ export function App() {
             onOpen={() => void openFolder()} onOpenRecent={(p) => void openPath(p)} onRemove={removeRecent} />
           {any && <>
             <span className="sep" />
-            <button className="btn" onClick={() => void editor.current?.saveActive()} disabled={!activeDirty} title={`${t('saveTip')} (Ctrl+S)`}>
-              <IconSave />{t('save')}
-            </button>
+            <SaveButton icon={<IconSave />} label={t('save')} title={`${t('saveTip')} (Ctrl+S)`} disabled={!activeDirty} anyDirty={dirty}
+              groups={saveGroups} onSave={() => void editor.current?.saveActive()} onSaveKeys={(keys) => void editor.current?.saveMany(keys)} />
             <HistoryButton kind="undo" icon={<IconUndo />} title={`${t('undo')} (Ctrl+Z)`} disabled={!history.undo}
               steps={() => editor.current?.historySteps().undo ?? []} run={(n) => editor.current?.undo(n)} />
             <HistoryButton kind="redo" icon={<IconRedo />} title={`${t('redo')} (Ctrl+Y)`} disabled={!history.redo}

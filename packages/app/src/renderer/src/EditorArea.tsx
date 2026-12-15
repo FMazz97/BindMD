@@ -57,6 +57,8 @@ export interface EditorAreaHandle {
   dirtyKeys(): string[];
   /** Saves these files; false if one could not be saved */
   saveKeys(keys: string[]): Promise<boolean>;
+  /** Saves these files as the user asked ("Save" menu): asks first about the ones with conflicts still marked */
+  saveMany(keys: string[]): Promise<boolean>;
   /** Closes these tabs without asking (unsaved changes are lost) */
   closeKeys(keys: string[]): void;
   /** Keys of the files open in tabs */
@@ -655,6 +657,11 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     saveKeys: async (keys) => {
       let ok = true;
       for (const k of keys) ok = (await save(k)) && ok;
+      return ok;
+    },
+    saveMany: async (keys) => {
+      let ok = true;
+      for (const k of keys) ok = (await saveAsking(k)) && ok;
       return ok;
     },
     closeKeys: (keys) => { void closeMany(keys, false); },
