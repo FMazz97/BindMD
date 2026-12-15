@@ -37,6 +37,10 @@ export const IconPdf = () => (
 export const IconPrint = () => (
   <Svg><path d="M4.5 5.5v-4h7v4" /><path d="M4.5 11.5h-2a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-2" /><path d="M4.5 9.5h7v5h-7Z" /></Svg>
 );
+/** Printer crossed out (/): a document left out of the PDF (tree) */
+export const IconPrintOff = () => (
+  <Svg><path d="M4.5 5.5v-4h7v4" /><path d="M4.5 11.5h-2a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-2" /><path d="M4.5 9.5h7v5h-7Z" /><path d="M14.5 1.5l-13 13" /></Svg>
+);
 export const IconReload = () => (
   <Svg><path d="M13.5 8A5.5 5.5 0 1 1 11.8 4" /><path d="M12 1.5V4.5H9" /></Svg>
 );

@@ -185,7 +185,11 @@ button, select, input { font: inherit; color: inherit; }
 /* the file of the active tab: the same blue bar as the summary of its project */
 .tree-row.active-file, .tree:focus-within .tree-row.active-file { box-shadow: inset 3px 0 var(--accent); }
 .tree-row .name { overflow: hidden; text-overflow: ellipsis; }
-.tree-row.excluded .name { color: var(--fg-muted); font-style: italic; }
+/* end of the row: the buttons and the printer of a document in the PDF (mouse over, selected row),
+   the crossed printer of a document left out (always) */
+.tree-row .row-end { display: inline-flex; align-items: center; gap: 1px; margin-left: auto; flex: none; }
+.tree-row .row-end .row-actions { margin-left: 0; }
+.print-mark { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; }
 .tree-row svg { flex: none; color: var(--fg-muted); }
 .tree-row { position: relative; }
 .tree-row .guide { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border-muted); pointer-events: none; }

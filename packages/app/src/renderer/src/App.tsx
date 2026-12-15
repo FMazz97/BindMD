@@ -157,12 +157,13 @@ export function App() {
 
   /**
    * Handles the unsaved changes of the files of these workspaces (all when not given): a dialog lists them by project
-   * and folder; the chosen ones are saved. False if the user cancels or a file could not be saved.
+   * and folder; the chosen ones are saved. False if the user cancels or a file could not be saved. `only`: just these
+   * files (paths from the root).
    */
-  const guard = useCallback(async (ids?: number[]) => {
+  const guard = useCallback(async (ids?: number[], only?: string[]) => {
     const ed = editor.current;
     if (!ed) return true;
-    const keys = ed.dirtyKeys().filter((k) => !ids || ids.includes(splitKey(k).ws));
+    const keys = ed.dirtyKeys().filter((k) => (!ids || ids.includes(splitKey(k).ws)) && (!only || only.includes(splitKey(k).rel)));
     if (!keys.length) return true;
     const files = keys.map((key) => {
       const { ws: id, rel } = splitKey(key);
@@ -173,6 +174,9 @@ export function App() {
     if (!answer) return false;
     return answer.length ? ed.saveKeys(answer) : true;
   }, [byId]);
+
+  /** A write of BindMD into a workspace: open files take it as an edit, not as a change made by another program */
+  const own = useCallback(<T,>(id: number, run: () => Promise<T>): Promise<T> => (editor.current ? editor.current.ownWrite(id, run) : run()), []);
 
   // Start: system information, settings, workspace from the command line, events from the main process
   useEffect(() => {
@@ -447,7 +451,7 @@ export function App() {
           run: () => void (async () => {
             if (!(await guard([w.id]))) return;
             try {
-              showWorkspace(await api.alignConfig(w.id));
+              showWorkspace(await own(w.id, () => api.alignConfig(w.id)));
               toast({ kind: 'success', title: translate(lang, 'configAligned') });
             } catch (e) {
               toast({ kind: 'error', title: errorText(e) });
@@ -456,7 +460,7 @@ export function App() {
         }],
       });
     }
-  }, [workspaces, lang, toast, guard, showWorkspace]);
+  }, [workspaces, lang, toast, guard, showWorkspace, own]);
 
   /** A PDF was saved (Save PDF… of the print preview): message with Open and Show in folder */
   const pdfSaved = useCallback((path: string, title: string) => {
@@ -473,10 +477,11 @@ export function App() {
   const saveSettings = useCallback(async (values: PrintSettings): Promise<boolean> => {
     const w = byId(printId);
     if (!w) return false;
-    // a block in a Markdown file is written on disk: unsaved changes of the open files first
-    if ((w.config.kind === 'comment' || w.config.kind === 'none') && !(await guard([w.id]))) return false;
+    // the configuration files are written on disk (bindmd.yaml, blocks in Markdown files): their unsaved changes first
+    const configFiles = [...w.configSources, 'bindmd.yaml', ...(w.print.blockFile ? [w.print.blockFile] : [])];
+    if (!(await guard([w.id], configFiles))) return false;
     try {
-      let r = await api.saveSettings(w.id, values);
+      let r = await own(w.id, () => api.saveSettings(w.id, values));
       if (r.status === 'needsTarget') {
         const file = w.print.blockFile;
         const answer = await ask({
@@ -491,7 +496,7 @@ export function App() {
           cancel: 'cancel',
         });
         if (answer === 'cancel') return false;
-        r = await api.saveSettings(w.id, values, answer === 'yaml' ? { kind: 'yaml' } : { kind: 'block', file: file! });
+        r = await own(w.id, () => api.saveSettings(w.id, values, answer === 'yaml' ? { kind: 'yaml' } : { kind: 'block', file: file! }));
       }
       if (r.status === 'saved') {
         showWorkspace(r.ws);
@@ -503,7 +508,7 @@ export function App() {
       toast({ kind: 'error', title: translate(lang, 'ppSaveFailed'), text: errorText(e) });
     }
     return false;
-  }, [printId, byId, lang, toast, ask, guard, showWorkspace]);
+  }, [printId, byId, lang, toast, ask, guard, showWorkspace, own]);
 
   /** "Fix all" of the warnings panel: the kinds chosen, in every file of the project (open files with unsaved changes in the editor) */
   const fixAll = useCallback(async (id: number, files: string[], kinds: string[]) => {
@@ -535,7 +540,7 @@ export function App() {
     // the block is written in (or removed from) a Markdown file: unsaved changes of the open files first
     if (!(await guard([id]))) return;
     try {
-      const r = await api.moveConfig(id, to);
+      const r = await own(id, () => api.moveConfig(id, to));
       if (r.status === 'saved') {
         showWorkspace(r.ws);
         toast({ kind: 'success', title: translate(lang, 'ppMoved', r.files.join(', ')) });
@@ -543,7 +548,7 @@ export function App() {
     } catch (e) {
       toast({ kind: 'error', title: translate(lang, 'ppMoveFailed'), text: errorText(e) });
     }
-  }, [printId, lang, toast, guard, showWorkspace]);
+  }, [printId, lang, toast, guard, showWorkspace, own]);
 
   /** "Print preview": the whole PDF with the settings shown in the panel */
   const printPreview = useCallback(async (values: PrintSettings) => {

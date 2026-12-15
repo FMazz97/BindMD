@@ -1,8 +1,8 @@
-// File tree of the workspace: folders, Markdown files (dimmed when not in the PDF), images and YAML. Other files and the
-// folders without any of those are dimmed: other files never open, those folders open only if the setting says so.
+// File tree of the workspace: folders, documents (a crossed printer when left out of the PDF), images and YAML. Other files and the folders without any of those are dimmed: other files never open, those folders open only if
+// the setting says so.
 import { useMemo, useRef } from 'react';
 import type { TreeNode } from '../../shared/types';
-import { IconChevron, IconFile, IconImage, IconMarkdown, IconNewFile, IconNewFolder, IconRename } from './icons';
+import { IconChevron, IconFile, IconGear, IconImage, IconMarkdown, IconNewFile, IconNewFolder, IconPrint, IconPrintOff, IconRename } from './icons';
 import { useT } from './i18n';
 
 interface Props {
@@ -25,6 +25,10 @@ interface Props {
   /** Files BindMD does not open are listed (app setting) */
   showOther: boolean;
 }
+
+/** Left padding of the rows */
+const PAD = 6;
+const isConfig = (name: string) => /^(bindmd|\.markdownlint)\.ya?ml$/i.test(name);
 
 export type TreeRowAction = 'newFile' | 'newFolder' | 'rename';
 
@@ -98,6 +102,13 @@ export function Tree({ nodes, selected, active, expanded, onSelect, onActivate, 
       onClick={(e) => { e.stopPropagation(); onSelect(node); onAction?.(node, action); }}>{icon}</button>
   );
 
+  /** Printer of a document, only a sign (the files of the PDF are chosen in the print panel): crossed when left out */
+  const printMark = (node: TreeNode) => (
+    <span className={`print-mark${node.included ? '' : ' off'}`} title={t(node.included ? 'includedInPdf' : 'notIncludedInPdf')}>
+      {node.included ? <IconPrint /> : <IconPrintOff />}
+    </span>
+  );
+
   return (
     <div className="tree" ref={box} tabIndex={0} onKeyDown={onKeyDown} role="tree"
       onContextMenu={(e) => {
@@ -107,8 +118,9 @@ export function Tree({ nodes, selected, active, expanded, onSelect, onActivate, 
         if (Date.now() - menuKey.current < 1000) { menuKey.current = 0; keyboardMenu(); } else onContextMenu(null);
       }}>
       {rows.map(({ node, depth }) => {
-        // Markdown files left out of the PDF are dimmed; .txt files are notes, in the PDF only when listed by hand: never dimmed
-        const excluded = node.kind === 'md' && !node.included && !/\.txt$/i.test(node.name);
+        // documents (.md, .txt): a printer at the end of the row, crossed and always visible when left out of the PDF,
+        // else only with the mouse over (or on the selected row)
+        const excluded = node.kind === 'md' && !node.included;
         const other = node.kind === 'other';
         const muted = node.kind === 'dir' && !!node.muted;
         const openable = canOpen(node, openMuted);
@@ -117,8 +129,8 @@ export function Tree({ nodes, selected, active, expanded, onSelect, onActivate, 
             key={node.path}
             role="treeitem"
             className={`tree-row${node.path === selected ? ' selected' : ''}${node.path === active ? ' active-file' : ''}${excluded ? ' excluded' : ''}${other ? ' other' : ''}${muted ? ' muted' : ''}`}
-            style={{ paddingLeft: 6 + depth * 14 }}
-            title={node.kind === 'md' && (node.included || !/\.txt$/i.test(node.name)) ? `${node.path}\n${t(node.included ? 'includedInPdf' : 'notIncludedInPdf')}`
+            style={{ paddingLeft: PAD + depth * 14 }}
+            title={node.kind === 'md' ? `${node.path}\n${t(node.included ? 'includedInPdf' : 'notIncludedInPdf')}`
               : other ? `${node.path}\n${t('treeOtherFile')}` : muted ? `${node.path}\n${t('treeMutedFolder')}` : node.path}
             onClick={() => {
               if (other) return;
@@ -129,23 +141,28 @@ export function Tree({ nodes, selected, active, expanded, onSelect, onActivate, 
             onContextMenu={(e) => { if (onContextMenu) { e.preventDefault(); e.stopPropagation(); onContextMenu(node); } }}
           >
             {/* vertical guides of the levels, as in VS Code */}
-            {Array.from({ length: depth }, (_, i) => <span key={i} className="guide" style={{ left: 6 + i * 14 + 8 }} />)}
+            {Array.from({ length: depth }, (_, i) => <span key={i} className="guide" style={{ left: PAD + i * 14 + 8 }} />)}
             {/* folders: chevron, then the name; files: their icon in the place of the chevron, on the guide line */}
             {node.kind === 'dir'
               ? <span className="chev">{openable && <IconChevron open={expanded.has(node.path)} />}</span>
               : <span className="chev">
                 {node.kind === 'md' && (/\.txt$/i.test(node.name) ? <IconFile /> : <IconMarkdown />)}
                 {node.kind === 'image' && <IconImage />}
-                {(node.kind === 'yaml' || other) && <IconFile />}
+                {node.kind === 'yaml' && (isConfig(node.name) ? <IconGear /> : <IconFile />)}
+                {other && <IconFile />}
               </span>}
             <span className="name">{node.name}</span>
-            {onAction && !other && (
-              <span className="row-actions">
-                {node.kind === 'dir' && button(node, 'newFile', t('treeNewFile'), <IconNewFile />)}
-                {node.kind === 'dir' && button(node, 'newFolder', t('treeNewFolder'), <IconNewFolder />)}
-                {button(node, 'rename', t('treeRename'), <IconRename />)}
-              </span>
-            )}
+            <span className="row-end">
+              {onAction && !other && (
+                <span className="row-actions">
+                  {node.kind === 'dir' && button(node, 'newFile', t('treeNewFile'), <IconNewFile />)}
+                  {node.kind === 'dir' && button(node, 'newFolder', t('treeNewFolder'), <IconNewFolder />)}
+                  {button(node, 'rename', t('treeRename'), <IconRename />)}
+                  {node.kind === 'md' && node.included && printMark(node)}
+                </span>
+              )}
+              {excluded && printMark(node)}
+            </span>
           </div>
         );
       })}

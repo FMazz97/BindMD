@@ -59,6 +59,9 @@ export interface EditorAreaHandle {
   saveKeys(keys: string[]): Promise<boolean>;
   /** Saves these files as the user asked ("Save" menu): asks first about the ones with conflicts still marked */
   saveMany(keys: string[]): Promise<boolean>;
+  /** Runs a write of BindMD into files of a workspace (print settings, align, move): the open files take the new text as
+   *  an edit (Ctrl+Z brings the old one back), without the message and the highlight of a change made by another program */
+  ownWrite<T>(id: number, run: () => Promise<T>): Promise<T>;
   /** Closes these tabs without asking (unsaved changes are lost) */
   closeKeys(keys: string[]): void;
   /** Keys of the files open in tabs */
@@ -650,6 +653,30 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
     return activeRef.current === rel ? view.current : null;
   }, [open]);
 
+  /** Workspaces BindMD is writing into (ownWrite): their changes on disk are not "from another program" */
+  const ownWriting = useRef(new Set<number>());
+  /** After a write of BindMD: the open files of the workspace without unsaved changes take the text on disk as an edit */
+  const takeOwnWrites = useCallback(async (id: number) => {
+    for (const d of [...docs.current.values()]) {
+      if (splitKey(d.path).ws !== id || !d.state || d.kind === 'image' || isDirty(d)) continue;
+      let disk: string;
+      try { disk = (await api.readFile(d.path)).text; } catch { continue; }
+      const cur = docs.current.get(d.path);
+      if (!cur?.state || disk === cur.saved || isDirty(cur)) continue;
+      cur.saved = disk;
+      if (activeRef.current === d.path && view.current) {
+        nameNext(view.current, 'actSettings');
+        replaceText(view.current, disk);
+        cur.state = view.current.state;
+      } else {
+        const st = cur.state.update({ effects: nameEffect.of('actSettings') }).state;
+        cur.state = st.update({ changes: { from: 0, to: st.doc.length, insert: disk }, userEvent: 'input.format' }).state;
+      }
+      if (activeRef.current === d.path && d.kind === 'md') schedulePreview(d.path);
+    }
+    refreshTabs();
+  }, [refreshTabs, schedulePreview]);
+
   useImperativeHandle(ref, () => ({
     open,
     saveActive: async () => (activeRef.current ? saveAsking(activeRef.current) : true),
@@ -706,11 +733,21 @@ export const EditorArea = forwardRef<EditorAreaHandle, Props>(function EditorAre
       }
       refreshTabs();
     },
+    ownWrite: async (id, run) => {
+      ownWriting.current.add(id);
+      try {
+        return await run();
+      } finally {
+        await takeOwnWrites(id);
+        ownWriting.current.delete(id);
+      }
+    },
     filesChanged: async () => {
       // every open file is compared with the disk: few tabs, and Windows does not always report renames precisely
       for (const d of [...docs.current.values()]) {
         if (d.kind === 'image') { d.stamp = Date.now(); continue; }
         if (!d.state) continue;
+        if (ownWriting.current.has(splitKey(d.path).ws)) continue;   // BindMD is writing there: takeOwnWrites
         let disk: string;
         try {
           disk = (await api.readFile(d.path)).text;
