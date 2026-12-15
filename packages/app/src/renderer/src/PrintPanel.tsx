@@ -337,12 +337,13 @@ export function PrintPanel({ ws, busy, onSave, onPreview, onGenerate, onClose, i
       <Text label={t('ppDocTitle')} value={v.title} onChange={(s) => set('title', s)} placeholder={info.autoTitle} hint={t('ppEmptyFrom', info.autoTitle, titleFrom)} />
       <Text label={t('ppSubtitle')} value={v.subtitle} onChange={(s) => set('subtitle', s)} />
       <Text label={t('ppAuthor')} value={v.author} onChange={(s) => set('author', s)} placeholder={autoAuthor}
-        hint={autoAuthor ? t('ppEmptyFrom', autoAuthor, authorFrom) : t('ppEmptyHint', t('ppNone'))} />
-      <Check label={t('ppAuthorFromGit')} checked={v.authorFromGit} onChange={(b) => set('authorFromGit', b)} />
-      <Check label={t('ppAuthorFromGitAll')} checked={v.authorFromGitAll} disabled={!v.authorFromGit} sub onChange={(b) => set('authorFromGitAll', b)} />
+        hint={`${autoAuthor ? t('ppEmptyFrom', autoAuthor, authorFrom) : t('ppEmptyHint', t('ppNone'))} · ${t('ppAuthorsSep')}`} />
+      {/* the Git boxes count only with the field empty: a name written by hand turns them off */}
+      <Check label={t('ppAuthorFromGit')} checked={v.authorFromGit} disabled={!!v.author.trim()} onChange={(b) => set('authorFromGit', b)} />
+      <Check label={t('ppAuthorFromGitAll')} checked={v.authorFromGitAll} disabled={!v.authorFromGit || !!v.author.trim()} sub onChange={(b) => set('authorFromGitAll', b)} />
       <Text label={t('ppVersion')} value={v.version} onChange={(s) => set('version', s)} placeholder={v.versionFromGit ? info.autoVersion : ''}
         hint={v.versionFromGit && info.autoVersion ? t('ppEmptyFrom', info.autoVersion, t('srcTag')) : t('ppEmptyHint', t('ppNone'))} />
-      <Check label={t('ppVersionFromGit')} checked={v.versionFromGit} onChange={(b) => set('versionFromGit', b)} />
+      <Check label={t('ppVersionFromGit')} checked={v.versionFromGit} disabled={!!v.version.trim()} onChange={(b) => set('versionFromGit', b)} />
       <Check label={t('ppShowDate')} checked={v.showDate} onChange={(b) => set('showDate', b)} />
       <Select label={t('ppLang')} value={v.lang} hint={t('ppLangHint')}
         options={[

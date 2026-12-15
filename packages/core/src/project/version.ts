@@ -101,7 +101,7 @@ export async function latestTagAuthors(dir: string, all = false): Promise<string
   } catch {
     // shallow clone: the authors read so far
   }
-  const out = [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })).join(', ');
+  const out = [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })).join('; ');
   authorsCache.set(key, out);
   return out;
 }

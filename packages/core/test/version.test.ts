@@ -25,13 +25,13 @@ describe('author from Git', () => {
     await commit('Dario', 4);   // after the tag: not counted
     expect(await latestGitTag(dir)).toBe('v1.0');
     expect(await latestTagAuthors(dir)).toBe('Carla');
-    expect(await latestTagAuthors(dir, true)).toBe('anna, Carla, Zeno');
+    expect(await latestTagAuthors(dir, true)).toBe('anna; Carla; Zeno');
 
     let p = await loadProject(dir);
     expect(p.author).toBe('Carla');
     fs.writeFileSync(join(dir, 'bindmd.yaml'), 'authorFromGitAll: true\n');
     p = await loadProject(dir);
-    expect(p.author).toBe('anna, Carla, Zeno');
+    expect(p.author).toBe('anna; Carla; Zeno');
     fs.writeFileSync(join(dir, 'bindmd.yaml'), 'author: Me\nauthorFromGitAll: true\n');
     expect((await loadProject(dir)).author).toBe('Me');
     fs.writeFileSync(join(dir, 'bindmd.yaml'), 'authorFromGit: false\n');

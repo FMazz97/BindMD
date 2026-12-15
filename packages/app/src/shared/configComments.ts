@@ -5,7 +5,7 @@ import type { Language } from './types.js';
 const it: Record<string, string> = {
   title: 'titolo; vuoto = primo "# ..." del README (o del file), altrimenti nome della cartella',
   subtitle: 'sottotitolo in copertina; vuoto = non mostrato',
-  author: "autore in copertina; vuoto = dall'ultimo tag Git (se authorFromGit), altrimenti non mostrato",
+  author: "autore in copertina (più autori separati da ;); vuoto = dall'ultimo tag Git (se authorFromGit), altrimenti non mostrato",
   authorFromGit: "usa l'autore dell'ultimo tag Git quando author è vuoto",
   authorFromGitAll: 'con authorFromGit: tutti gli autori da quel tag indietro, in ordine alfabetico',
   version: 'versione; vuoto = ultimo tag Git (se versionFromGit)',
@@ -56,7 +56,7 @@ const it: Record<string, string> = {
 const en: Record<string, string> = {
   title: 'title; empty = first "# ..." of the README (or of the file), else the folder name',
   subtitle: 'subtitle on the cover; empty = not shown',
-  author: 'author on the cover; empty = from the latest Git tag (if authorFromGit), else not shown',
+  author: 'author on the cover (more authors separated by ;); empty = from the latest Git tag (if authorFromGit), else not shown',
   authorFromGit: 'use the author of the latest Git tag when author is empty',
   authorFromGitAll: 'with authorFromGit: every author from that tag back, in alphabetical order',
   version: 'version; empty = latest Git tag (if versionFromGit)',
