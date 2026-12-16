@@ -1,6 +1,7 @@
 // Formatting commands of the editor: toolbar buttons, shortcuts, wrapping a selection while typing, task boxes
 // clicked in the preview, and applying the result of the automatic formatting (Alt+Shift+F).
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import { insertNewlineAndIndent } from '@codemirror/commands';
 import { insertNewlineContinueMarkup } from '@codemirror/lang-markdown';
 import { ChangeSet, EditorSelection, EditorState, MapMode, type ChangeSpec, type Extension, type StateCommand, type Transaction, type TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -43,20 +44,21 @@ const WRAP: Record<string, [string, string]> = {
 };
 
 /**
- * Characters that write their closing one after the cursor in Markdown (CodeMirror's closeBrackets). The quotes (" ' ` ~)
+ * Characters that write their closing one after the cursor in Markdown (CodeMirror's closeBrackets). The quotes (" ' `)
  * only do it where a quote can open: not right after a letter or a digit, so the apostrophe of "l'anno" or "po'" stays
  * alone; after a space, at the start of a line or around a selection they make a pair. Typing the closing one over it
- * steps past it; Backspace right after the opening one removes both.
+ * steps past it; Backspace right after the opening one removes both. The emphasis marks * _ ~ have their own rules
+ * (emphasisInput below).
  */
-export const MD_BRACKETS = ['(', '[', '{', '"', "'", '`', '~', '<'];
+export const MD_BRACKETS = ['(', '[', '{', '"', "'", '`', '<'];
 
 /** The quotes of MD_BRACKETS: the same character opens and closes */
-const SAME = new Set(['"', "'", '`', '~']);
+const SAME = new Set(['"', "'", '`']);
 
 /**
  * A quote typed right after the same one is written alone, unless the closing one is next (then closeBrackets steps
- * over it). closeBrackets would make a pair there, since a quote is not a letter: closing `~~x~~` or ``x`` gave
- * one mark too many. `~~` still opens with a pair (`~|~`, then over the closing one), and ``` or ~~~ make a fence.
+ * over it). closeBrackets would make a pair there, since a quote is not a letter: closing ``x`` gave one mark too many.
+ * ``` makes a fence.
  */
 export function quoteAfterQuote(state: EditorState, text: string): TransactionSpec | null {
   if (!SAME.has(text)) return null;
@@ -70,6 +72,138 @@ export const quoteAfterQuoteHandler: Extension = EditorView.inputHandler.of((vie
   view.dispatch(spec);
   return true;
 });
+
+// ---------- Emphasis marks typed: * _ ~ ----------
+
+/** Longest pair each mark makes while typing: *** (bold italic), ___, ~~ (strikethrough; a third ~ makes a fence) */
+const EMPHASIS: Record<string, number> = { '*': 3, _: 3, '~': 2 };
+/** What may come right before an opening mark: nothing, a space or an opening bracket or quote */
+const OPENS_AFTER = /^$|[\s([{"'«“‘<]/u;
+const WORD = /[\p{L}\p{N}]/u;
+
+/**
+ * Inside code, an HTML block or a comment the marks are plain characters. Not on the opening line of a fence: `~~|~~`
+ * alone on a line already reads as a `~~~~` fence.
+ */
+function inCode(state: EditorState, pos: number): boolean {
+  type Node = ReturnType<ReturnType<typeof syntaxTree>['resolveInner']>;
+  for (let n: Node | null = syntaxTree(state).resolveInner(pos, -1); n; n = n.parent) {
+    if (n.name === 'FencedCode' && state.doc.lineAt(n.from).number === state.doc.lineAt(pos).number) return false;
+    // the marks of code (CodeMark, CodeInfo) are decided by their parent: inline code or fence
+    if (/^(InlineCode|FencedCode|CodeBlock|CodeText|HTMLBlock)$|Comment/.test(n.name)) return true;
+  }
+  return false;
+}
+
+/** Marks equal to `ch` right before and right after `pos` */
+function runs(state: EditorState, pos: number, ch: string): { left: number; right: number } {
+  const line = state.doc.lineAt(pos);
+  let left = 0, right = 0;
+  while (pos - left > line.from && state.sliceDoc(pos - left - 1, pos - left) === ch) left++;
+  while (pos + right < line.to && state.sliceDoc(pos + right, pos + right + 1) === ch) right++;
+  return { left, right };
+}
+
+/** The cursor is inside an empty pair just opened (`*|*`, `**|**`, `~~|~~`): the length of each half, else 0 */
+function emptyPair(state: EditorState, pos: number): { ch: string; n: number } | null {
+  const ch = state.sliceDoc(pos - 1, pos);
+  if (!(ch in EMPHASIS) || inCode(state, pos)) return null;
+  const { left, right } = runs(state, pos, ch);
+  if (left !== right) return null;
+  return OPENS_AFTER.test(state.sliceDoc(pos - left - 1, pos - left)) ? { ch, n: left } : null;
+}
+
+/**
+ * Typing an emphasis mark (* _ ~) where it can open writes the closing one after the cursor, like a bracket: `*|*`.
+ * The same mark typed again in the empty pair makes it longer (`**|**`, `***|***`), and past the longest one the
+ * closing half goes (`****`). After some text, the mark steps over the closing one. A space typed in an empty pair
+ * removes the closing half, so `* ` stays a list item. Not after a letter or a digit (`file_name`, `2*3`), not before
+ * one, and not in code or comments. A selection is wrapped by wrapOnType.
+ * The tilde makes `~~|~~` at once: Pandoc strikes only `~~x~~`, and on keyboards without the key it is Alt+126, once.
+ * A second ~ in the empty pair changes nothing (`~~` typed out of habit gives the same), except at the start of a
+ * line, where it makes a `~~~` fence (a third one is then ignored, so typing `~~~` gives `~~~`).
+ */
+export function emphasisInput(state: EditorState, text: string): TransactionSpec | null {
+  if (text !== ' ' && !(text in EMPHASIS)) return null;
+  if (state.selection.ranges.some((r) => !r.empty)) return null;
+  let own = false;
+  const tr = state.changeByRange((r) => {
+    const pos = r.head;
+    const plain = { changes: { from: pos, insert: text }, range: EditorSelection.cursor(pos + text.length) };
+    if (text === ' ') {
+      const pair = emptyPair(state, pos);
+      if (!pair) return plain;
+      own = true;
+      return { changes: { from: pos, to: pos + pair.n, insert: ' ' }, range: EditorSelection.cursor(pos + 1) };
+    }
+    if (inCode(state, pos)) return plain;
+    const { left, right } = runs(state, pos, text);
+    const before = state.sliceDoc(pos - left - 1, pos - left);
+    const line = state.doc.lineAt(pos);
+    const atLineStart = /^[ \t]*$/.test(state.sliceDoc(line.from, pos - left));
+    if (left > 0 && left === right && OPENS_AFTER.test(before)) {
+      own = true;
+      if (left < EMPHASIS[text]) return { changes: { from: pos, insert: text + text }, range: EditorSelection.cursor(pos + 1) };
+      if (text === '~' && !atLineStart) return { range: r };
+      return { changes: { from: pos, to: pos + right, insert: text }, range: EditorSelection.cursor(pos + 1) };
+    }
+    // `~~~|` made from `~~|~~` at the start of a line: the third ~ of `~~~` typed out is already there
+    if (text === '~' && left === 3 && right === 0 && atLineStart && pos === line.to) {
+      own = true;
+      return { range: r };
+    }
+    const prev = state.sliceDoc(pos - 1, pos);
+    if (right > 0 && prev && !/\s/.test(prev) && state.sliceDoc(state.doc.lineAt(pos).from, pos).includes(text)) {
+      own = true;
+      return { range: EditorSelection.cursor(pos + 1) };
+    }
+    const next = state.sliceDoc(pos, pos + 1);
+    if (right === 0 && left === 0 && OPENS_AFTER.test(prev) && !WORD.test(next)) {
+      own = true;
+      const half = text === '~' ? '~~' : text;
+      return { changes: { from: pos, insert: half + half }, range: EditorSelection.cursor(pos + half.length) };
+    }
+    return plain;
+  });
+  return own ? { ...tr, scrollIntoView: true, userEvent: 'input.type' } : null;
+}
+
+export const emphasisHandler: Extension = EditorView.inputHandler.of((view, _from, _to, text) => {
+  const spec = emphasisInput(view.state, text);
+  if (!spec) return false;
+  view.dispatch(spec);
+  return true;
+});
+
+/**
+ * Backspace in an empty pair removes one mark on each side: `**|**` becomes `*|*`, `*|*` nothing. The tilde pair
+ * goes at once (`~~|~~`, made by one ~).
+ */
+export const emphasisBackspace: StateCommand = ({ state, dispatch }) => {
+  const pairs = state.selection.ranges.map((r) => (r.empty ? emptyPair(state, r.head) : null));
+  if (pairs.some((p) => !p?.n)) return false;
+  dispatch(state.update(state.changeByRange((r) => {
+    const p = pairs[state.selection.ranges.indexOf(r)]!;
+    const n = p.ch === '~' ? p.n : 1;
+    return { changes: { from: r.head - n, to: r.head + n }, range: EditorSelection.cursor(r.head - n) };
+  }), { scrollIntoView: true, userEvent: 'delete.backward' }));
+  return true;
+};
+
+/**
+ * Enter in an empty pair first removes the closing half, so `***` or `___` alone on a line stay a thematic break;
+ * then the usual Enter (list continuation included).
+ */
+export function emphasisEnter(view: EditorView): boolean {
+  const { state } = view;
+  const pairs = state.selection.ranges.map((r) => (r.empty ? emptyPair(state, r.head) : null));
+  if (!pairs.some((p) => p?.n)) return false;
+  view.dispatch({
+    changes: state.selection.ranges.flatMap((r, i) => (pairs[i]?.n ? [{ from: r.head, to: r.head + pairs[i]!.n }] : [])),
+    userEvent: 'delete.forward',
+  });
+  return insertNewlineContinueMarkup(view) || insertNewlineAndIndent(view);
+}
 
 /** Typing * _ ` [ ( { " ' ~ < with text selected puts the characters around it, keeping it selected. */
 export const wrapOnType: Extension = EditorView.inputHandler.of((view, _from, _to, text) => {

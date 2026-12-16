@@ -16,7 +16,7 @@ import type { Language } from '../../../shared/types';
 import { CONFLICT_END, CONFLICT_MIDDLE, CONFLICT_START } from './merge3';
 import { importedLines, importedTooltip } from './imported';
 import { named, undoNames } from './undoNames';
-import { continueOrderedTask, MD_BRACKETS, quoteAfterQuoteHandler, taskParents, toggleInline, wrapOnType } from './formatting';
+import { continueOrderedTask, emphasisBackspace, emphasisEnter, emphasisHandler, MD_BRACKETS, quoteAfterQuoteHandler, taskParents, toggleInline, wrapOnType } from './formatting';
 import { tableEditing } from './tables';
 
 /** Colors of the Markdown elements; the values are CSS variables defined for both themes in styles.css. */
@@ -312,8 +312,10 @@ export function editorExtensions(cb: EditorCallbacks, lang: Language): Extension
     wrapOnType,
     // an opening bracket or a quote writes its closing one after the cursor (quotes not after a letter: see MD_BRACKETS)
     quoteAfterQuoteHandler,
+    // * _ ~ make a pair like brackets (`*|*`, again `**|**`); space, Enter and Backspace in an empty pair: see formatting.ts
+    emphasisHandler,
     taskParents,
-    Prec.highest(keymap.of([{ key: 'Enter', run: continueOrderedTask }])),
+    Prec.highest(keymap.of([{ key: 'Enter', run: emphasisEnter }, { key: 'Enter', run: continueOrderedTask }, { key: 'Backspace', run: emphasisBackspace }])),
     closeBrackets(),
     EditorState.languageData.of(() => [{ closeBrackets: { brackets: MD_BRACKETS } }]),
     keymap.of([

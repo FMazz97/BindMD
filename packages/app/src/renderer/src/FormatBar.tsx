@@ -10,6 +10,7 @@ import {
   ALERTS, changeCase, insertAlert, insertCodeBlock, insertDetails, toggleInline, toggleList, toggleQuote, type AlertKind, type CaseMode,
 } from './editor/formatting';
 import { useT } from './i18n';
+import { useMissingKeys } from './keyboard';
 import type { LintMarkers } from './editor/lint';
 import type { TextKey } from '../../shared/i18n';
 
@@ -108,6 +109,8 @@ type Rows = 'one' | 'tail' | 'lists';
 // separator that would start it is hidden.
 export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, lead }: Props) {
   const t = useT();
+  // keyboards without ~ or ` (Italian): the tips also give the Alt code
+  const missing = useMissingKeys();
   const bar = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLDivElement>(null);
   const lists = useRef<HTMLDivElement>(null);
@@ -180,8 +183,8 @@ export function FormatBar({ view, onFormat, onImage, markers, onMinWidth, lead }
       <div className="fmt-main" ref={main}>
       <B icon={I.bold} title={t('fmtBold')} name="actBold" act={(v) => toggleInline(v, '**')} />
       <B icon={I.italic} title={t('fmtItalic')} name="actItalic" act={(v) => toggleInline(v, '_')} />
-      <B icon={I.strike} title={t('fmtStrike')} name="actStrike" act={(v) => toggleInline(v, '~~')} />
-      <B icon={I.code} title={t('fmtCode')} name="actCode" act={(v) => toggleInline(v, '`')} />
+      <B icon={I.strike} title={missing.tilde ? `${t('fmtStrike')} ${t('fmtStrikeAlt')}` : t('fmtStrike')} name="actStrike" act={(v) => toggleInline(v, '~~')} />
+      <B icon={I.code} title={missing.backtick ? `${t('fmtCode')} ${t('fmtCodeAlt')}` : t('fmtCode')} name="actCode" act={(v) => toggleInline(v, '`')} />
       <Menu icon={I.block} title={t('fmtCodeBlock')}>
         {(close) => CODE_LANGUAGES.map((lang) => (
           <button key={lang} className="fmt-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); run('actCodeBlock', (v) => insertCodeBlock(v, lang)); }}>
