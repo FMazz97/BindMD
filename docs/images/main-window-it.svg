@@ -1,124 +1,259 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="808" height="480" viewBox="0 0 808 480" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328">
-<rect width="808" height="480" rx="10" fill="#ffffff"/>
-<rect x="16" y="16" width="770" height="448" rx="8" fill="#ffffff" stroke="#afb8c1" stroke-width="1"/>
-<path d="M16 24 a8 8 0 0 1 8 -8 H778 a8 8 0 0 1 8 8 V56 H16 Z" fill="#f6f8fa"/>
-<line x1="16" y1="56" x2="786" y2="56" stroke="#d0d7de" stroke-width="1"/>
-<rect x="26" y="25" width="71.6" height="22" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-<text x="61.8" y="40" font-size="11.5" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">Apri file</text>
-<rect x="103.6" y="25" width="97.2" height="22" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-<text x="152.2" y="40" font-size="11.5" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">Apri cartella</text>
-<rect x="206.8" y="25" width="46.0" height="22" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-<text x="229.8" y="40" font-size="11.5" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">Salva</text>
-<rect x="258.8" y="25" width="58.800000000000004" height="22" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-<text x="288.2" y="40" font-size="11.5" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">Annulla</text>
-<rect x="323.6" y="25" width="46.0" height="22" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-<text x="346.6" y="40" font-size="11.5" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">Rifai</text>
-<circle cx="764" cy="36" r="7" fill="none" stroke="#656d76" stroke-width="3" stroke-dasharray="2.2 1.5"/><circle cx="764" cy="36" r="2.2" fill="#656d76"/>
-<rect x="687.2" y="25" width="58.800000000000004" height="22" rx="5" fill="#1f883d" stroke="#1f883d" stroke-width="1"/>
-<text x="716.6" y="40" font-size="11.5" fill="#ffffff" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">Stampa…</text>
-<rect x="16" y="56" width="170" height="346" fill="#f6f8fa"/>
-<line x1="186" y1="56" x2="186" y2="402" stroke="#d0d7de" stroke-width="1"/>
-<rect x="16" y="64" width="3" height="52" fill="#0969da"/>
-<text x="28" y="76" font-size="10" fill="#656d76" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">PROGETTO</text>
-<text x="28" y="94" font-size="13" fill="#1f2328" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">La mia guida</text>
-<text x="28" y="111" font-size="11" fill="#656d76" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">1.2.0 · 4 file nel PDF</text>
-<line x1="24" y1="126" x2="178" y2="126" stroke="#d0d7de" stroke-width="1"/>
-<path d="M30 140 l8 0 l-4 6 z" fill="#656d76"/>
-<text x="44" y="148" font-size="12" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">capitoli</text>
-<line x1="34" y1="154" x2="34" y2="198" stroke="#d0d7de" stroke-width="1"/>
-<text x="48" y="170" font-size="12" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">01-intro.md</text>
-<text x="48" y="192" font-size="12" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">02-uso.md</text>
-<rect x="22" y="201" width="158" height="22" rx="4" fill="#ddf4ff"/>
-<text x="32" y="216" font-size="12" fill="#1f2328" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">README.md</text>
-<rect x="186" y="56" width="345" height="30" fill="#f6f8fa"/>
-<line x1="186" y1="86" x2="531" y2="86" stroke="#d0d7de" stroke-width="1"/>
-<rect x="186" y="56" width="112" height="31" fill="#ffffff"/>
-<rect x="186" y="56" width="112" height="2" fill="#0969da"/>
-<line x1="298" y1="56" x2="298" y2="86" stroke="#d0d7de" stroke-width="1"/>
-<text x="196" y="76" font-size="12" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">README.md  ×</text>
-<text x="308" y="76" font-size="12" fill="#656d76" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">01-intro.md  ×</text>
-<line x1="414" y1="56" x2="414" y2="86" stroke="#d0d7de" stroke-width="1"/>
-<line x1="186" y1="116" x2="531" y2="116" stroke="#d0d7de" stroke-width="1"/>
-<path d="M196 96 l-5 5 l5 5" fill="none" stroke="#656d76" stroke-width="1.6"/>
-<text x="217" y="106" font-size="12" fill="#1f2328" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">B</text>
-<text x="239" y="106" font-size="12" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle" font-style="italic">I</text>
-<text x="261" y="106" font-size="12" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle" text-decoration="line-through">S</text>
-<text x="283" y="106" font-size="12" fill="#1f2328" font-weight="normal" font-family="Consolas, JetBrains Mono, DejaVu Sans Mono, monospace" text-anchor="middle">&lt;&gt;</text>
-<text x="305" y="106" font-size="12" fill="#1f2328" font-weight="normal" font-family="Consolas, JetBrains Mono, DejaVu Sans Mono, monospace" text-anchor="middle">{}</text>
-<text x="327" y="106" font-size="12" fill="#1f2328" font-weight="normal" font-family="Consolas, JetBrains Mono, DejaVu Sans Mono, monospace" text-anchor="middle">Aa</text>
-<text x="349" y="106" font-size="12" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">❝</text>
-<rect x="365" y="95" width="13" height="12" rx="1.5" fill="none" stroke="#1f2328" stroke-width="1"/>
-<line x1="365" y1="99" x2="378" y2="99" stroke="#1f2328" stroke-width="1"/>
-<line x1="371.5" y1="95" x2="371.5" y2="107" stroke="#1f2328" stroke-width="1"/>
-<rect x="387" y="95" width="13" height="12" rx="1.5" fill="none" stroke="#1f2328" stroke-width="1"/>
-<path d="M388 106 l4 -5 l3 3 l2 -2 l3 4" fill="none" stroke="#1f2328"/>
-<path d="M410 96 l3 3 l-3 3" fill="none" stroke="#1f2328" stroke-width="1.4"/>
-<line x1="415" y1="97" x2="423" y2="97" stroke="#1f2328" stroke-width="1"/>
-<line x1="415" y1="101" x2="423" y2="101" stroke="#1f2328" stroke-width="1"/>
-<line x1="415" y1="105" x2="423" y2="105" stroke="#1f2328" stroke-width="1"/>
-<line x1="429" y1="94" x2="429" y2="108" stroke="#d0d7de" stroke-width="1"/>
-<circle cx="436" cy="96" r="1.3" fill="#1f2328"/>
-<line x1="440" y1="96" x2="448" y2="96" stroke="#1f2328" stroke-width="1"/>
-<circle cx="436" cy="101" r="1.3" fill="#1f2328"/>
-<line x1="440" y1="101" x2="448" y2="101" stroke="#1f2328" stroke-width="1"/>
-<circle cx="436" cy="106" r="1.3" fill="#1f2328"/>
-<line x1="440" y1="106" x2="448" y2="106" stroke="#1f2328" stroke-width="1"/>
-<text x="458" y="98" font-size="5.5" fill="#1f2328" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">1</text>
-<line x1="462" y1="96" x2="470" y2="96" stroke="#1f2328" stroke-width="1"/>
-<text x="458" y="103" font-size="5.5" fill="#1f2328" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">2</text>
-<line x1="462" y1="101" x2="470" y2="101" stroke="#1f2328" stroke-width="1"/>
-<text x="458" y="108" font-size="5.5" fill="#1f2328" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">3</text>
-<line x1="462" y1="106" x2="470" y2="106" stroke="#1f2328" stroke-width="1"/>
-<rect x="478" y="94.5" width="3.5" height="3.5" rx="0.5" fill="none" stroke="#1f2328" stroke-width="1"/>
-<line x1="484" y1="96" x2="492" y2="96" stroke="#1f2328" stroke-width="1"/>
-<rect x="478" y="99.5" width="3.5" height="3.5" rx="0.5" fill="none" stroke="#1f2328" stroke-width="1"/>
-<line x1="484" y1="101" x2="492" y2="101" stroke="#1f2328" stroke-width="1"/>
-<rect x="478" y="104.5" width="3.5" height="3.5" rx="0.5" fill="none" stroke="#1f2328" stroke-width="1"/>
-<line x1="484" y1="106" x2="492" y2="106" stroke="#1f2328" stroke-width="1"/>
-<text x="198" y="138" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Consolas, JetBrains Mono, DejaVu Sans Mono, monospace" text-anchor="start"># Introduzione</text>
-<text x="198" y="176" font-size="11.5" fill="#1f2328" font-weight="normal" font-family="Consolas, JetBrains Mono, DejaVu Sans Mono, monospace" text-anchor="start">BindMD trasforma il **Markdown**</text>
-<text x="198" y="195" font-size="11.5" fill="#1f2328" font-weight="normal" font-family="Consolas, JetBrains Mono, DejaVu Sans Mono, monospace" text-anchor="start">in un PDF.</text>
-<text x="198" y="233" font-size="11.5" fill="#656d76" font-weight="normal" font-family="Consolas, JetBrains Mono, DejaVu Sans Mono, monospace" text-anchor="start">- [x] Installare</text>
-<text x="198" y="252" font-size="11.5" fill="#656d76" font-weight="normal" font-family="Consolas, JetBrains Mono, DejaVu Sans Mono, monospace" text-anchor="start">- [ ] Esportare il PDF</text>
-<rect x="531" y="56" width="255" height="346" fill="#ffffff"/>
-<line x1="531" y1="56" x2="531" y2="402" stroke="#d0d7de" stroke-width="1"/>
-<text x="694" y="76" font-size="11.5" fill="#656d76" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">−   100%   +</text>
-<path d="M771 66 l5 5 l-5 5" fill="none" stroke="#656d76" stroke-width="1.6"/>
-<text x="549" y="140" font-size="19" fill="#1f2328" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">Introduzione</text>
-<line x1="549" y1="150" x2="768" y2="150" stroke="#d0d7de" stroke-width="1"/>
-<text x="549" y="174" font-size="12.5" xml:space="preserve">BindMD trasforma il <tspan font-weight="bold">Markdown</tspan></text>
-<text x="549" y="192" font-size="12.5" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">in un PDF.</text>
-<rect x="551" y="212" width="11" height="11" rx="2" fill="#0969da" stroke="#0969da" stroke-width="1"/>
-<path d="M553.5 217.5 l2.5 2.5 l4 -5" fill="none" stroke="#ffffff" stroke-width="1.6"/>
-<text x="569" y="222" font-size="12.5" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">Installare</text>
-<rect x="551" y="234" width="11" height="11" rx="2" fill="#ffffff" stroke="#656d76" stroke-width="1"/>
-<text x="569" y="244" font-size="12.5" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">Esportare il PDF</text>
-<line x1="16" y1="402" x2="786" y2="402" stroke="#d0d7de" stroke-width="1"/>
-<path d="M16 402 H786 V456 a8 8 0 0 1 -8 8 H24 a8 8 0 0 1 -8 -8 Z" fill="#f6f8fa"/>
-<line x1="16" y1="402" x2="786" y2="402" stroke="#d0d7de" stroke-width="1"/>
-<text x="28" y="422" font-size="12" fill="#1f2328" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">Avvisi (2)</text>
-<path d="M34 436 l6 11 h-12 z" fill="#bf8700"/>
-<text x="48" y="446" font-size="12" fill="#0969da" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">02-uso.md</text>
-<text x="136" y="446" font-size="12" fill="#656d76" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">14</text>
-<text x="166" y="446" font-size="12" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="start">Spazi dentro il codice</text>
-<rect x="721.6" y="431" width="52.400000000000006" height="22" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-<text x="747.8000000000001" y="446" font-size="11.5" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">Spegni</text>
-<rect x="648.4" y="431" width="65.2" height="22" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-<text x="681.0" y="446" font-size="11.5" fill="#1f2328" font-weight="normal" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">Correggi</text>
-<circle cx="788" cy="36.0" r="9" fill="#0969da"/>
-<text x="788" y="40.0" font-size="11" fill="#ffffff" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">1</text>
-<circle cx="172" cy="70" r="9" fill="#0969da"/>
-<text x="172" y="74" font-size="11" fill="#ffffff" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">2</text>
-<circle cx="172" cy="144" r="9" fill="#0969da"/>
-<text x="172" y="148" font-size="11" fill="#ffffff" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">3</text>
-<circle cx="517" cy="71" r="9" fill="#0969da"/>
-<text x="517" y="75" font-size="11" fill="#ffffff" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">4</text>
-<circle cx="517" cy="101" r="9" fill="#0969da"/>
-<text x="517" y="105" font-size="11" fill="#ffffff" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">5</text>
-<circle cx="517" cy="176" r="9" fill="#0969da"/>
-<text x="517" y="180" font-size="11" fill="#ffffff" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">6</text>
-<circle cx="547" cy="71" r="9" fill="#0969da"/>
-<text x="547" y="75" font-size="11" fill="#ffffff" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">7</text>
-<circle cx="788" cy="432" r="9" fill="#0969da"/>
-<text x="788" y="436" font-size="11" fill="#ffffff" font-weight="bold" font-family="Segoe UI, Noto Sans, Helvetica, Arial, sans-serif" text-anchor="middle">8</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="477" viewBox="0 0 762 454" font-family="Arial, 'Liberation Sans', Helvetica, sans-serif" font-size="11" fill="#1f2328">
+<rect width="762" height="454" rx="8" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M0 8 a8 8 0 0 1 8 -8 H754 a8 8 0 0 1 8 8 V30 H0 Z" fill="#f6f8fa"/>
+<line x1="0" y1="30" x2="762" y2="30" stroke="#d1d9e0" stroke-width="1"/>
+<rect x="6.5" y="5.5" width="76.674" height="19" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M14.5 9 h5.5 l3.5 3.5 v8.5 h-9 z M20 9 v3.5 h3.5" fill="none" stroke="#1f2328" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="29" y="19">Apri file</text>
+<line x1="70.674" y1="10" x2="70.674" y2="20" stroke="#d1d9e0" stroke-width="1"/>
+<path d="M74.674 14 l2.5 2.5 l2.5 -2.5" fill="none" stroke="#59636e" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="90.174" y="5.5" width="98.069" height="19" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M96.674 11 h4.5 l1.5 1.5 h6 v7.5 h-12 z" fill="none" stroke="#1f2328" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="112.7" y="19">Apri cartella</text>
+<line x1="175.743" y1="10" x2="175.743" y2="20" stroke="#d1d9e0" stroke-width="1"/>
+<path d="M179.743 14 l2.5 2.5 l2.5 -2.5" fill="none" stroke="#59636e" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="197.743" y1="7" x2="197.743" y2="23" stroke="#d1d9e0" stroke-width="1"/>
+<rect x="207.243" y="5.5" width="67.511" height="19" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M214.243 9.5 h8.5 l2.5 2.5 v8.5 h-11 z M216.743 9.5 v3 h5 v-3 M216.743 20.5 v-4 h6 v4" fill="none" stroke="#818b98" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="229.7" y="19" fill="#818b98">Salva</text>
+<line x1="262.254" y1="10" x2="262.254" y2="20" stroke="#d1d9e0" stroke-width="1"/>
+<path d="M266.254 14 l2.5 2.5 l2.5 -2.5" fill="none" stroke="#818b98" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="281.754" y="5.5" width="34" height="19" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M288.254 13.5 h5.5 a3.5 3.5 0 0 1 0 7 h-3 M290.254 11 l-2.5 2.5 l2.5 2.5" fill="none" stroke="#59636e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="303.254" y1="10" x2="303.254" y2="20" stroke="#d1d9e0" stroke-width="1"/>
+<path d="M307.254 14 l2.5 2.5 l2.5 -2.5" fill="none" stroke="#59636e" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="320.754" y="5.5" width="34" height="19" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M335.254 13.5 h-5.5 a3.5 3.5 0 0 0 0 7 h3 M333.254 11 l2.5 2.5 l-2.5 2.5" fill="none" stroke="#59636e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="342.254" y1="10" x2="342.254" y2="20" stroke="#d1d9e0" stroke-width="1"/>
+<path d="M346.254 14 l2.5 2.5 l2.5 -2.5" fill="none" stroke="#59636e" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="734.5" y="5.5" width="21" height="19" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<line x1="749.5" y1="15" x2="751.5" y2="15" stroke="#1f2328" stroke-width="2"/>
+<line x1="748.1819805153394" y1="18.181980515339465" x2="749.5961940777125" y2="19.59619407771256" stroke="#1f2328" stroke-width="2"/>
+<line x1="745" y1="19.5" x2="745" y2="21.5" stroke="#1f2328" stroke-width="2"/>
+<line x1="741.8180194846606" y1="18.181980515339465" x2="740.4038059222875" y2="19.59619407771256" stroke="#1f2328" stroke-width="2"/>
+<line x1="740.5" y1="15" x2="738.5" y2="15" stroke="#1f2328" stroke-width="2"/>
+<line x1="741.8180194846606" y1="11.818019484660535" x2="740.4038059222875" y2="10.403805922287441" stroke="#1f2328" stroke-width="2"/>
+<line x1="745" y1="10.5" x2="745" y2="8.5" stroke="#1f2328" stroke-width="2"/>
+<line x1="748.1819805153394" y1="11.818019484660535" x2="749.5961940777125" y2="10.40380592228744" stroke="#1f2328" stroke-width="2"/>
+<circle cx="745" cy="15" r="4.3" fill="none" stroke="#1f2328" stroke-width="1.4"/><circle cx="745" cy="15" r="1.6" fill="#1f2328"/>
+<rect x="647.594" y="5.5" width="77.906" height="19" rx="5" fill="#1f883d" stroke="#1f883d"/>
+<path d="M657.594 13 v-3.5 h7 v3.5 M657.594 18 h-2.5 v-5 h12 v5 h-2.5 M657.594 16.5 h7 v4.5 h-7 z" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="672.1" y="19" fill="#ffffff">Stampa…</text>
+<rect x="0" y="30" width="163" height="356" rx="0" fill="#f6f8fa" stroke="none"/>
+<line x1="163" y1="30" x2="163" y2="386" stroke="#d1d9e0" stroke-width="1"/>
+<text x="10" y="47" font-size="9" fill="#59636e" letter-spacing="0.4">PROGETTO</text>
+<text x="10" y="62" font-size="12" font-weight="bold">La mia guida</text>
+<text x="10" y="75" font-size="9.5" fill="#59636e">1.2.0 · 3 file nel PDF</text>
+<text x="10" y="87" font-size="9.5" fill="#59636e">Impostazioni: bindmd.yaml</text>
+<line x1="0" y1="96" x2="163" y2="96" stroke="#d1d9e0" stroke-width="1"/>
+<path d="M8 107 l3 3 l3 -3" fill="none" stroke="#59636e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="19" y="113">capitoli</text>
+<path d="M19.5 120 h5.5 l3.5 3.5 v8.5 h-9 z M25 120 v3.5 h3.5" fill="none" stroke="#59636e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="33" y="130">01-intro.md</text>
+<path d="M19.5 137 h5.5 l3.5 3.5 v8.5 h-9 z M25 137 v3.5 h3.5" fill="none" stroke="#59636e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="33" y="147">02-uso.md</text>
+<line x1="15.6" y1="160" x2="17.2" y2="160" stroke="#59636e" stroke-width="1.6"/>
+<line x1="14.545584412271571" y1="162.54558441227158" x2="15.676955262170047" y2="163.67695526217005" stroke="#59636e" stroke-width="1.6"/>
+<line x1="12" y1="163.6" x2="12" y2="165.2" stroke="#59636e" stroke-width="1.6"/>
+<line x1="9.454415587728429" y1="162.54558441227158" x2="8.323044737829953" y2="163.67695526217005" stroke="#59636e" stroke-width="1.6"/>
+<line x1="8.4" y1="160" x2="6.8" y2="160" stroke="#59636e" stroke-width="1.6"/>
+<line x1="9.454415587728429" y1="157.45441558772842" x2="8.323044737829953" y2="156.32304473782995" stroke="#59636e" stroke-width="1.6"/>
+<line x1="12" y1="156.4" x2="11.999999999999998" y2="154.8" stroke="#59636e" stroke-width="1.6"/>
+<line x1="14.54558441227157" y1="157.45441558772842" x2="15.676955262170047" y2="156.32304473782995" stroke="#59636e" stroke-width="1.6"/>
+<circle cx="12" cy="160" r="3.44" fill="none" stroke="#59636e" stroke-width="1.1199999999999999"/><circle cx="12" cy="160" r="1.2800000000000002" fill="#59636e"/>
+<text x="21" y="164">bindmd.yaml</text>
+<rect x="0" y="169" width="162" height="17" rx="0" fill="#eaeef2" stroke="none"/>
+<rect x="0" y="169" width="2.5" height="17" rx="0" fill="#0969da" stroke="none"/>
+<path d="M7.5 171 h5.5 l3.5 3.5 v8.5 h-9 z M13 171 v3.5 h3.5" fill="none" stroke="#59636e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="21" y="181">README.md</text>
+<rect x="164" y="30" width="291" height="22" rx="0" fill="#f6f8fa" stroke="none"/>
+<line x1="163" y1="52" x2="455" y2="52" stroke="#d1d9e0" stroke-width="1"/>
+<rect x="164" y="30" width="108" height="23" rx="0" fill="#ffffff" stroke="none"/>
+<rect x="164" y="50.5" width="108" height="2" rx="0" fill="#0969da" stroke="none"/>
+<line x1="272" y1="30" x2="272" y2="52" stroke="#d1d9e0" stroke-width="1"/>
+<path d="M172.5 35 h5.5 l3.5 3.5 v8.5 h-9 z M178 35 v3.5 h3.5" fill="none" stroke="#59636e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="186" y="45">README.md</text>
+<path d="M258 38 l5 5 M263 38 l-5 5" fill="none" stroke="#59636e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M174 61.5 l-4 4 l4 4" fill="none" stroke="#59636e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="182.5" y="57.5" width="19" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="192" y="69.5" font-weight="bold" text-anchor="middle">B</text>
+<rect x="205" y="57.5" width="19" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="214.5" y="69.5" font-style="italic" text-anchor="middle">I</text>
+<rect x="227.5" y="57.5" width="19" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="237" y="69.5" text-anchor="middle">S</text>
+<line x1="232.3315" y1="66.2" x2="241.6685" y2="66.2" stroke="#1f2328" stroke-width="0.88"/>
+<rect x="250" y="57.5" width="19" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M257.5 62 l-3.5 3.5 l3.5 3.5 M261.5 62 l3.5 3.5 l-3.5 3.5" fill="none" stroke="#1f2328" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="272.5" y="57.5" width="26" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<rect x="276.5" y="61" width="11" height="9" rx="1.5" fill="none" stroke="#1f2328"/>
+<path d="M279.5 64 l-1.5 1.5 l1.5 1.5 M283 67 h2" fill="none" stroke="#1f2328" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M290 64.5 l2.5 2.5 l2.5 -2.5" fill="none" stroke="#1f2328" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="302" y="57.5" width="26" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="311.5" y="69.5" text-anchor="middle">Aa</text>
+<path d="M319.5 64.5 l2.5 2.5 l2.5 -2.5" fill="none" stroke="#1f2328" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="331" y1="59" x2="331" y2="72" stroke="#d1d9e0" stroke-width="1"/>
+<rect x="337.5" y="57.5" width="26" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<line x1="342" y1="61.5" x2="342" y2="69.5" stroke="#1f2328" stroke-width="1.5"/>
+<line x1="345" y1="62.5" x2="352" y2="62.5" stroke="#1f2328" stroke-width="1"/>
+<line x1="345" y1="65.5" x2="352" y2="65.5" stroke="#1f2328" stroke-width="1"/>
+<line x1="345" y1="68.5" x2="352" y2="68.5" stroke="#1f2328" stroke-width="1"/>
+<path d="M355 64.5 l2.5 2.5 l2.5 -2.5" fill="none" stroke="#1f2328" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="367" y="57.5" width="26" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<rect x="371" y="61" width="11" height="9" rx="1.5" fill="none" stroke="#1f2328"/>
+<line x1="371" y1="64" x2="382" y2="64" stroke="#1f2328" stroke-width="1"/>
+<line x1="376.5" y1="61" x2="376.5" y2="70" stroke="#1f2328" stroke-width="1"/>
+<path d="M384.5 64.5 l2.5 2.5 l2.5 -2.5" fill="none" stroke="#1f2328" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="396.5" y="57.5" width="19" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<rect x="400.5" y="61" width="11" height="9" rx="1.5" fill="none" stroke="#1f2328"/>
+<path d="M401.5 69 l3 -3.5 l2 2 l1.5 -1.5 l3 3" fill="none" stroke="#1f2328" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="419" y="57.5" width="19" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M423.5 61 l2 2 l-2 2" fill="none" stroke="#1f2328" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="427.5" y1="63" x2="433.5" y2="63" stroke="#1f2328" stroke-width="1"/>
+<line x1="425.5" y1="66.5" x2="433.5" y2="66.5" stroke="#1f2328" stroke-width="1"/>
+<line x1="425.5" y1="69.5" x2="431.5" y2="69.5" stroke="#1f2328" stroke-width="1"/>
+<rect x="182.5" y="78.5" width="19" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<circle cx="188" cy="83" r="1.1" fill="#1f2328"/>
+<line x1="191" y1="83" x2="197" y2="83" stroke="#1f2328" stroke-width="1"/>
+<circle cx="188" cy="86.5" r="1.1" fill="#1f2328"/>
+<line x1="191" y1="86.5" x2="197" y2="86.5" stroke="#1f2328" stroke-width="1"/>
+<circle cx="188" cy="90" r="1.1" fill="#1f2328"/>
+<line x1="191" y1="90" x2="197" y2="90" stroke="#1f2328" stroke-width="1"/>
+<rect x="205" y="78.5" width="19" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="210.5" y="84.8" font-size="5" font-weight="bold" text-anchor="middle">1</text>
+<line x1="213.5" y1="83" x2="219.5" y2="83" stroke="#1f2328" stroke-width="1"/>
+<text x="210.5" y="88.3" font-size="5" font-weight="bold" text-anchor="middle">2</text>
+<line x1="213.5" y1="86.5" x2="219.5" y2="86.5" stroke="#1f2328" stroke-width="1"/>
+<text x="210.5" y="91.8" font-size="5" font-weight="bold" text-anchor="middle">3</text>
+<line x1="213.5" y1="90" x2="219.5" y2="90" stroke="#1f2328" stroke-width="1"/>
+<rect x="227.5" y="78.5" width="26" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<rect x="231.5" y="82" width="4" height="4" rx="1" fill="none" stroke="#1f2328"/>
+<rect x="231.5" y="87.5" width="4" height="4" rx="1" fill="none" stroke="#1f2328"/>
+<line x1="237" y1="84" x2="242" y2="84" stroke="#1f2328" stroke-width="1"/>
+<line x1="237" y1="89.5" x2="242" y2="89.5" stroke="#1f2328" stroke-width="1"/>
+<path d="M245 85.5 l2.5 2.5 l2.5 -2.5" fill="none" stroke="#1f2328" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="256.5" y1="80" x2="256.5" y2="93" stroke="#d1d9e0" stroke-width="1"/>
+<rect x="263" y="78.5" width="19" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M270.5 84 l-2.5 2.5 l2.5 2.5" fill="none" stroke="#1f2328" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="273.5" y1="82.5" x2="277.5" y2="82.5" stroke="#1f2328" stroke-width="1"/>
+<line x1="273.5" y1="86.5" x2="277.5" y2="86.5" stroke="#1f2328" stroke-width="1"/>
+<line x1="273.5" y1="90.5" x2="277.5" y2="90.5" stroke="#1f2328" stroke-width="1"/>
+<line x1="267.5" y1="82.5" x2="277.5" y2="82.5" stroke="#1f2328" stroke-width="1"/>
+<rect x="285.5" y="78.5" width="19" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M290 84 l2.5 2.5 l-2.5 2.5" fill="none" stroke="#1f2328" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="296" y1="86.5" x2="300" y2="86.5" stroke="#1f2328" stroke-width="1"/>
+<line x1="290" y1="82.5" x2="300" y2="82.5" stroke="#1f2328" stroke-width="1"/>
+<line x1="290" y1="90.5" x2="300" y2="90.5" stroke="#1f2328" stroke-width="1"/>
+<rect x="378.4895" y="78.5" width="67.01050000000001" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<line x1="384.9895" y1="83" x2="392.9895" y2="83" stroke="#1f2328" stroke-width="1"/>
+<line x1="384.9895" y1="86.5" x2="390.9895" y2="86.5" stroke="#1f2328" stroke-width="1"/>
+<line x1="384.9895" y1="90" x2="392.9895" y2="90" stroke="#1f2328" stroke-width="1"/>
+<text x="399" y="90.5" font-size="10.5">Formatta</text>
+<line x1="163" y1="101" x2="455" y2="101" stroke="#d1d9e0" stroke-width="1"/>
+<rect x="164" y="105" width="290" height="15.5" rx="0" fill="#f6f8fa" stroke="none"/>
+<text x="185" y="116" font-size="10" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" text-anchor="end">1</text>
+<text x="195" y="116" font-size="10" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" xml:space="preserve"><tspan fill="#818b98"># </tspan><tspan fill="#0550ae" font-weight="bold">Introduzione</tspan></text>
+<text x="185" y="131.5" font-size="10" fill="#818b98" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" text-anchor="end">2</text>
+<text x="185" y="147" font-size="10" fill="#818b98" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" text-anchor="end">3</text>
+<text x="195" y="147" font-size="10" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" xml:space="preserve">BindMD trasforma il <tspan fill="#818b98">**</tspan><tspan fill="#cf222e" font-weight="bold">Markdown</tspan><tspan fill="#818b98">**</tspan> in un</text>
+<text x="195" y="162.5" font-size="10" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" xml:space="preserve">PDF con copertina, indice, intestazione</text>
+<text x="195" y="178" font-size="10" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" xml:space="preserve">e piè di pagina.</text>
+<text x="185" y="193.5" font-size="10" fill="#818b98" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" text-anchor="end">4</text>
+<text x="185" y="209" font-size="10" fill="#818b98" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" text-anchor="end">5</text>
+<text x="195" y="209" font-size="10" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" xml:space="preserve"><tspan fill="#818b98">&gt; </tspan><tspan fill="#59636e">[!TIP]</tspan></text>
+<text x="185" y="224.5" font-size="10" fill="#818b98" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" text-anchor="end">6</text>
+<text x="195" y="224.5" font-size="10" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" xml:space="preserve"><tspan fill="#818b98">&gt; </tspan><tspan fill="#818b98">**</tspan><tspan font-weight="bold">Ctrl+P</tspan><tspan fill="#818b98">**</tspan> apre il pannello Stampa.</text>
+<text x="185" y="240" font-size="10" fill="#818b98" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" text-anchor="end">7</text>
+<text x="185" y="255.5" font-size="10" fill="#818b98" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" text-anchor="end">8</text>
+<text x="195" y="255.5" font-size="10" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" xml:space="preserve"><tspan fill="#818b98">## </tspan><tspan fill="#0550ae" font-weight="bold">Da fare</tspan></text>
+<text x="185" y="271" font-size="10" fill="#818b98" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" text-anchor="end">9</text>
+<text x="185" y="286.5" font-size="10" fill="#818b98" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" text-anchor="end">10</text>
+<text x="195" y="286.5" font-size="10" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" xml:space="preserve"><tspan fill="#818b98">- </tspan>[x] Installare BindMD</text>
+<text x="185" y="302" font-size="10" fill="#818b98" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" text-anchor="end">11</text>
+<text x="195" y="302" font-size="10" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" xml:space="preserve"><tspan fill="#818b98">- </tspan><tspan fill="#818b98">[-]</tspan> Scrivere i capitoli</text>
+<text x="185" y="317.5" font-size="10" fill="#818b98" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" text-anchor="end">12</text>
+<text x="195" y="317.5" font-size="10" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" xml:space="preserve"><tspan fill="#818b98">  - </tspan>[x] Introduzione</text>
+<text x="185" y="333" font-size="10" fill="#818b98" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" text-anchor="end">13</text>
+<text x="195" y="333" font-size="10" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" xml:space="preserve"><tspan fill="#818b98">  - </tspan>[ ] Uso quotidiano</text>
+<text x="185" y="348.5" font-size="10" fill="#818b98" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" text-anchor="end">14</text>
+<text x="195" y="348.5" font-size="10" font-family="Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace" xml:space="preserve"><tspan fill="#818b98">- </tspan>[ ] Esportare il PDF</text>
+<line x1="455" y1="30" x2="455" y2="386" stroke="#d1d9e0" stroke-width="1"/>
+<text x="683" y="48" fill="#818b98" text-anchor="middle">−</text>
+<text x="708" y="48" font-size="9.5" fill="#818b98" text-anchor="middle">100%</text>
+<text x="732" y="48" fill="#818b98" text-anchor="middle">+</text>
+<path d="M747 40 l4 4 l-4 4" fill="none" stroke="#59636e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="477" y="78" font-size="21" font-weight="bold">Introduzione</text>
+<line x1="477" y1="87" x2="740" y2="87" stroke="#d1d9e0" stroke-width="1"/>
+<text x="477" y="110" font-size="11" xml:space="preserve">BindMD trasforma il <tspan font-weight="bold">Markdown</tspan> in un PDF</text>
+<text x="477" y="127">con copertina, indice, intestazione e piè</text>
+<text x="477" y="144">di pagina.</text>
+<rect x="477" y="165" width="3" height="38" rx="0" fill="#1f883d" stroke="none"/>
+<text x="491" y="179" fill="#1f883d" font-weight="bold">Suggerimento</text>
+<text x="491" y="196" font-size="11" xml:space="preserve"><tspan font-weight="bold">Ctrl+P</tspan> apre il pannello Stampa.</text>
+<text x="477" y="231" font-size="16" font-weight="bold">Da fare</text>
+<line x1="477" y1="239" x2="740" y2="239" stroke="#d1d9e0" stroke-width="1"/>
+<rect x="481" y="249.5" width="9" height="9" rx="2" fill="#0969da" stroke="#0969da"/>
+<path d="M483 254 l2 2 l3.2 -4" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="496" y="258">Installare BindMD</text>
+<rect x="481" y="267.5" width="9" height="9" rx="2" fill="#0969da" stroke="#0969da"/>
+<line x1="483.2" y1="272" x2="487.8" y2="272" stroke="#ffffff" stroke-width="1.6"/>
+<text x="496" y="276">Scrivere i capitoli</text>
+<rect x="497" y="285.5" width="9" height="9" rx="2" fill="#0969da" stroke="#0969da"/>
+<path d="M499 290 l2 2 l3.2 -4" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="512" y="294">Introduzione</text>
+<rect x="497" y="303.5" width="9" height="9" rx="2" fill="#ffffff" stroke="#818b98"/>
+<text x="512" y="312">Uso quotidiano</text>
+<rect x="481" y="321.5" width="9" height="9" rx="2" fill="#ffffff" stroke="#818b98"/>
+<text x="496" y="330">Esportare il PDF</text>
+<rect x="0.5" y="386" width="761" height="67.5" rx="0" fill="#f6f8fa" stroke="none"/>
+<path d="M0 386 H762 V446 a8 8 0 0 1 -8 8 H8 a8 8 0 0 1 -8 -8 Z" fill="#f6f8fa" stroke="#d1d9e0"/>
+<line x1="0" y1="386" x2="762" y2="386" stroke="#d1d9e0" stroke-width="1"/>
+<path d="M14 392.5 l6 10.5 h-12 z" fill="none" stroke="#9a6700" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="14" y1="397" x2="14" y2="399.5" stroke="#9a6700" stroke-width="1.3"/>
+<circle cx="14" cy="401.3" r=".8" fill="#9a6700"/>
+<text x="26" y="402">Avvisi</text>
+<text x="58.7" y="402" fill="#59636e"> (2)</text>
+<rect x="89.721" y="390.5" width="92.638" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="97.2" y="402.5">Correggi tutto…</text>
+<rect x="621.63" y="390.5" width="127.87" height="16" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<g transform="translate(627.13 391.5) scale(.85)">
+<line x1="12.5" y1="8" x2="14.5" y2="8" stroke="#1f2328" stroke-width="2"/>
+<line x1="11.181980515339465" y1="11.181980515339465" x2="12.59619407771256" y2="12.596194077712559" stroke="#1f2328" stroke-width="2"/>
+<line x1="8" y1="12.5" x2="8" y2="14.5" stroke="#1f2328" stroke-width="2"/>
+<line x1="4.818019484660536" y1="11.181980515339465" x2="3.4038059222874413" y2="12.59619407771256" stroke="#1f2328" stroke-width="2"/>
+<line x1="3.5" y1="8" x2="1.5" y2="8" stroke="#1f2328" stroke-width="2"/>
+<line x1="4.818019484660535" y1="4.818019484660536" x2="3.4038059222874404" y2="3.4038059222874413" stroke="#1f2328" stroke-width="2"/>
+<line x1="7.999999999999999" y1="3.5" x2="7.999999999999999" y2="1.5" stroke="#1f2328" stroke-width="2"/>
+<line x1="11.181980515339463" y1="4.818019484660535" x2="12.596194077712557" y2="3.4038059222874404" stroke="#1f2328" stroke-width="2"/>
+<circle cx="8" cy="8" r="4.3" fill="none" stroke="#1f2328" stroke-width="1.4"/><circle cx="8" cy="8" r="1.6" fill="#1f2328"/>
+</g>
+<text x="644.1" y="402.5">Avvisi del progetto…</text>
+<line x1="0" y1="411" x2="762" y2="411" stroke="#d1d9e0" stroke-width="1"/>
+<text x="26" y="427" font-size="10" fill="#59636e" text-anchor="end">5</text>
+<circle cx="36" cy="423.5" r="3" fill="#bf8700"/>
+<text x="46" y="427" font-size="10" fill="#59636e">capitoli/02-uso.md MD012</text>
+<text x="176.2" y="427" font-size="10">Più righe vuote consecutive</text>
+<rect x="306.93" y="415.5" width="57.174" height="15" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="314.4" y="427">Correggi</text>
+<rect x="369.104" y="415.5" width="49.243" height="15" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="376.6" y="427">Spegni</text>
+<text x="26" y="445" font-size="10" fill="#59636e" text-anchor="end">6</text>
+<circle cx="36" cy="441.5" r="3" fill="#bf8700"/>
+<text x="46" y="445" font-size="10" fill="#59636e">capitoli/02-uso.md</text>
+<text x="176.2" y="445" font-size="10">Link a un file che non esiste: 03-mancante.md</text>
+<circle cx="633.094" cy="15" r="9.5" fill="#0969da" stroke="#ffffff" stroke-width="2"/>
+<text x="633.1" y="18.8" fill="#ffffff" font-weight="bold" text-anchor="middle">1</text>
+<circle cx="149" cy="46" r="9.5" fill="#0969da" stroke="#ffffff" stroke-width="2"/>
+<text x="149" y="49.8" fill="#ffffff" font-weight="bold" text-anchor="middle">2</text>
+<circle cx="149" cy="109" r="9.5" fill="#0969da" stroke="#ffffff" stroke-width="2"/>
+<text x="149" y="112.8" fill="#ffffff" font-weight="bold" text-anchor="middle">3</text>
+<circle cx="286" cy="41" r="9.5" fill="#0969da" stroke="#ffffff" stroke-width="2"/>
+<text x="286" y="44.8" fill="#ffffff" font-weight="bold" text-anchor="middle">4</text>
+<circle cx="363.9895" cy="86.5" r="9.5" fill="#0969da" stroke="#ffffff" stroke-width="2"/>
+<text x="364" y="90.3" fill="#ffffff" font-weight="bold" text-anchor="middle">5</text>
+<circle cx="439" cy="114" r="9.5" fill="#0969da" stroke="#ffffff" stroke-width="2"/>
+<text x="439" y="117.8" fill="#ffffff" font-weight="bold" text-anchor="middle">6</text>
+<circle cx="662" cy="44" r="9.5" fill="#0969da" stroke="#ffffff" stroke-width="2"/>
+<text x="662" y="47.8" fill="#ffffff" font-weight="bold" text-anchor="middle">7</text>
+<circle cx="196.859" cy="398.5" r="9.5" fill="#0969da" stroke="#ffffff" stroke-width="2"/>
+<text x="196.9" y="402.3" fill="#ffffff" font-weight="bold" text-anchor="middle">8</text>
 </svg>

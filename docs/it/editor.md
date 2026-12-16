@@ -8,6 +8,8 @@ La barra laterale ha una sezione per ogni progetto o file aperto: in alto un rie
 
 **Cosa si apre.** `.md`, `.txt`, le immagini utilizzabili nei documenti (`.png`, `.jpg`, `.jpeg`, `.svg`, `.gif`, `.webp`) e i file YAML (`.yaml`, `.yml`). Gli altri file sono nascosti; **Impostazioni › Albero dei file** può mostrarli in grigio (non si aprono). Le cartelle senza nulla che BindMD sappia aprire compaiono in grigio.
 
+**Cosa va nel PDF.** I documenti esclusi dal PDF hanno in fondo alla riga una stampante barrata, sempre visibile; quelli nel PDF mostrano la stampante solo al passaggio del mouse e sulla riga selezionata. È solo un segno: i file del PDF si scelgono nel pannello Stampa (vedi [Esportazione in PDF](esportazione-pdf.md#file-e-ordine-di-stampa)). `bindmd.yaml` e `.markdownlint.yaml` hanno l'icona dell'ingranaggio.
+
 **Mouse e tastiera.**
 
 | Azione | Risultato |
@@ -26,7 +28,7 @@ Un nuovo file può essere solo `.md`, `.txt` o `.yaml`/`.yml`; senza estensione 
 
 **Larghezza dell'albero.** La barra tra albero ed editor si trascina, ma non oltre la larghezza del pulsante **Apri la cartella come progetto**. Le righe del riepilogo del progetto troppo lunghe (più fonti di impostazioni, nomi di file lunghi) finiscono con "…": passandoci sopra con il mouse compaiono per intero.
 
-**File modificati fuori da BindMD.** Albero e impostazioni si aggiornano da soli. Un file aperto senza modifiche viene ricaricato; un file con modifiche non salvate mostra un messaggio con **Carica dal disco** o **Mantieni le mie modifiche**. Un file eliminato da fuori resta aperto e segnato come modificato, così lo si può salvare di nuovo.
+Albero e impostazioni si aggiornano da soli quando i file cambiano sul disco; cosa succede ai file aperti è descritto in [File modificati da altri programmi](#file-modificati-da-altri-programmi).
 
 ## Schede
 
@@ -41,9 +43,53 @@ Le **immagini** si aprono in una scheda di sola visualizzazione. Gli **SVG** si 
 ## Salvataggio
 
 - **Ctrl+S** o **Salva** salvano la scheda attiva.
+- La freccina accanto a **Salva**, attiva quando un file aperto ha modifiche, salva più file insieme: **Progetto “…”** (i file modificati del progetto del file attivo; **File singolo “…”** per un file aperto da solo) oppure **Tutti i file aperti**, ognuno con quanti file verrebbero salvati. Scendendo nel menu restano evidenziate anche le voci sopra; l'ultima riga dice quanti file verranno salvati.
 - **Impostazioni › Editor e anteprima › Salvataggio automatico** salva un secondo dopo l'ultima modifica (spento di serie).
 - Il fine riga (LF o CRLF) e il BOM di ogni file restano com'erano.
-- Ogni file ha la sua cronologia: **Ctrl+Z** annulla, **Ctrl+Y** o **Ctrl+Shift+Z** rifanno.
+
+## Annulla e rifai
+
+Ogni file ha la sua cronologia: **Ctrl+Z** o **Annulla** annullano, **Ctrl+Y**, **Ctrl+Shift+Z** o **Rifai** rifanno.
+
+Le freccine accanto ad **Annulla** e **Rifai** elencano le azioni con un nome, la prossima in alto: "Digitazione “…”" con il testo scritto, "A capo", "Incolla “…”", "Taglia", "Eliminazione", "Aumenta rientro", "Sostituzione", "Avviso corretto", "Casella spuntata in anteprima", "Formatta documento", il nome del pulsante di formattazione usato ("Grassetto", "Tabella", "Allineamento colonna"…), e "Caricato dal disco", "Unione con il disco" o "Impostazioni di stampa" per le modifiche che arrivano da fuori dall'editor. Scendendo nel menu restano evidenziate la voce sotto il mouse e tutte quelle sopra, che vengono annullate insieme; l'ultima riga dice quante ("Annulla 3 azioni").
+
+La scrittura senza pause conta come un'azione sola. La cronologia tiene circa le ultime 100 azioni di ogni file e si perde chiudendo la scheda.
+
+## File modificati da altri programmi
+
+BindMD osserva le cartelle aperte, quindi si accorge subito delle modifiche fatte da altri programmi (un altro editor, una cartella sincronizzata, Git).
+
+**File senza modifiche non salvate.** Viene ricaricato senza domande, ma non in silenzio: un messaggio arancione dice che il file è stato modificato da un altro programma ed elenca le righe arrivate, con **Mostra** per andare alla prima. Quelle righe restano evidenziate in giallo finché non si scrive nel file; passandoci sopra con il mouse si legge quando sono cambiate. Vengono sostituite solo le righe diverse, quindi cursore e scorrimento restano dove sono, e **Ctrl+Z** torna al testo di prima ("Caricato dal disco").
+
+**File con modifiche non salvate.** Un messaggio chiede cosa fare; è arancione quando le due versioni si possono unire, rosso quando l'unione lascerebbe dei conflitti:
+
+| Scelta | Risultato |
+| --- | --- |
+| **Unisci** | Le modifiche sul disco e quelle nell'editor toccano righe diverse: si tengono tutte e due, come fa Git. Il file resta da salvare; **Ctrl+Z** annulla l'unione |
+| **Unisci segnando i conflitti (N)** | Come **Unisci**, ma dove tutti e due hanno cambiato le stesse righe scrive entrambe le versioni tra i segni di conflitto (vedi sotto) |
+| **Carica dal disco** | Vince la versione sul disco: le modifiche nell'editor si perdono |
+| **Mantieni le mie modifiche** | Vince l'editor: salvando si sovrascrive la versione sul disco |
+| **Salva con nome…** | Salva il testo dell'editor in un altro file (proposto: `nome (mie modifiche).md`, accanto all'originale) e carica qui la versione sul disco: si tengono tutte e due |
+
+Finché non si sceglie, quel file non viene salvato in automatico, così la versione dell'altro programma non viene mai sovrascritta senza una decisione. Con il **Salvataggio automatico** acceso e modifiche che si uniscono senza conflitti, BindMD unisce, salva e lo segnala con un messaggio arancione, senza chiedere.
+
+**Segni di conflitto.** Un conflitto si presenta così:
+
+```text
+<<<<<<< Mie modifiche
+le righe come scritte in BindMD
+=======
+le righe come scritte dall'altro programma
+>>>>>>> Versione sul disco
+```
+
+Nell'editor le righe dei segni sono grigie, quelle dell'editor verdi e quelle del disco blu. Basta tenere le righe giuste e cancellare i segni. Ogni conflitto rimasto è un avviso rosso; **Salva** e **Ctrl+S** chiedono conferma (**Salva comunque**) finché restano dei segni, e **Genera PDF…** fa lo stesso se un file del progetto ne contiene ancora, perché nella stampa finirebbero tutte e due le versioni.
+
+Un file eliminato da fuori resta aperto e segnato come modificato, così lo si può salvare di nuovo. Le impostazioni scritte da BindMD stesso (**Salva impostazioni**, **Sposta in…**, **Allinea**) non contano come modifiche esterne: i file aperti prendono il nuovo testo come una modifica normale, che **Ctrl+Z** annulla.
+
+## Messaggi
+
+I messaggi compaiono in basso a destra; il colore dice quanto sono importanti. Quelli blu (informazioni) e verdi (operazione riuscita: PDF generato, impostazioni salvate) spariscono da soli dopo qualche secondo. Quelli arancioni (avvisi, come un file modificato da un altro programma) e rossi (errori, conflitti da risolvere) restano finché non si fa clic su **Chiudi** o su un altro pulsante. Un messaggio nuovo sullo stesso argomento sostituisce il vecchio.
 
 ## Barra di formattazione
 
@@ -68,7 +114,17 @@ La freccia all'estrema sinistra della barra nasconde l'editor (vedi [Nascondere 
 
 **Pulsanti degli elenchi.** Agiscono sulle righe selezionate oppure, con il solo cursore su una voce, su tutto l'elenco in cui si trova. Tutte le voci, a ogni livello, prendono il nuovo segno; la numerazione riparte da 1 a ogni livello; le caselle mantengono il loro stato tra attività puntate e numerate; le sotto-voci si spostano con la loro voce, così restano annidate; le righe semplici diventano voci. Se il blocco è già tutto di quel tipo, i segni vengono tolti e le righe restano dove sono.
 
-**Scrivere attorno a una selezione.** Con del testo selezionato, `*` `_` `` ` `` `[` `(` `{` `"` `<` vengono scritti prima e dopo invece di sostituirlo. Senza selezione, `(` `[` `{` `"` `<` scrivono anche il segno di chiusura; Backspace subito dopo li toglie entrambi. L'apostrofo non viene raddoppiato, perché in italiano è frequente.
+**Scrivere attorno a una selezione.** Con del testo selezionato, `*` `_` `` ` `` `~` `[` `(` `{` `"` `'` `<` vengono scritti prima e dopo invece di sostituirlo; la selezione resta, così `*` due volte dà il grassetto.
+
+**Coppie mentre si scrive.** Senza selezione i segni vengono scritti in coppia, con il cursore in mezzo:
+
+- `(` `[` `{` `<` sempre; `"` `'` `` ` `` solo dove possono aprire, cioè dopo uno spazio, un segno di punteggiatura o a inizio riga, mai subito dopo una lettera, così l'apostrofo di "l'anno" o "po'" resta da solo;
+- anche `*` e `_`: `*` dà `*|*`, un secondo `*` dà `**|**` (grassetto); lo stesso con `_`;
+- `~` dà subito `~~|~~` (barrato), perché il Markdown barra solo `~~testo~~`.
+
+Digitando il segno di chiusura dopo il testo si passa sopra quello già scritto, così `**Nota:**` si scrive di seguito. In una coppia vuota Backspace la toglie e lo spazio toglie il segno di chiusura, così `*` seguito da uno spazio resta una voce di elenco e `2 * 3` resta com'è. Tre backtick o tre tilde a inizio riga danno ancora un blocco di codice. Nessuna coppia subito dopo o prima di una lettera o una cifra (`nome_file`, `2*3`), né dentro il codice.
+
+Su Windows, con una tastiera senza i tasti `~` o `` ` `` (come quella italiana), i suggerimenti di **Barrato** e **Codice** indicano anche il codice Alt per scriverli con il tastierino numerico.
 
 ### Tabelle
 

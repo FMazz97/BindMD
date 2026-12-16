@@ -4,12 +4,17 @@
 
 Questa pagina descrive la finestra principale, la differenza tra file singolo e progetto e come arrivare al primo PDF.
 
-## Aprire qualcosa
+## Aprire o creare qualcosa
 
-All'avvio BindMD mostra la schermata iniziale con gli ultimi 10 file e cartelle aperti. Un file o una cartella si aprono in diversi modi:
+All'avvio BindMD mostra la schermata iniziale con **Apri file**, **Apri cartella**, **Nuovo file**, **Nuovo progetto** e gli ultimi 10 file e cartelle aperti.
 
-- **Apri file** (Ctrl+O): un file `.md` o `.txt`;
-- **Apri cartella** (Ctrl+Shift+O): una cartella con file Markdown;
+- **Nuovo file** chiede nome e posizione (proposta: `Nuovo documento.md` in Documenti), crea il file con il titolo `# nome` e lo apre come file singolo.
+- **Nuovo progetto** chiede nome e posizione di una cartella (proposta: `Nuovo progetto` in Documenti), la crea con un `README.md` che contiene `# nome` e la apre come progetto. Le impostazioni di stampa si aggiungono poi dal pannello Stampa.
+
+Un file o una cartella esistenti si aprono in diversi modi:
+
+- **Apri file** (Ctrl+O): un file `.md` o `.txt`; la freccina accanto al pulsante elenca i file recenti;
+- **Apri cartella** (Ctrl+Shift+O): una cartella con file Markdown; la sua freccina elenca le cartelle recenti;
 - trascinando file o cartelle sulla finestra;
 - da Windows: doppio clic (se BindMD è l'app predefinita), **Apri con › BindMD** o la voce del tasto destro **Apri con BindMD**;
 - da terminale: `bindmd <cartella o file>`.
@@ -24,9 +29,9 @@ BindMD funziona come istanza unica: un file aperto da Windows mentre BindMD è g
 
 | # | Area | A cosa serve |
 | --- | --- | --- |
-| 1 | Barra degli strumenti | Apertura, **Salva** (solo la scheda attiva, come Ctrl+S), **Annulla** / **Rifai**; a destra **Stampa…** (Ctrl+P) e **Impostazioni** (Ctrl+,) |
+| 1 | Barra degli strumenti | **Apri file** e **Apri cartella**, ognuno con l'elenco dei recenti; **Salva** (scheda attiva, come Ctrl+S) con un menu per salvare un intero progetto o tutti i file aperti; **Annulla** / **Rifai** con l'elenco delle azioni; a destra **Stampa…** (Ctrl+P) e **Impostazioni** (Ctrl+,) |
 | 2 | Barra laterale: riepilogo del progetto | Per ogni progetto o file aperto: tipo, titolo, versione, file nel PDF, provenienza delle impostazioni; con più sezioni aperte, una barretta blu segna quella del file attivo |
-| 3 | Albero dei file | File e cartelle del progetto; quelli che non vanno nel PDF sono in corsivo grigio |
+| 3 | Albero dei file | File e cartelle del progetto; una stampante barrata segna i documenti esclusi dal PDF |
 | 4 | Schede | Una per ogni file aperto; un pallino segnala le modifiche non salvate |
 | 5 | Barra di formattazione | Pulsanti che scrivono il Markdown (vedi [Editor e anteprima](editor.md)) |
 | 6 | Editor | Il testo del file, con i colori del Markdown |
@@ -62,7 +67,7 @@ Se l'ordine non è stato impostato a mano, BindMD prende:
 3. in ordine naturale (`2-...` prima di `10-...`), senza distinzione tra maiuscole e minuscole;
 4. escludendo le cartelle nascoste (come `.git`) e `node_modules`.
 
-I `.txt` non vengono inclusi in automatico, ma si possono aggiungere per nome. Nell'albero i `.md` non inclusi nel PDF compaiono in corsivo grigio.
+I `.txt` non vengono inclusi in automatico, ma si possono aggiungere per nome. Nell'albero i documenti esclusi dal PDF hanno una stampante barrata in fondo alla riga.
 
 Ordine ed esclusioni si cambiano trascinando nel pannello Stampa (vedi [Esportazione in PDF](esportazione-pdf.md#file-e-ordine-di-stampa)).
 

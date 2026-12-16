@@ -11,11 +11,12 @@ BindMD checks the documents while they are being written and points out what wou
 | Links and images | Link to a file that does not exist, `#anchor` without a matching heading, missing image, link to a project file that is not in the PDF (information only) | Yes |
 | Collapsible sections | Missing empty line after `<summary>` or after `</details>`, `<details>` never closed | Always |
 | Configuration | Unknown key, invalid value, logo not found, `<!--bindmd` block not at the top of the file, sources that disagree, footer overlaps | Always |
+| Conflicts | Conflict markers `<<<<<<<` `=======` `>>>>>>>` left after merging changes made by another program | Always |
 | markdownlint | Style rules of Markdown: blank lines around headings and lists, list markers, spaces, and so on | No |
 
 Web and mail addresses, code and comments are not checked for links. `.txt` files are never checked by markdownlint, because plain text does not follow its rules.
 
-Footer overlaps are **errors**: they block the print preview and the PDF until they are fixed.
+Footer overlaps are **errors**: they block the print preview and the PDF until they are fixed. Conflicts are shown in red too: they do not block, but saving the file or generating the PDF asks for confirmation (see [Editor and preview](editor.md#files-changed-by-other-programs)).
 
 ## Where warnings appear
 

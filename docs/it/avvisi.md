@@ -11,11 +11,12 @@ BindMD controlla i documenti mentre vengono scritti e segnala ciò che nel PDF v
 | Link e immagini | Link a un file inesistente, `#ancora` senza un titolo corrispondente, immagine mancante, link a un file del progetto che non va nel PDF (solo informazione) | Sì |
 | Sezioni comprimibili | Riga vuota mancante dopo `<summary>` o dopo `</details>`, `<details>` mai chiuso | Sempre |
 | Configurazione | Chiave sconosciuta, valore non valido, logo non trovato, blocco `<!--bindmd` non in testa al file, fonti non allineate, sovrapposizioni nel piè di pagina | Sempre |
+| Conflitti | Segni di conflitto `<<<<<<<` `=======` `>>>>>>>` rimasti dopo l'unione con le modifiche di un altro programma | Sempre |
 | markdownlint | Regole di stile del Markdown: righe vuote attorno a titoli ed elenchi, segni degli elenchi, spazi e così via | No |
 
 Indirizzi web e di posta, codice e commenti non vengono controllati come link. I `.txt` non passano mai da markdownlint, perché un testo semplice non segue le sue regole.
 
-Le sovrapposizioni nel piè di pagina sono **errori**: bloccano l'anteprima di stampa e il PDF finché non vengono corrette.
+Le sovrapposizioni nel piè di pagina sono **errori**: bloccano l'anteprima di stampa e il PDF finché non vengono corrette. Anche i conflitti compaiono in rosso: non bloccano, ma salvare il file o generare il PDF chiede conferma (vedi [Editor e anteprima](editor.md#file-modificati-da-altri-programmi)).
 
 ## Dove compaiono gli avvisi
 

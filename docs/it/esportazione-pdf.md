@@ -35,9 +35,10 @@ Il pannello ha cinque pagine sulla sinistra. Le modifiche valgono subito per **A
 | --- | --- |
 | Titolo | Vuoto = primo `# titolo` del file principale (o del file), altrimenti il nome della cartella. Sotto il campo è indicata la provenienza |
 | Sottotitolo | In copertina; vuoto = nessuno |
-| Autore | In copertina. Vuoto = da Git (vedi sotto) |
+| Autore | In copertina; più autori separati da `;`. Vuoto = da Git (vedi sotto) |
 | Versione | Vuoto = ultimo tag Git, se **Usa l'ultimo tag Git quando la versione è vuota** è attivo |
-| Data in copertina | Data di generazione |
+| Data | Testo libero, scritto così com'è (`2026-12-15`, `Dicembre 2026`). Vuota = automatica, con **Data automatica quando la data è vuota** (attiva di serie) e una tra **Oggi (quando si genera il PDF)** e **Giorno dell'ultimo tag Git** (oggi se non ci sono tag), nella forma `AAAA-MM-GG`; con la data automatica spenta e il campo vuoto, nessuna data. Sotto il campo: la data che verrà usata e da dove arriva |
+| Data in copertina | Mostra la data in copertina; `{date}` in intestazione e piè di pagina usa comunque la stessa data |
 | Lingua del documento | Lingua dell'app, italiano o inglese: titoli predefiniti dell'indice e degli avvisi |
 | Nome del PDF | Vuoto = `<Titolo>_<Versione>.pdf`; il nome risultante compare sotto il campo |
 | Spazi del nome sostituiti da _ | Spenta di serie. I caratteri non ammessi nei nomi dei file (`\ / : * ? " < > \|`) diventano sempre `_` |
@@ -47,9 +48,10 @@ Il pannello ha cinque pagine sulla sinistra. Le modifiche valgono subito per **A
 
 - versione = l'ultimo tag raggiungibile dal commit corrente;
 - autore = chi ha creato quel tag (tag annotato) o l'autore del suo commit (tag semplice);
-- con **Tutti gli autori da quel tag indietro, in ordine alfabetico**, tutti gli autori dei commit fino a quel tag, separati da virgola.
+- con **Tutti gli autori da quel tag indietro, in ordine alfabetico**, tutti gli autori dei commit fino a quel tag, separati da `;`;
+- data (con **Giorno dell'ultimo tag Git**) = quando è stato creato quel tag (tag annotato) o la data del suo commit (tag semplice).
 
-Senza tag, versione e autore restano vuoti.
+Senza tag, versione e autore restano vuoti. Vale sempre il valore scritto nel campo: finché autore, versione o data sono compilati a mano, le loro caselle per Git sono grigie.
 
 ### File e ordine di stampa
 
@@ -85,7 +87,7 @@ Sotto ogni testo, **Risultato:** mostra come apparirà. Una posizione occupata d
 | `{subtitle}` | Sottotitolo |
 | `{author}` | Autore |
 | `{version}` | Versione |
-| `{date}` | Data del PDF |
+| `{date}` | Data del documento (campo **Data** della pagina Documento) |
 | `{section}` | Capitolo corrente (il titolo di primo livello in corso); vuoto quando ripeterebbe il titolo |
 | `{page}` | Numero della pagina |
 | `{pages}` | Pagine totali |
@@ -110,7 +112,7 @@ La fascia dell'intestazione cresce con il logo fino al 10% dell'altezza del fogl
 - **Anteprima di stampa** genera il PDF completo e lo mostra sopra la finestra, con contatore di pagina e zoom (Ctrl+rotella, Ctrl++ / Ctrl+- / Ctrl+0). **Salva PDF…** salva esattamente quel PDF senza rigenerarlo; **Esc** o **Chiudi** tornano al pannello.
 - **Genera PDF…** chiede dove salvare (nella cartella del PDF, con il nome proposto), mostra l'avanzamento e termina con **Apri** e **Mostra nella cartella**.
 
-I file aperti con modifiche non salvate vengono prima salvati o scartati (la solita finestra), perché il PDF si genera dai file su disco. Se il PDF è aperto in un altro programma, BindMD lo segnala: basta chiudere il lettore e riprovare.
+I file aperti con modifiche non salvate vengono prima salvati o scartati (la solita finestra), perché il PDF si genera dai file su disco. Se un file del progetto contiene ancora dei segni di conflitto, BindMD chiede conferma (**Genera comunque**), perché verrebbero stampate tutte e due le versioni (vedi [Editor e anteprima](editor.md#file-modificati-da-altri-programmi)). Se il PDF è aperto in un altro programma, BindMD lo segnala: basta chiudere il lettore e riprovare.
 
 ## Salvare le impostazioni di stampa
 
@@ -119,6 +121,14 @@ In basso a sinistra nel pannello:
 - **Salva impostazioni** scrive le impostazioni nella configurazione del progetto. La prima volta BindMD chiede dove: `bindmd.yaml` nella radice, oppure un blocco in testa al file principale. Un file singolo usa sempre il proprio blocco.
 - **Tutte le impostazioni** (predefinita) scrive tutte le chiavi, anche quelle ai valori predefiniti, così il PDF viene uguale su qualsiasi computer. **Solo quelle diverse dall'app** scrive solo i valori cambiati e toglie gli altri.
 - Sotto compare la fonte in uso ("Salvate in: bindmd.yaml"), con **Sposta in README.md** / **Sposta in bindmd.yaml** per spostare le impostazioni da un posto all'altro, commenti compresi.
+- I commenti scritti accanto a ogni chiave seguono la lingua del documento; quelli che BindMD aveva scritto nell'altra lingua vengono tradotti, quelli scritti a mano restano come sono.
+- I file aperti toccati dal salvataggio prendono il nuovo testo come una modifica normale: **Ctrl+Z** nell'editor riporta il testo di prima ("Impostazioni di stampa").
+
+## Impostazioni di un altro progetto
+
+**Usa le impostazioni di un altro progetto…**, in alto nel pannello, prende le impostazioni di stampa di un altro progetto, così più documenti possono avere lo stesso aspetto (carta intestata, margini, intestazione e piè di pagina). Accetta il `bindmd.yaml` della cartella di un progetto, un altro file `.yaml`, oppure un file `.md` con un blocco `<!--bindmd`.
+
+I valori riempiono il pannello, con i percorsi di logo e immagini adattati al progetto corrente; titolo, sottotitolo, autore, versione, data, nome del PDF e file restano quelli del documento corrente. Non viene scritto nulla: il pannello mostra "da …, non salvate", e le impostazioni arrivano nel progetto corrente solo con **Salva impostazioni**. L'altro progetto non viene mai modificato.
 
 Chiudendo il pannello con modifiche non salvate (Esc, clic fuori, ×) viene chiesta conferma. Tutti i dettagli sulla configurazione sono in [Configurazione](configurazione.md).
 

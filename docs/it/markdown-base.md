@@ -41,7 +41,7 @@ I titoli sono l'ossatura del PDF: da loro nascono l'indice, i segnalibri del PDF
 | `` `codice` `` | `codice` | Codice |
 | `~~barrato~~` | ~~barrato~~ | ~~S~~ |
 
-Con del testo selezionato, digitando `*`, `_` o `` ` `` la selezione viene racchiusa invece che sostituita: `*` due volte dà il grassetto.
+Digitando `*` o `_` si ottiene la coppia con il cursore in mezzo (`*|*`), un secondo segno la trasforma in grassetto (`**|**`); `~` dà subito `~~|~~`. Con del testo selezionato, gli stessi segni racchiudono la selezione invece di sostituirla. I dettagli sono in [Editor e anteprima](editor.md#barra-di-formattazione).
 
 ## Elenchi
 
@@ -69,6 +69,8 @@ Pulsanti: **Elenco puntato**, **Elenco numerato**. Agiscono sulle righe selezion
 ```
 
 Pulsante: **Elenco di attività**, con un menu per attività puntate o numerate. In anteprima le caselle sono cliccabili: il testo cambia da solo. Quando una voce ha delle sotto-voci, spuntarla spunta anche quelle; la voce superiore diventa `[x]` quando tutte le sotto-voci sono fatte, `[ ]` quando non lo è nessuna e `[-]` negli altri casi.
+
+La stessa regola vale scrivendo nell'editor: aggiungendo, togliendo, spuntando o rientrando una voce (Invio, incolla, Tab, Shift+Tab) si aggiornano le voci sopra di lei, così una voce fatta che riceve una sotto-voce da fare diventa `[-]`. **Ctrl+Z** annulla la modifica e l'aggiornamento insieme. Invio in una voce di attività, puntata o numerata, inizia la voce successiva con una casella vuota; su una voce vuota esce dall'elenco.
 
 > [!NOTE]
 > `[-]` è un'estensione di BindMD: GitHub e gli altri visualizzatori la mostrano come testo.
@@ -187,7 +189,7 @@ Tre apici inversi aprono e chiudono il blocco; la parola dopo quelli di apertura
 Pulsante: **Blocco di codice**, con il menu dei linguaggi. Con il cursore dentro un blocco esistente ne cambia il linguaggio.
 
 > [!TIP]
-> La tastiera italiana non ha il tasto dell'apice inverso: su Windows si ottiene tenendo premuto **Alt** e digitando **96** sul tastierino numerico (la tilde `~` con **Alt+126**). In BindMD non serve: il pulsante **Codice** inserisce la coppia di apici con il cursore in mezzo (o racchiude la selezione), e **Blocco di codice** scrive l'intero blocco con il linguaggio scelto.
+> La tastiera italiana non ha il tasto dell'apice inverso: su Windows si ottiene tenendo premuto **Alt** e digitando **96** sul tastierino numerico (la tilde `~` con **Alt+126**). In BindMD basta una volta: un solo apice dà già la coppia, e una sola tilde dà `~~|~~` per il barrato. I suggerimenti dei pulsanti **Barrato** e **Codice** ricordano questi codici, e i pulsanti stessi evitano del tutto il problema: **Codice** inserisce la coppia di apici con il cursore in mezzo (o racchiude la selezione), **Blocco di codice** scrive l'intero blocco con il linguaggio scelto.
 
 ## Linea orizzontale
 
@@ -251,8 +253,10 @@ BindMD aggiunge qualcosa al Markdown standard e al comportamento abituale di un 
 | Cosa | Come funziona |
 | --- | --- |
 | Pulsanti **B**, _I_, ~~S~~, Codice (Ctrl+B, Ctrl+I) | Con una selezione la racchiudono. Senza selezione inseriscono la coppia (`****`, `__`, ` `` `) con il cursore in mezzo. Premuti di nuovo su un testo già formattato, tolgono la formattazione |
-| Digitare `*` `_` `` ` `` `[` `(` `{` `"` `<` su una selezione | La racchiude invece di sostituirla; `*` due volte dà il grassetto, `[` e poi `(` preparano un link |
-| Digitare `(` `[` `{` `"` `<` senza selezione | Scrive anche il segno di chiusura, con il cursore in mezzo; Backspace subito dopo li toglie entrambi. L'apostrofo non viene mai raddoppiato |
+| Digitare `*` `_` `` ` `` `~` `[` `(` `{` `"` `'` `<` su una selezione | La racchiude invece di sostituirla; `*` due volte dà il grassetto, `[` e poi `(` preparano un link |
+| Digitare `*` `_` `~` `(` `[` `{` `<` senza selezione | Scrive la coppia con il cursore in mezzo: `*\|*`, poi `**\|**` per il grassetto; `~` dà `~~\|~~`. Backspace in una coppia vuota la toglie |
+| Digitare `"` `'` `` ` `` senza selezione | Scrive la coppia solo dopo uno spazio o la punteggiatura, mai subito dopo una lettera: l'apostrofo di "l'anno" resta da solo |
+| Elenchi di attività mentre si scrive | Le voci superiori seguono le sotto-voci (`[x]`, `[ ]`, `[-]`); Invio continua le caselle, anche negli elenchi numerati |
 | Pulsante Blocco di codice | Linguaggio scelto da un menu; usa `~~~` quando la selezione contiene già ` ``` `; dentro un blocco esistente ne cambia il linguaggio |
 | Citazione o avviso | Dentro un avviso esistente ne cambia il tipo sul posto |
 | Elenchi | I pulsanti convertono tutto l'elenco del cursore, a ogni livello, tra puntato, numerato e di attività (puntate o numerate), mantenendo le spunte; premuti di nuovo riportano a righe semplici |

@@ -6,7 +6,7 @@ This page is for those who want to build BindMD from source, change it or publis
 
 ## Requirements
 
-- **Node.js 22 LTS** or later, with npm.
+- **Node.js 22.18** or later, with npm (from 22.18 Node runs the TypeScript of `npm run docs-images` as it is).
 - **Git**.
 - Internet access for the first install: npm downloads the dependencies and Electron (about 100 MB); `fetch-resources` downloads Pandoc and the fonts.
 - Windows x64 or Linux x64: the platforms for which `fetch-resources` can download Pandoc.
@@ -45,6 +45,7 @@ A folder or file can be passed as an argument: `npx electron packages/app test/f
 | `npm run icons` | Rebuilds `icon.png` and `icon.ico` from `resources/icons/icon.svg` |
 | `npm run fetch-test-projects` | Downloads a larger test project with its reference PDF into `test/external/` |
 | `npm run check-version` | Checks that the Git tag matches the app version |
+| `npm run docs-images` | Redraws the picture of the main window used in this guide (`docs/images/main-window-*.svg`), with the labels of the app |
 
 The export from the command line works from source too:
 
@@ -55,7 +56,7 @@ npx electron packages/app --export <folder|file.md> [-o file.pdf] [--config file
 ### Notes
 
 - Settings go to the user profile (`%APPDATA%\BindMD` on Windows). For a clean profile, set the environment variable `BINDMD_USER_DATA=<folder>`.
-- On Windows, run `npm install` and `npm test` from a path whose drive letter has the same case Node sees (usually lower case, `p:\…` not `P:\…`): otherwise vitest loads itself twice and the tests fail.
+- On Windows, run `npm install` and `npm test` from a path with the drive letter written the way the environment in use writes it (terminal, editor). In some cases an upper or lower case letter other than the expected one can interfere, and the tests do not start.
 - If the preview or the PDF report that Pandoc is missing, `npm run fetch-resources` has not been run.
 
 ## Repository layout
@@ -81,7 +82,7 @@ BindMD/
 │     ├─ build/        installer script (installer.nsh), PATH script, bindmd.cmd
 │     └─ test/
 ├─ resources/          icons (in Git); pandoc/ and fonts/ (downloaded, not in Git)
-├─ scripts/            resource download, icons, version check, verification tools
+├─ scripts/            resource download, icons, version check, verification tools, pictures of the guide
 ├─ test/fixtures/      small test projects
 └─ docs/               design notes and this guide
 ```
@@ -112,10 +113,10 @@ All interface texts are in `packages/app/src/shared/i18n.ts`, one object per lan
 ## Publishing a release
 
 1. Update `"version"` in `packages/app/package.json` (and in `packages/core/package.json`), then `npm install` to align `package-lock.json`.
-2. Run `npm run check`; ideally also `npm run dist`, then install and try `packages/app/dist/BindMD-Setup-X.Y.Z.exe` (options page, "Open with", right-click menu, `bindmd --export` in a new terminal).
+2. Run `npm run check`; ideally also `npm run dist`, then install and try `packages/app/dist/BindMD-Setup.exe` (options page, "Open with", right-click menu, `bindmd --export` in a new terminal).
 3. Commit and push to `main`; wait for the green check of `ci.yml`.
 4. Tag and push: `git tag vX.Y.Z` and `git push origin vX.Y.Z`. The tag must match the version with a `v` in front, or the workflow stops at the first step.
-5. `release.yml` creates a draft release with `BindMD-Setup-X.Y.Z.exe`, its `.blockmap` and `latest.yml` (10–15 minutes). All three are needed by the automatic updates.
+5. `release.yml` creates a draft release with `BindMD-Setup.exe`, its `.blockmap` and `latest.yml` (10–15 minutes), all three needed by the automatic updates. The installer has no version in its name, so the README link `releases/latest/download/BindMD-Setup.exe` always points to the latest published release and never needs updating; the updater finds each version through the tag in the download address.
 6. On GitHub, open the draft, try the installer, write the release notes and click **Publish release**. Do not mark it as a pre-release: installed apps would ignore it.
 7. If something goes wrong before publishing: delete the draft and the tag (`git push --delete origin vX.Y.Z`, `git tag -d vX.Y.Z`), fix, and start again with the same number. After publishing, a number is never reused.
 

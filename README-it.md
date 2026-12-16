@@ -21,10 +21,11 @@ Il Markdown è oggi la lingua comune dei testi scritti: ChatGPT, Claude, Gemini,
 
 ## Download e installazione
 
-1. Aprire la [pagina delle release](https://github.com/FMazz97/BindMD/releases).
-2. Nell'ultima release, scorrere oltre le note fino agli allegati (**Assets**) e scaricare `BindMD-Setup-<versione>.exe`. Gli altri file elencati lì servono agli aggiornamenti automatici e non vanno scaricati.
-3. Avviarlo. L'installazione è per utente e non chiede i permessi di amministratore.
-4. Scegliere le opzioni di integrazione con Windows (associazioni dei file, menu del tasto destro, PATH) e concludere.
+**[⬇ Scarica BindMD per Windows](https://github.com/FMazz97/BindMD/releases/latest/download/BindMD-Setup.exe)** (ultima versione, 64 bit)
+
+1. Scaricare l'installer con il link qui sopra. In alternativa, aprire la [pagina delle release](https://github.com/FMazz97/BindMD/releases), scorrere oltre le note dell'ultima release fino agli allegati (**Assets**) e scaricare `BindMD-Setup.exe`. Gli altri file servono agli aggiornamenti automatici e non vanno scaricati.
+2. Avviarlo. L'installazione è per utente e non chiede i permessi di amministratore.
+3. Scegliere le opzioni di integrazione con Windows (associazioni dei file, menu del tasto destro, PATH) e concludere.
 
 Requisiti: Windows 10 o 11 a 64 bit. I dettagli, compreso l'avviso SmartScreen che compare con un installer non firmato, sono in [Installazione](docs/it/installazione.md).
 
@@ -32,11 +33,11 @@ Requisiti: Windows 10 o 11 a 64 bit. I dettagli, compreso l'avviso SmartScreen c
 
 | Area | Cosa fa |
 | --- | --- |
-| Editor | Schede, albero dei file, colori della sintassi, cerca e sostituisci, salvataggio automatico, annulla/rifai per file, file ricaricati se cambiati da altri programmi |
+| Editor | Nuovi file e progetti dalla schermata iniziale, file e cartelle recenti, schede, albero dei file, colori della sintassi, cerca e sostituisci, salvataggio automatico, annulla/rifai con l'elenco delle azioni, modifiche di altri programmi unite alle proprie |
 | Barra di formattazione | Grassetto, corsivo, barrato, codice, blocchi di codice con linguaggio, citazioni e avvisi, elenchi puntati, numerati e di attività, tabelle con allineamento delle colonne, immagini, sezioni comprimibili, maiuscole/minuscole, rientro |
 | Anteprima | Live, affiancata, scorrimento sincronizzato, caselle delle attività cliccabili, zoom, tema chiaro e scuro |
-| PDF | Copertina, indice con numeri di pagina, intestazione e piè di pagina con segnaposto, logo e immagine nel piè di pagina, formato e margini, segnalibri del PDF, ultime pagine bilanciate |
-| Progetti | Più progetti aperti insieme, ordine di stampa con il trascinamento, file esclusi dal PDF, zone di testo escluse dal PDF |
+| PDF | Copertina con autore, versione e data (anche da Git), indice con numeri di pagina, intestazione e piè di pagina con segnaposto, logo e immagine nel piè di pagina, formato e margini, segnalibri del PDF, ultime pagine bilanciate |
+| Progetti | Più progetti aperti insieme, ordine di stampa con il trascinamento, file esclusi dal PDF segnati nell'albero, zone di testo escluse dal PDF, impostazioni di stampa prese da un altro progetto |
 | Controlli | Link e immagini mancanti, regole markdownlint con correzione in un clic, "Correggi tutto", formattazione automatica |
 | Configurazione | `bindmd.yaml` oppure un blocco nascosto in testa a un file `.md`; titolo, versione e autore possono arrivare dai tag Git |
 | Integrazione con Windows | "Apri con", menu del tasto destro su file e cartelle, comando `bindmd` nel terminale, aggiornamenti automatici |
@@ -44,7 +45,7 @@ Requisiti: Windows 10 o 11 a 64 bit. I dettagli, compreso l'avviso SmartScreen c
 
 ## Avvio rapido
 
-1. Avviare BindMD e fare clic su **Apri cartella** (o **Apri file**), oppure trascinare una cartella o un file `.md` sulla finestra.
+1. Avviare BindMD e fare clic su **Apri cartella** (o **Apri file**), oppure trascinare una cartella o un file `.md` sulla finestra. Per partire da zero ci sono **Nuovo file** e **Nuovo progetto** nella schermata iniziale.
 2. Scrivere a sinistra, guardare l'anteprima a destra.
 3. Premere **Ctrl+P** per aprire il pannello Stampa, impostare titolo, copertina e intestazione, poi fare clic su **Genera PDF…**.
 
@@ -77,7 +78,7 @@ npm run fetch-resources
 npm run dev
 ```
 
-Serve Node.js 22 o successivo. Test, creazione dell'installer e procedura di release sono descritti in [Sviluppo](docs/it/sviluppo.md).
+Serve Node.js 22.18 o successivo. Test, creazione dell'installer e procedura di release sono descritti in [Sviluppo](docs/it/sviluppo.md).
 
 ## Sviluppi previsti
 

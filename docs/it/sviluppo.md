@@ -6,7 +6,7 @@ Questa pagina è per chi vuole compilare BindMD dai sorgenti, modificarlo o pubb
 
 ## Requisiti
 
-- **Node.js 22 LTS** o successivo, con npm.
+- **Node.js 22.18** o successivo, con npm (dalla 22.18 Node esegue direttamente il TypeScript di `npm run docs-images`).
 - **Git**.
 - Connessione a Internet per la prima installazione: npm scarica le dipendenze ed Electron (circa 100 MB); `fetch-resources` scarica Pandoc e i font.
 - Windows x64 o Linux x64: le piattaforme per cui `fetch-resources` sa scaricare Pandoc.
@@ -45,6 +45,7 @@ Si può passare una cartella o un file come argomento: `npx electron packages/ap
 | `npm run icons` | Rigenera `icon.png` e `icon.ico` da `resources/icons/icon.svg` |
 | `npm run fetch-test-projects` | Scarica un progetto di prova più grande con il PDF di riferimento in `test/external/` |
 | `npm run check-version` | Controlla che il tag Git corrisponda alla versione dell'app |
+| `npm run docs-images` | Ridisegna l'immagine della finestra principale usata in questa guida (`docs/images/main-window-*.svg`), con le etichette dell'app |
 
 Anche l'esportazione da riga di comando funziona dai sorgenti:
 
@@ -55,7 +56,7 @@ npx electron packages/app --export <cartella|file.md> [-o file.pdf] [--config fi
 ### Note
 
 - Le impostazioni vanno nel profilo dell'utente (`%APPDATA%\BindMD` su Windows). Per un profilo pulito: variabile d'ambiente `BINDMD_USER_DATA=<cartella>`.
-- Su Windows, `npm install` e `npm test` vanno lanciati da un percorso la cui lettera dell'unità ha la stessa forma che vede Node (di solito minuscola, `p:\…` e non `P:\…`): altrimenti vitest carica se stesso due volte e i test falliscono.
+- Su Windows, lanciare `npm install` e `npm test` da un percorso con la lettera dell'unità scritta come la usa l'ambiente in cui si lavora (terminale, editor). In certi casi una lettera maiuscola o minuscola diversa da quella attesa può interferire, e i test non partono.
 - Se anteprima o PDF segnalano che Pandoc manca, non è stato eseguito `npm run fetch-resources`.
 
 ## Struttura del repository
@@ -81,7 +82,7 @@ BindMD/
 │     ├─ build/        script dell'installer (installer.nsh), script del PATH, bindmd.cmd
 │     └─ test/
 ├─ resources/          icone (in Git); pandoc/ e fonts/ (scaricati, non in Git)
-├─ scripts/            download delle risorse, icone, controllo della versione, strumenti di verifica
+├─ scripts/            download delle risorse, icone, controllo della versione, strumenti di verifica, immagini della guida
 ├─ test/fixtures/      piccoli progetti di prova
 └─ docs/               documento di progetto e questa guida
 ```
@@ -112,10 +113,10 @@ Tutti i testi dell'interfaccia sono in `packages/app/src/shared/i18n.ts`, un ogg
 ## Pubblicare una release
 
 1. Aggiornare `"version"` in `packages/app/package.json` (e in `packages/core/package.json`), poi `npm install` per allineare `package-lock.json`.
-2. Eseguire `npm run check`; meglio anche `npm run dist`, poi installare e provare `packages/app/dist/BindMD-Setup-X.Y.Z.exe` (pagina delle opzioni, "Apri con", menu del tasto destro, `bindmd --export` in un terminale nuovo).
+2. Eseguire `npm run check`; meglio anche `npm run dist`, poi installare e provare `packages/app/dist/BindMD-Setup.exe` (pagina delle opzioni, "Apri con", menu del tasto destro, `bindmd --export` in un terminale nuovo).
 3. Commit e push su `main`; aspettare la spunta verde di `ci.yml`.
 4. Tag e push: `git tag vX.Y.Z` e `git push origin vX.Y.Z`. Il tag deve corrispondere alla versione, con la `v` davanti, altrimenti il workflow si ferma al primo passo.
-5. `release.yml` crea una bozza di release con `BindMD-Setup-X.Y.Z.exe`, il suo `.blockmap` e `latest.yml` (10–15 minuti). Servono tutti e tre agli aggiornamenti automatici.
+5. `release.yml` crea una bozza di release con `BindMD-Setup.exe`, il suo `.blockmap` e `latest.yml` (10–15 minuti), tutti e tre necessari agli aggiornamenti automatici. L'installer non ha la versione nel nome, così il link del README `releases/latest/download/BindMD-Setup.exe` porta sempre all'ultima release pubblicata e non va mai aggiornato; gli aggiornamenti trovano ogni versione grazie al tag nell'indirizzo di download.
 6. Su GitHub, aprire la bozza, provare l'installer, scrivere le note di rilascio e fare clic su **Publish release**. Non va segnata come pre-release: le app installate la ignorerebbero.
 7. Se qualcosa va storto prima della pubblicazione: cancellare bozza e tag (`git push --delete origin vX.Y.Z`, `git tag -d vX.Y.Z`), correggere e ripartire con lo stesso numero. Dopo la pubblicazione un numero non si riusa.
 

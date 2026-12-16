@@ -12,8 +12,12 @@ Una versione per Linux è prevista; nel frattempo su Linux BindMD si può avviar
 
 ## Download
 
+Il link diretto scarica sempre l'ultima versione: **[BindMD-Setup.exe](https://github.com/FMazz97/BindMD/releases/latest/download/BindMD-Setup.exe)**.
+
+In alternativa:
+
 1. Aprire la [pagina delle release](https://github.com/FMazz97/BindMD/releases).
-2. Nell'ultima release, scorrere oltre le note fino agli allegati (**Assets**) e scaricare `BindMD-Setup-<versione>.exe`.
+2. Nell'ultima release, scorrere oltre le note fino agli allegati (**Assets**) e scaricare `BindMD-Setup.exe`. Gli altri file elencati lì servono agli aggiornamenti automatici e non vanno scaricati. La versione non è nel nome del file: si vede nella finestra dell'installer e nelle proprietà del file.
 
 Gli altri due file della release (`.blockmap` e `latest.yml`) servono agli aggiornamenti automatici: per installare non servono.
 
@@ -42,6 +46,18 @@ Una pagina apposita propone quattro opzioni, divise in due gruppi.
 
 Reinstallando o aggiornando, la pagina ripropone le scelte fatte la volta precedente.
 
+### BindMD già installato
+
+Quando l'installer trova BindMD già installato, salta le domande su utenti e cartella e si apre con una pagina che dice cosa succederà:
+
+| Versione installata | Pagina | Pulsante nella pagina delle opzioni |
+| --- | --- | --- |
+| Più vecchia dell'installer | **Aggiornamento** alla nuova versione | **Aggiorna** |
+| La stessa | **Riparazione**: i file vengono installati di nuovo | **Ripara** |
+| Più recente dell'installer | Avviso: la versione più recente viene sostituita con quella più vecchia; le opzioni aggiunte nelle versioni successive possono perdersi | **Installa comunque** |
+
+In tutti i casi le impostazioni e le scelte di integrazione con Windows restano.
+
 ### BindMD come app predefinita per i `.md`
 
 Windows non permette a un programma di impostarsi da solo come predefinito. Basta farlo una volta:
@@ -55,18 +71,18 @@ La stessa pagina di Windows si raggiunge da BindMD: **Impostazioni › PDF e sis
 
 Con **Controlla gli aggiornamenti automaticamente** attivo (impostazione predefinita), BindMD cerca una nuova release a ogni avvio e la scarica in background. A download finito, un messaggio propone:
 
-- **Riavvia ora**: BindMD si chiude come al solito (chiedendo dei file non salvati), installa l'aggiornamento in silenzio e si riapre;
-- **Più tardi**: l'aggiornamento viene installato alla chiusura di BindMD.
+- **Riavvia ora**: BindMD si chiude come al solito (chiedendo dei file non salvati), una piccola finestra dell'installer mostra l'avanzamento, senza domande, e a installazione finita BindMD si riapre;
+- **Più tardi**: l'aggiornamento viene installato in silenzio alla chiusura di BindMD, che poi non si riapre da solo.
 
 Le opzioni di integrazione con Windows scelte all'installazione restano valide dopo gli aggiornamenti.
 
-Per aggiornare a mano basta scaricare e avviare il nuovo installer: sostituisce la versione precedente e mantiene le impostazioni.
+Per aggiornare a mano basta scaricare e avviare il nuovo installer: riconosce la versione installata (vedi [BindMD già installato](#bindmd-già-installato)) e mantiene le impostazioni.
 
 ## Disinstallazione
 
-Da Windows: **Impostazioni › App › App installate › BindMD › Disinstalla**. Vengono tolte tutte le voci di registro, il menu del tasto destro e la voce nel PATH.
+Da Windows: **Impostazioni › App › App installate › BindMD › Disinstalla**. La prima pagina elenca cosa viene tolto: il programma, le voci di "Apri con", il menu del tasto destro e il comando `bindmd` dal PATH. Documenti e progetti non vengono mai toccati.
 
-Le preferenze dell'utente (`%APPDATA%\BindMD\settings.json`) restano, così una nuova installazione riparte con le stesse impostazioni. Per toglierle, cancellare a mano quella cartella.
+La casella **Elimina anche le preferenze di BindMD (impostazioni, file recenti, regole)**, non spuntata di serie, toglie anche `%APPDATA%\BindMD`. Senza spunta le preferenze restano, così una nuova installazione riparte con le stesse impostazioni.
 
 ## Dove BindMD tiene i suoi dati
 

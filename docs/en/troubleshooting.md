@@ -25,9 +25,9 @@ The PDF with the same name is open in a reader. Close it and generate again.
 The footer has an overlap (page number, image and a text in the same position). Fix it on the **Header and footer** page of the print panel.
 
 **A file is missing from the PDF.**
-Check the **Files and print order** page: it may be unticked, or excluded by an `exclude` pattern. `.txt` files and files in hidden folders are not included by default. In the tree, files not in the PDF are in grey italics.
+Check the **Files and print order** page: it may be unticked, or excluded by an `exclude` pattern. `.txt` files and files in hidden folders are not included by default. In the tree, documents not in the PDF have a crossed-out printer at the end of their row.
 
-**Title, version or author are not the expected ones.**
+**Title, version, author or date are not the expected ones.**
 Under each empty field, the print panel says where the automatic value comes from (first heading, folder name, Git tag…). Write the value in the field to override it. The version comes from the latest Git tag **reachable from the current commit**: a tag on another branch is not seen.
 
 **The logo or footer image does not appear.**
@@ -48,7 +48,13 @@ In the installed app it should never happen: reinstall. From source, run `npm ru
 The preview only shows files inside the open folder. Use the image dialog: it offers to copy the image next to the document.
 
 **A file changed on disk while open.**
-Choose **Load from disk** to take the version on disk, or **Keep my changes** to keep the text of the editor (saving overwrites the version on disk).
+Without unsaved changes it is reloaded and the new lines are highlighted in yellow. With unsaved changes, **Merge** keeps both versions when they touch different lines; the other choices are explained in [Files changed by other programs](editor.md#files-changed-by-other-programs).
+
+**Lines with `<<<<<<<`, `=======` and `>>>>>>>` in a file.**
+They are conflict markers left by a merge: between `<<<<<<<` and `=======` is the text written in BindMD, between `=======` and `>>>>>>>` the text written by the other program. Keep the right lines and delete the three markers; the red warning disappears.
+
+**Something changed by mistake.**
+The small arrow next to **Undo** lists the last actions by name: choose the point to go back to and all the actions above it are undone together.
 
 **Too many warnings.**
 markdownlint is optional: turn it off in **Settings › Checks**, or turn off single rules with **Rules…**. To remove most of them at once, use **Format** (Alt+Shift+F) or **Fix all…**.
@@ -56,7 +62,7 @@ markdownlint is optional: turn it off in **Settings › Checks**, or turn off si
 ## Settings and data
 
 **Starting again with clean settings.**
-Close BindMD and delete `%APPDATA%\BindMD\settings.json`.
+Close BindMD and delete `%APPDATA%\BindMD\settings.json`. When uninstalling, the box **Also delete the BindMD preferences** does the same.
 
 **Something else.**
 Open an issue on [GitHub](https://github.com/FMazz97/BindMD/issues), with the BindMD version (shown at the bottom of the Settings dialog), what was done and what happened.

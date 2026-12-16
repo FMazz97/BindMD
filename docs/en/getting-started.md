@@ -4,12 +4,17 @@
 
 This page explains the main window, the difference between a single file and a project, and how to get the first PDF.
 
-## Opening something
+## Opening or creating something
 
-At start BindMD shows the welcome screen with the last 10 files and folders opened. A file or folder can be opened in several ways:
+At start BindMD shows the welcome screen with **Open file**, **Open folder**, **New file**, **New project** and the last 10 files and folders opened.
 
-- **Open file** (Ctrl+O): a `.md` or `.txt` file;
-- **Open folder** (Ctrl+Shift+O): a folder with Markdown files;
+- **New file** asks for name and place (proposed: `New document.md` in Documents), creates the file with the title `# name` and opens it as a single file.
+- **New project** asks for name and place of a folder (proposed: `New project` in Documents), creates it with a `README.md` that holds `# name` and opens it as a project. The print settings are added later from the print panel.
+
+An existing file or folder can be opened in several ways:
+
+- **Open file** (Ctrl+O): a `.md` or `.txt` file; the small arrow next to the button lists the recent files;
+- **Open folder** (Ctrl+Shift+O): a folder with Markdown files; its small arrow lists the recent folders;
 - dragging files or folders onto the window;
 - from Windows: double click (if BindMD is the default app), **Open with › BindMD**, or the right-click entry **Open with BindMD**;
 - from a terminal: `bindmd <folder or file>`.
@@ -24,9 +29,9 @@ BindMD runs as a single instance: a file opened from Windows while BindMD is run
 
 | # | Area | Purpose |
 | --- | --- | --- |
-| 1 | Toolbar | Open, **Save** (active tab only, like Ctrl+S), **Undo** / **Redo**; on the right **Print…** (Ctrl+P) and **Settings** (Ctrl+,) |
+| 1 | Toolbar | **Open file** and **Open folder**, each with the list of recent ones; **Save** (active tab, like Ctrl+S) with a menu to save a whole project or all open files; **Undo** / **Redo** with the list of actions; on the right **Print…** (Ctrl+P) and **Settings** (Ctrl+,) |
 | 2 | Sidebar: project summary | For each open project or file: type, title, version, files in the PDF, where the settings come from; with several open, a blue bar marks the one of the active file |
-| 3 | File tree | The files and folders of the project; those not in the PDF are in grey italics |
+| 3 | File tree | The files and folders of the project; a crossed-out printer marks the documents left out of the PDF |
 | 4 | Tabs | One per open file; a dot marks unsaved changes |
 | 5 | Formatting bar | Buttons that write Markdown (see [Editor and preview](editor.md)) |
 | 6 | Editor | The text of the file, with Markdown colors |
@@ -62,7 +67,7 @@ Unless the order is set by hand, BindMD takes:
 3. in natural order (`2-...` before `10-...`), ignoring upper and lower case;
 4. leaving out hidden folders (such as `.git`) and `node_modules`.
 
-`.txt` files are not included automatically but can be added by name. In the tree, `.md` files not included in the PDF are shown in grey italics.
+`.txt` files are not included automatically but can be added by name. In the tree, documents left out of the PDF have a crossed-out printer at the end of their row.
 
 Order and exclusions can be changed by dragging in the print panel (see [PDF export](pdf-export.md#files-and-print-order)).
 

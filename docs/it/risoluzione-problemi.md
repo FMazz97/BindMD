@@ -25,9 +25,9 @@ Il PDF con lo stesso nome è aperto in un lettore. Chiuderlo e generare di nuovo
 Il piè di pagina ha una sovrapposizione (numero di pagina, immagine e un testo nella stessa posizione). Va corretta nella pagina **Intestazione e piè di pagina** del pannello Stampa.
 
 **Un file manca dal PDF.**
-Controllare la pagina **File e ordine di stampa**: potrebbe essere senza spunta, oppure escluso da un pattern in `exclude`. I `.txt` e i file nelle cartelle nascoste non sono inclusi di serie. Nell'albero, i file che non vanno nel PDF sono in corsivo grigio.
+Controllare la pagina **File e ordine di stampa**: potrebbe essere senza spunta, oppure escluso da un pattern in `exclude`. I `.txt` e i file nelle cartelle nascoste non sono inclusi di serie. Nell'albero, i documenti che non vanno nel PDF hanno una stampante barrata in fondo alla riga.
 
-**Titolo, versione o autore non sono quelli attesi.**
+**Titolo, versione, autore o data non sono quelli attesi.**
 Sotto ogni campo vuoto, il pannello Stampa indica da dove arriva il valore automatico (primo titolo, nome della cartella, tag Git…). Scrivendo un valore nel campo lo si sostituisce. La versione viene dall'ultimo tag Git **raggiungibile dal commit corrente**: un tag su un altro branch non viene visto.
 
 **Il logo o l'immagine del piè di pagina non compaiono.**
@@ -48,7 +48,13 @@ Nell'app installata non dovrebbe succedere: reinstallare. Dai sorgenti, eseguire
 L'anteprima mostra solo i file dentro la cartella aperta. Usare la finestra delle immagini: propone di copiare l'immagine accanto al documento.
 
 **Un file è cambiato sul disco mentre era aperto.**
-**Carica dal disco** prende la versione sul disco, **Mantieni le mie modifiche** tiene il testo dell'editor (salvandolo si sovrascrive la versione sul disco).
+Senza modifiche non salvate viene ricaricato e le righe nuove sono evidenziate in giallo. Con modifiche non salvate, **Unisci** tiene tutte e due le versioni quando toccano righe diverse; le altre scelte sono spiegate in [File modificati da altri programmi](editor.md#file-modificati-da-altri-programmi).
+
+**In un file ci sono righe con `<<<<<<<`, `=======` e `>>>>>>>`.**
+Sono i segni di conflitto lasciati da un'unione: tra `<<<<<<<` e `=======` c'è il testo scritto in BindMD, tra `=======` e `>>>>>>>` quello scritto dall'altro programma. Basta tenere le righe giuste e cancellare i tre segni; l'avviso rosso sparisce.
+
+**Qualcosa è stato cambiato per sbaglio.**
+La freccina accanto ad **Annulla** elenca le ultime azioni per nome: si sceglie il punto a cui tornare e tutte le azioni sopra vengono annullate insieme.
 
 **Troppi avvisi.**
 markdownlint è facoltativo: si spegne in **Impostazioni › Controlli**, oppure si spengono singole regole con **Regole…**. Per eliminarne la maggior parte in un colpo solo ci sono **Formatta** (Alt+Shift+F) e **Correggi tutto…**.
@@ -56,7 +62,7 @@ markdownlint è facoltativo: si spegne in **Impostazioni › Controlli**, oppure
 ## Impostazioni e dati
 
 **Ripartire con le impostazioni pulite.**
-Chiudere BindMD e cancellare `%APPDATA%\BindMD\settings.json`.
+Chiudere BindMD e cancellare `%APPDATA%\BindMD\settings.json`. Disinstallando, la casella **Elimina anche le preferenze di BindMD** fa lo stesso.
 
 **Altro.**
 Aprire una segnalazione su [GitHub](https://github.com/FMazz97/BindMD/issues), indicando la versione di BindMD (in fondo alla finestra Impostazioni), cosa è stato fatto e cosa è successo.

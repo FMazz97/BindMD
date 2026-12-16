@@ -34,4 +34,4 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           cd packages/app/dist
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$version" --generate-notes \
-            "BindMD-Setup-$version.exe" "BindMD-Setup-$version.exe.blockmap" latest.yml
+            BindMD-Setup.exe BindMD-Setup.exe.blockmap latest.yml

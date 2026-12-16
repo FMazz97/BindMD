@@ -12,8 +12,12 @@ A Linux build is planned; for now Linux users can run BindMD from source (see [D
 
 ## Download
 
+The direct link always downloads the latest version: **[BindMD-Setup.exe](https://github.com/FMazz97/BindMD/releases/latest/download/BindMD-Setup.exe)**.
+
+Alternatively:
+
 1. Go to the [Releases page](https://github.com/FMazz97/BindMD/releases).
-2. In the latest release, scroll down past the release notes to **Assets** and download `BindMD-Setup-<version>.exe`.
+2. In the latest release, scroll down past the release notes to **Assets** and download `BindMD-Setup.exe`. The other files listed there are used by automatic updates and are not needed. The version is not in the file name: it shows in the installer window and in the file properties.
 
 The other two files of the release (`.blockmap` and `latest.yml`) are used by automatic updates: they are not needed for installing.
 
@@ -42,6 +46,18 @@ A dedicated page offers four options, grouped in two sections.
 
 When reinstalling or updating, the page proposes the choices made the previous time.
 
+### BindMD already installed
+
+When the installer finds BindMD already installed, it skips the questions about users and folder and opens with a page that says what will happen:
+
+| Installed version | Page | Button on the options page |
+| --- | --- | --- |
+| Older than the installer | **Update** to the new version | **Update** |
+| The same | **Repair**: the files are installed again | **Repair** |
+| Newer than the installer | Warning: the newer version is replaced with the older one; options added in later versions may be lost | **Install anyway** |
+
+In every case the settings and the Windows integration choices are kept.
+
 ### Making BindMD the default app for `.md` files
 
 Windows does not allow a program to set itself as the default. To do it once:
@@ -55,18 +71,18 @@ The same page of Windows can be reached from BindMD: **Settings › PDF and syst
 
 With **Check for updates automatically** on (default), BindMD looks for a new release at every start and downloads it in the background. When the download is complete a message offers:
 
-- **Restart now**: BindMD closes as usual (asking about unsaved files), installs the update silently and starts again;
-- **Later**: the update is installed when BindMD is closed.
+- **Restart now**: BindMD closes as usual (asking about unsaved files), a small installer window shows the progress, without questions, and BindMD starts again when it is done;
+- **Later**: the update is installed silently when BindMD is closed, and BindMD does not start again by itself.
 
 The Windows integration options chosen at installation are kept across updates.
 
-To update by hand, download and run the new installer: it replaces the old version and keeps the settings.
+To update by hand, download and run the new installer: it recognizes the installed version (see [BindMD already installed](#bindmd-already-installed)) and keeps the settings.
 
 ## Uninstall
 
-Use **Settings › Apps › Installed apps › BindMD › Uninstall** in Windows. Every registry entry, the right-click menu and the PATH entry are removed.
+Use **Settings › Apps › Installed apps › BindMD › Uninstall** in Windows. The first page lists what is removed: the program, the "Open with" entries, the right-click menu and the `bindmd` command in the PATH. Documents and projects are never touched.
 
-The user preferences (`%APPDATA%\BindMD\settings.json`) are kept, so a later reinstall starts with the same settings. Delete that folder by hand to remove them too.
+The box **Also delete the BindMD preferences (settings, recent files, rules)**, unticked by default, removes `%APPDATA%\BindMD` too. Left unticked, the preferences stay, so a later reinstall starts with the same settings.
 
 ## Where BindMD keeps its data
 

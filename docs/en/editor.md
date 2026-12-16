@@ -8,6 +8,8 @@ The sidebar shows a section for each open project or file: a summary at the top 
 
 **What opens.** `.md`, `.txt`, images that can go in a document (`.png`, `.jpg`, `.jpeg`, `.svg`, `.gif`, `.webp`) and YAML files (`.yaml`, `.yml`). Other files are hidden; **Settings › File tree** can show them in grey (they cannot be opened). Folders with nothing that BindMD opens are greyed out.
 
+**What goes in the PDF.** Documents left out of the PDF have a crossed-out printer at the end of their row, always visible; documents in the PDF show the printer only on hover and on the selected row. It is only a sign: the files of the PDF are chosen in the print panel (see [PDF export](pdf-export.md#files-and-print-order)). `bindmd.yaml` and `.markdownlint.yaml` have a gear icon.
+
 **Mouse and keyboard.**
 
 | Action | Result |
@@ -26,7 +28,7 @@ A new file can only be `.md`, `.txt` or `.yaml`/`.yml`; without an extension `.m
 
 **Width of the tree.** The bar between tree and editor can be dragged, but not narrower than the **Open the folder as a project** button. Lines of the project summary that are too long (several settings sources, long file names) end with "…": hovering shows them in full.
 
-**Files changed outside BindMD.** The tree and the settings update by themselves. A file open without changes is reloaded; a file with unsaved changes shows a message with **Load from disk** or **Keep my changes**. A file deleted from outside stays open and marked as modified, so it can be saved again.
+The tree and the settings update by themselves when files change on disk; what happens to open files is described in [Files changed by other programs](#files-changed-by-other-programs).
 
 ## Tabs
 
@@ -41,9 +43,53 @@ A new file can only be `.md`, `.txt` or `.yaml`/`.yml`; without an extension `.m
 ## Saving
 
 - **Ctrl+S** or **Save** saves the active tab.
+- The small arrow next to **Save**, active when an open file has changes, saves several files at once: **Project “…”** (the changed files of the project of the active file; **Single file “…”** for a file opened on its own) or **All open files**, each with how many files would be saved. Moving down the menu also highlights the entries above; the last line says how many files will be saved.
 - **Settings › Editor and preview › Save automatically** saves one second after the last change (off by default).
 - Line endings (LF or CRLF) and the BOM of each file are kept as they were.
-- Each file has its own undo history: **Ctrl+Z** undoes, **Ctrl+Y** or **Ctrl+Shift+Z** redoes.
+
+## Undo and redo
+
+Each file has its own history: **Ctrl+Z** or **Undo** undoes, **Ctrl+Y**, **Ctrl+Shift+Z** or **Redo** redoes.
+
+The small arrows next to **Undo** and **Redo** list the actions with a name, the next one at the top: "Typing “…”" with the text written, "New line", "Paste “…”", "Cut", "Delete", "Indent", "Replace", "Warning fixed", "Box ticked in the preview", "Format document", the name of the formatting button used ("Bold", "Table", "Column alignment"…), and "Loaded from disk", "Merge with the disk" or "Print settings" for changes that come from outside the editor. Moving down the menu highlights the entry under the mouse and all those above it, which are undone together; the last line says how many ("Undo 3 actions").
+
+Typing without pauses counts as one action. The history keeps about the last 100 actions of each file and is lost when the tab is closed.
+
+## Files changed by other programs
+
+BindMD watches the open folders, so changes made by other programs (another editor, a synchronized folder, Git) are noticed at once.
+
+**File without unsaved changes.** It is reloaded without questions, but not silently: an orange message says that the file was changed by another program and lists the lines that arrived, with **Show** to jump to the first one. Those lines stay highlighted in yellow until something is typed in the file; hovering them says when they changed. Only the different lines are replaced, so cursor and scrolling stay where they were, and **Ctrl+Z** returns to the previous text ("Loaded from disk").
+
+**File with unsaved changes.** A message asks what to do; it is orange when the two versions can be merged, red when the merge would leave conflicts:
+
+| Choice | Result |
+| --- | --- |
+| **Merge** | The changes on disk and those in the editor touch different lines: both are kept, as Git does. The file stays to be saved; **Ctrl+Z** undoes the merge |
+| **Merge marking the conflicts (N)** | Like **Merge**, but where both changed the same lines it writes both versions between conflict markers (see below) |
+| **Load from disk** | The version on disk wins: the changes in the editor are lost |
+| **Keep my changes** | The editor wins: saving overwrites the version on disk |
+| **Save as…** | Saves the text of the editor in another file (proposed: `name (my changes).md`, next to the original) and loads the version on disk here: both are kept |
+
+Until a choice is made, that file is not saved automatically, so the version of the other program is never overwritten without a decision. With **Save automatically** on and changes that merge without conflicts, BindMD merges, saves and says so with an orange message, without asking.
+
+**Conflict markers.** A conflict looks like this:
+
+```text
+<<<<<<< My changes
+the lines as written in BindMD
+=======
+the lines as written by the other program
+>>>>>>> Version on disk
+```
+
+In the editor the lines of the markers are grey, the editor's lines green and the disk's lines blue. Keep the right lines and delete the markers. Every conflict left is a red warning; **Save** and **Ctrl+S** ask for confirmation (**Save anyway**) while markers remain, and **Generate PDF…** does the same if a file of the project still has some, because both versions would end up in the print.
+
+A file deleted from outside stays open and marked as modified, so it can be saved again. Settings written by BindMD itself (**Save settings**, **Move to…**, **Align**) are not treated as outside changes: open files take the new text as a normal change, which **Ctrl+Z** undoes.
+
+## Messages
+
+Messages appear at the bottom right; the color tells how important they are. Blue (information) and green (done: PDF made, settings saved) disappear by themselves after a few seconds. Orange (warnings, such as a file changed by another program) and red (errors, conflicts to solve) stay until **Close** or another button is clicked. A new message on the same subject replaces the old one.
 
 ## Formatting bar
 
@@ -68,7 +114,17 @@ The arrow at the far left of the bar hides the editor (see [Hiding a side](#live
 
 **List buttons.** They work on the selected lines or, with just the cursor on an item, on the whole list it belongs to. Every item, at every level, takes the new marker; numbering restarts from 1 at each level; task boxes keep their state between bulleted and numbered tasks; sub-items move with their parent so they stay nested; plain lines become items. If the block is already all of that kind, the markers are removed and the lines stay where they are.
 
-**Typing around a selection.** With text selected, `*` `_` `` ` `` `[` `(` `{` `"` `<` are written before and after it instead of replacing it. Without a selection, `(` `[` `{` `"` `<` also write the closing sign; Backspace right after removes both.
+**Typing around a selection.** With text selected, `*` `_` `` ` `` `~` `[` `(` `{` `"` `'` `<` are written before and after it instead of replacing it; the selection stays, so `*` twice gives bold.
+
+**Pairs while typing.** Without a selection the signs are written in pairs, with the cursor in the middle:
+
+- `(` `[` `{` `<` always; `"` `'` `` ` `` only where they can open, that is after a space, a punctuation mark or at the start of a line, never right after a letter, so the apostrophe of "don't" stays alone;
+- `*` and `_` too: `*` gives `*|*`, a second `*` gives `**|**` (bold); the same with `_`;
+- `~` gives `~~|~~` at once (strikethrough), because Markdown strikes only `~~text~~`.
+
+Typing the closing sign after the text steps over the one already written, so `**Note:**` can be typed straight through. In an empty pair, Backspace removes it and a space removes the closing sign, so `*` followed by a space stays a list item and `2 * 3` stays as it is. Three backticks or tildes at the start of a line still give a code block. No pair is made right after or before a letter or digit (`file_name`, `2*3`), nor inside code.
+
+On Windows, with a keyboard without the `~` or `` ` `` keys (such as the Italian one), the tips of **Strikethrough** and **Code** also show the Alt code to type them on the numeric keypad.
 
 ### Tables
 

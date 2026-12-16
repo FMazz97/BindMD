@@ -55,7 +55,7 @@ Un file aperto come file singolo usa solo il proprio blocco. Una configurazione 
 
 ## Modifiche a mano
 
-Quando BindMD scrive una configurazione, ogni chiave riceve un commento nella lingua dell'app, e i commenti scritti a mano vengono conservati. Chiavi sconosciute e valori non validi non bloccano mai il PDF: diventano avvisi e al loro posto si usa il valore predefinito.
+Quando BindMD scrive una configurazione, ogni chiave riceve un commento nella lingua del documento (`lang`, oppure la lingua dell'app se è vuota); i commenti che BindMD aveva scritto nell'altra lingua vengono tradotti, quelli scritti a mano restano come sono. Chiavi sconosciute e valori non validi non bloccano mai il PDF: diventano avvisi e al loro posto si usa il valore predefinito.
 
 `bindmd.yaml` si apre nell'editor di BindMD con i colori YAML; le modifiche vengono lette appena il file viene salvato.
 
@@ -69,12 +69,15 @@ Tutte le chiavi sono facoltative. Sono indicati i valori predefiniti.
 | --- | --- | --- |
 | `title` | `""` | Titolo. Vuoto = primo `# titolo` del file principale (o del file), altrimenti il nome della cartella |
 | `subtitle` | `""` | Sottotitolo in copertina; vuoto = non mostrato |
-| `author` | `""` | Autore in copertina. Vuoto = dall'ultimo tag Git (se `authorFromGit`), altrimenti non mostrato |
+| `author` | `""` | Autore in copertina; più autori separati da `;`. Vuoto = dall'ultimo tag Git (se `authorFromGit`), altrimenti non mostrato |
 | `authorFromGit` | `true` | Usa l'autore dell'ultimo tag Git quando `author` è vuoto |
-| `authorFromGitAll` | `false` | Con `authorFromGit`: tutti gli autori dei commit da quel tag indietro, in ordine alfabetico, separati da virgola |
+| `authorFromGitAll` | `false` | Con `authorFromGit`: tutti gli autori dei commit da quel tag indietro, in ordine alfabetico, separati da `;` |
 | `version` | `""` | Versione. Vuoto = ultimo tag Git (se `versionFromGit`) |
 | `versionFromGit` | `true` | Usa l'ultimo tag Git quando `version` è vuota |
-| `showDate` | `true` | Data di generazione in copertina |
+| `date` | `""` | Data del documento, testo libero scritto così com'è (`2026-12-15`, `Dicembre 2026`). Vuota = automatica (`dateAuto`) |
+| `dateAuto` | `true` | Con `date` vuota: oggi, oppure con `dateFromTag` il giorno dell'ultimo tag Git, come `AAAA-MM-GG`. `false` = nessuna data |
+| `dateFromTag` | `false` | Con `dateAuto`: il giorno dell'ultimo tag Git (oggi senza tag) invece di oggi |
+| `showDate` | `true` | Data in copertina (`{date}` in intestazione e piè di pagina funziona comunque) |
 | `lang` | `""` | `it` o `en`: attributo `lang`, titoli predefiniti dell'indice e degli avvisi. Vuoto = lingua dell'app |
 | `output` | `""` | Nome proposto per il PDF. Vuoto = `<Titolo>_<Versione>.pdf` |
 | `outputDir` | `""` | Cartella del PDF, relativa alla radice. Vuoto = radice |

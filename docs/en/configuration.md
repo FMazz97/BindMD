@@ -55,7 +55,7 @@ A file opened as a single file uses only its own block. A configuration given on
 
 ## Editing by hand
 
-When BindMD writes a configuration, each key gets a comment in the app language, and comments written by hand are kept. Unknown keys and invalid values never block the PDF: they become warnings and the default is used instead.
+When BindMD writes a configuration, each key gets a comment in the language of the document (`lang`, or the app language when empty); comments that BindMD wrote in the other language are translated, comments written by hand are kept as they are. Unknown keys and invalid values never block the PDF: they become warnings and the default is used instead.
 
 `bindmd.yaml` opens in the BindMD editor with YAML colors; changes are picked up as soon as the file is saved.
 
@@ -69,12 +69,15 @@ All keys are optional. The defaults are shown.
 | --- | --- | --- |
 | `title` | `""` | Title. Empty = first `# heading` of the main file (or of the file), otherwise the folder name |
 | `subtitle` | `""` | Subtitle on the cover; empty = not shown |
-| `author` | `""` | Author on the cover. Empty = from the latest Git tag (if `authorFromGit`), otherwise not shown |
+| `author` | `""` | Author on the cover; more authors separated by `;`. Empty = from the latest Git tag (if `authorFromGit`), otherwise not shown |
 | `authorFromGit` | `true` | Use the author of the latest Git tag when `author` is empty |
-| `authorFromGitAll` | `false` | With `authorFromGit`: every commit author from that tag back, alphabetical, comma-separated |
+| `authorFromGitAll` | `false` | With `authorFromGit`: every commit author from that tag back, alphabetical, separated by `;` |
 | `version` | `""` | Version. Empty = latest Git tag (if `versionFromGit`) |
 | `versionFromGit` | `true` | Use the latest Git tag when `version` is empty |
-| `showDate` | `true` | Generation date on the cover |
+| `date` | `""` | Date of the document, free text written as it is (`2026-12-15`, `December 2026`). Empty = automatic (`dateAuto`) |
+| `dateAuto` | `true` | With `date` empty: today, or with `dateFromTag` the day of the latest Git tag, as `YYYY-MM-DD`. `false` = no date |
+| `dateFromTag` | `false` | With `dateAuto`: the day of the latest Git tag (today without tags) instead of today |
+| `showDate` | `true` | Date on the cover (`{date}` in header and footer works either way) |
 | `lang` | `""` | `it` or `en`: `lang` attribute, default titles of the table of contents and of the alerts. Empty = app language |
 | `output` | `""` | Proposed PDF name. Empty = `<Title>_<Version>.pdf` |
 | `outputDir` | `""` | PDF folder, relative to the root. Empty = root |

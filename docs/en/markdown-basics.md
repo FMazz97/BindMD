@@ -41,7 +41,7 @@ Headings are the backbone of the PDF: they make the table of contents, the PDF b
 | `` `code` `` | `code` | Code |
 | `~~struck~~` | ~~struck~~ | ~~S~~ |
 
-With some text selected, typing `*`, `_` or `` ` `` wraps the selection instead of replacing it: `*` twice gives bold.
+Typing `*` or `_` writes the pair with the cursor in the middle (`*|*`), a second one turns it into bold (`**|**`); `~` gives `~~|~~` straight away. With some text selected, the same signs wrap the selection instead of replacing it. Details in [Editor and preview](editor.md#formatting-bar).
 
 ## Lists
 
@@ -69,6 +69,8 @@ Buttons: **Bulleted list**, **Numbered list**. They work on the selected lines o
 ```
 
 Button: **Task list**, with a menu for bulleted or numbered tasks. In the preview the boxes can be clicked: the text changes by itself. When an item has sub-items, ticking it ticks them all; the parent item becomes `[x]` when all sub-items are done, `[ ]` when none is and `[-]` otherwise.
+
+The same rule applies while typing in the editor: adding, removing, ticking or indenting an item (Enter, paste, Tab, Shift+Tab) updates the items above it, so a done item that gets an unfinished sub-item becomes `[-]`. **Ctrl+Z** undoes the change and the update together. Enter in a task item, bulleted or numbered, starts the next item with an empty box; on an empty item it leaves the list.
 
 > [!NOTE]
 > `[-]` is a BindMD extension: GitHub and other viewers show it as plain text.
@@ -248,8 +250,10 @@ BindMD adds a few things to standard Markdown and to the usual editor behavior. 
 | What | How it works |
 | --- | --- |
 | **B**, _I_, ~~S~~, Code buttons (Ctrl+B, Ctrl+I) | With a selection: wrap it. Without: insert the pair (`****`, `__`, ` `` `) with the cursor in the middle. Pressed again on formatted text: remove the formatting |
-| Typing `*` `_` `` ` `` `[` `(` `{` `"` `<` on a selection | Wraps the selection instead of replacing it; `*` twice gives bold, `[` then `(` prepares a link |
-| Typing `(` `[` `{` `"` `<` without a selection | Writes the closing sign too, cursor in the middle; Backspace right after removes both. The apostrophe is never doubled |
+| Typing `*` `_` `` ` `` `~` `[` `(` `{` `"` `'` `<` on a selection | Wraps the selection instead of replacing it; `*` twice gives bold, `[` then `(` prepares a link |
+| Typing `*` `_` `~` `(` `[` `{` `<` without a selection | Writes the pair, cursor in the middle: `*\|*`, then `**\|**` for bold; `~` gives `~~\|~~`. Backspace in an empty pair removes it |
+| Typing `"` `'` `` ` `` without a selection | Writes the pair only after a space or punctuation, never right after a letter: the apostrophe of "don't" stays alone |
+| Task lists while typing | Parent items follow their sub-items (`[x]`, `[ ]`, `[-]`); Enter continues the boxes, in numbered lists too |
 | Code block button | Language chosen from a menu; uses `~~~` when the selection already contains ` ``` `; inside an existing block, changes its language |
 | Quote or alert | Inside an existing alert, changes its type on the spot |
 | Lists | Buttons convert the whole list at the cursor, at every level, between bulleted, numbered and task lists (bulleted or numbered), keeping the ticks; pressed again they return to plain lines |

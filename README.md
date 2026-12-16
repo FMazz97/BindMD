@@ -21,10 +21,11 @@ Markdown is the common language of written text today: ChatGPT, Claude, Gemini, 
 
 ## Download and install
 
-1. Open the [Releases page](https://github.com/FMazz97/BindMD/releases).
-2. In the latest release, scroll down past the release notes to **Assets** and download `BindMD-Setup-<version>.exe`. The other files listed there are used by automatic updates and are not needed.
-3. Run it. The installer works per user and does not ask for administrator rights.
-4. Choose the Windows integration options (file associations, right-click menu, PATH) and finish.
+**[⬇ Download BindMD for Windows](https://github.com/FMazz97/BindMD/releases/latest/download/BindMD-Setup.exe)** (latest version, 64-bit)
+
+1. Download the installer with the link above. Alternatively, open the [Releases page](https://github.com/FMazz97/BindMD/releases), scroll down past the notes of the latest release to **Assets** and download `BindMD-Setup.exe`. The other files are used by automatic updates and are not needed.
+2. Run it. The installer works per user and does not ask for administrator rights.
+3. Choose the Windows integration options (file associations, right-click menu, PATH) and finish.
 
 Requirements: Windows 10 or 11, 64-bit. Details, including the SmartScreen warning shown by an unsigned installer, are in [Installation](docs/en/installation.md).
 
@@ -32,11 +33,11 @@ Requirements: Windows 10 or 11, 64-bit. Details, including the SmartScreen warni
 
 | Area | What it does |
 | --- | --- |
-| Editor | Tabs, file tree, syntax colors, search and replace, automatic save, undo/redo per file, files reloaded when changed by other programs |
+| Editor | New files and projects from the start page, recent files and folders, tabs, file tree, syntax colors, search and replace, automatic save, undo/redo with a list of named actions, changes made by other programs merged with yours |
 | Formatting bar | Bold, italic, strikethrough, code, code blocks with language, quotes and alerts, bulleted and numbered lists and task lists, tables with column alignment, images, collapsible sections, upper/lower case, indentation |
 | Preview | Live, side by side, synchronized scrolling, clickable task boxes, zoom, light and dark theme |
-| PDF | Cover, table of contents with page numbers, header and footer with placeholders, logo and footer image, page size and margins, PDF bookmarks, balanced last pages |
-| Projects | Several projects open at once, print order by drag and drop, files left out of the PDF, zones of text left out of the PDF |
+| PDF | Cover with author, version and date (also from Git), table of contents with page numbers, header and footer with placeholders, logo and footer image, page size and margins, PDF bookmarks, balanced last pages |
+| Projects | Several projects open at once, print order by drag and drop, files left out of the PDF marked in the tree, zones of text left out of the PDF, print settings taken from another project |
 | Checks | Broken links and images, markdownlint rules with one-click fixes, "Fix all", automatic formatting |
 | Configuration | `bindmd.yaml` or a hidden block at the top of a `.md` file; title, version and author can come from Git tags |
 | Windows integration | "Open with", right-click menu on files and folders, `bindmd` command in the terminal, automatic updates |
@@ -44,7 +45,7 @@ Requirements: Windows 10 or 11, 64-bit. Details, including the SmartScreen warni
 
 ## Quick start
 
-1. Start BindMD and click **Open folder** (or **Open file**), or drag a folder or a `.md` file onto the window.
+1. Start BindMD and click **Open folder** (or **Open file**), or drag a folder or a `.md` file onto the window. To start from scratch, use **New file** or **New project** on the start page.
 2. Edit on the left, watch the preview on the right.
 3. Press **Ctrl+P** to open the print panel, set title, cover and header, then click **Generate PDF…**.
 
@@ -77,7 +78,7 @@ npm run fetch-resources
 npm run dev
 ```
 
-Node.js 22 or later is required. See [Development](docs/en/development.md) for tests, the installer build and the release process.
+Node.js 22.18 or later is required. See [Development](docs/en/development.md) for tests, the installer build and the release process.
 
 ## Roadmap
 

@@ -6,3 +6,4 @@ resources/fonts/
 *.tsbuildinfo
 .build-test/
 test/external/
+.claude/settings.local.json
